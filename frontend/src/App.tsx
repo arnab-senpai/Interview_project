@@ -520,6 +520,8 @@ export function App() {
                 <PracticeView onNavigate={(r) => navigate(r)} onOpenGuide={(id) => navigate({ name: "guide", id })} />
               ) : route.name === "plan" ? (
                 <PlanView
+                  key={route.edit ? "edit" : "view"}
+                  startEditing={Boolean(route.edit)}
                   onOpenTopic={openPlanTopic}
                   onOpenGuide={(id) => navigate({ name: "guide", id })}
                   onOpenDesign={(id) => navigate({ name: "design", id })}
@@ -731,6 +733,7 @@ export function App() {
             setStreak(s);
           }}
           onLogout={handleLogoutSession}
+          onEditPlan={() => navigate({ name: "plan", edit: true })}
         />
       </div>
       <Toaster position="bottom-right" theme={theme} closeButton toastOptions={{ className: "sc-toast" }} />

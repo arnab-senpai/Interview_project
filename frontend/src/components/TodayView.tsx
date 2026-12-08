@@ -5,6 +5,7 @@ import { api, type StreakSummary } from "../api/client";
 import { prepApi, type MistakeTag, type PrepPlanResponse, type PrepProblem, type PrepTask, type PrepToday, type PrepWeek } from "../api/prep";
 import { LogAttemptButton, PRACTICE_KINDS, ProblemRow, TaskRow, day, thisMonday, type TaskActions } from "./PrepParts";
 import { readLastRead, type LastRead } from "../utils/lastRead";
+import { PlanSettingsPanel } from "./PlanSettingsPanel";
 
 interface TodayViewProps extends TaskActions {}
 
@@ -279,12 +280,27 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
             />
           ) : (
             <section className="card today-continue">
-              <div className="today-kicker">{today.state === "not_started" ? "Coming up" : "Plan finished"}</div>
-              <h1 className="today-title">{today.state === "not_started" ? `Your plan starts ${day(today.startsOn)}` : "All twelve weeks are done"}</h1>
+              <div className="today-kicker">{today.state === "not_started" ? "Coming up" : today.state === "paused" ? "On a break" : "Plan finished"}</div>
+              <h1 className="today-title">
+                {today.state === "not_started"
+                  ? `Your plan starts ${day(today.startsOn)}`
+                  : today.state === "paused"
+                  ? `Paused since ${day(today.pausedOn)}`
+                  : "All twelve weeks are done"}
+              </h1>
               <p className="today-sub">
-                {today.state === "not_started" ? "Look over week 1 on the Plan tab, or read a primer early." : "Keep re-solving what comes due, and run a last mock before the real loop."}
+                {today.state === "not_started"
+                  ? "Look over week 1 on the Plan tab, or read a primer early."
+                  : today.state === "paused"
+                  ? `You are in week ${today.week}. Nothing is planned and nothing falls behind until you resume; the plan's dates move by the weeks you were away.`
+                  : "Keep re-solving what comes due, and run a last mock before the real loop."}
               </p>
               <div className="today-actions">
+                {today.state === "paused" && (
+                  <button className="btn-primary today-cta" onClick={() => void prepApi.resume().then(refresh, () => undefined)}>
+                    Resume the plan <ArrowRight size={14} aria-hidden />
+                  </button>
+                )}
                 {today.state === "not_started" && (
                   <button
                     className="btn-primary today-cta"
@@ -294,10 +310,10 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                   </button>
                 )}
                 <button
-                  className={today.state === "not_started" ? "btn-secondary today-cta" : "btn-primary today-cta"}
-                  onClick={() => actions.onNavigate(today.state === "not_started" ? { name: "plan" } : { name: "practice" })}
+                  className={today.state === "finished" ? "btn-primary today-cta" : "btn-secondary today-cta"}
+                  onClick={() => actions.onNavigate(today.state === "finished" ? { name: "practice" } : { name: "plan" })}
                 >
-                  {today.state === "not_started" ? "See week 1" : "Go to practice"} <ArrowRight size={14} aria-hidden />
+                  {today.state === "not_started" ? "See week 1" : today.state === "paused" ? "See the plan" : "Go to practice"} <ArrowRight size={14} aria-hidden />
                 </button>
               </div>
             </section>
@@ -493,6 +509,12 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
               </ul>
             </section>
           )}
+          <PlanSettingsPanel
+            plan={{ ...plan.plan, pausedOn: today.state === "paused" ? today.pausedOn ?? null : plan.plan.pausedOn }}
+            onChanged={refresh}
+            onEdit={() => actions.onNavigate({ name: "plan", edit: true })}
+            behind={(["dsa", "lld", "hld"] as const).some((k) => r[k].behind > 0)}
+          />
         </aside>
       </div>
     </div>

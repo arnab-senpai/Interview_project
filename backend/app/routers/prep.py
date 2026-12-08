@@ -80,6 +80,27 @@ def put_plan(payload: PlanIn, user: dict = Depends(require_user)) -> dict:
     return prep.save_plan(user["id"], payload.start_date, payload.hours_per_week, payload.level, payload.language)
 
 
+@router.post("/plan/pause")
+def post_pause(user: dict = Depends(require_user)) -> dict:
+    _plan_or_404(user["id"])
+    return prep.pause_plan(user["id"])
+
+
+@router.post("/plan/resume")
+def post_resume(user: dict = Depends(require_user)) -> dict:
+    _plan_or_404(user["id"])
+    return prep.resume_plan(user["id"])
+
+
+@router.post("/plan/replan")
+def post_replan(user: dict = Depends(require_user)) -> dict:
+    """Move the plan so the earliest week with unfinished work is this week."""
+    plan = _plan_or_404(user["id"])
+    if plan.get("pausedOn"):
+        raise HTTPException(status_code=409, detail="Resume the plan before replanning")
+    return prep.replan(user["id"])
+
+
 @router.get("/today")
 def get_today(user: dict = Depends(require_user)) -> dict:
     return prep.plan_today(user["id"], _plan_or_404(user["id"]))

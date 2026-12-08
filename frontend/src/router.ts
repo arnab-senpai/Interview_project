@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
  * so every screen gets a real URL: refresh keeps your place, Back works, steps can be shared.
  *
  *   /, /today                      today's study session (home): continue, warm up, learn, practise, wrap up
- *   /plan                          the 12-week map, one week's tasks, readiness by track
+ *   /plan[/edit]                   the 12-week map, one week's tasks, readiness by track (or the plan editor)
  *   /practice                      re-solves, review cards, drills, mocks and the mistake journal
  *   /plan/guide/:id                a pattern primer, LLD chapter or LLD problem
  *   /plan/design/:id               a timed HLD design write-up
@@ -25,7 +25,7 @@ export type LibraryTab = "dsa" | "lld" | "topics" | "designs" | "reading" | "pla
 
 export type Route =
   | { name: "today" }
-  | { name: "plan" }
+  | { name: "plan"; edit?: boolean }
   | { name: "practice" }
   | { name: "guide"; id: string }
   | { name: "design"; id: string }
@@ -55,6 +55,7 @@ export function parseRoute(pathname: string, search = ""): Route {
       if (a === "design" && b) return { name: "design", id: b };
       if (a === "drill") return { name: "patternDrill", taskId: b };
       if (a === "mistakes") return { name: "mistakes" };
+      if (a === "edit") return { name: "plan", edit: true };
       if (a === "mock" && b) return { name: "mock", id: b };
       return { name: "plan" };
     case "learn":
@@ -90,7 +91,7 @@ export function routeToPath(r: Route): string {
     case "practice":
       return "/practice";
     case "plan":
-      return "/plan";
+      return r.edit ? "/plan/edit" : "/plan";
     case "guide":
       return `/plan/guide/${enc(r.id)}`;
     case "design":

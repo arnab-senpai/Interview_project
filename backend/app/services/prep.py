@@ -41,14 +41,81 @@ def next_monday(day: date) -> date:
     return day + timedelta(days=(7 - day.weekday()) % 7)
 
 
-def get_plan(user_id: str) -> dict[str, Any] | None:
+def _monday(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def _paused_weeks(paused_on: str | None, today: date) -> int:
+    """Whole weeks a break has lasted so far: the plan slides by this many weeks, so its week stays put."""
+    if not paused_on:
+        return 0
+    return max(0, (_monday(today) - _monday(date.fromisoformat(paused_on))).days // 7)
+
+
+def get_plan(user_id: str, now: datetime | None = None) -> dict[str, Any] | None:
+    """The learner's plan. While paused, dates are shown as if the plan resumed today, so the week does not move."""
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM prep_plans WHERE user_id = ?", (user_id,)).fetchone()
     if not row:
         return None
-    start = date.fromisoformat(row["start_date"])
-    return {"planId": row["plan_id"], "startDate": row["start_date"], "endDate": (start + timedelta(days=7 * PLAN_WEEKS - 1)).isoformat(),
-            "hoursPerWeek": row["hours_per_week"], "level": row["level"], "language": row["language"]}
+    paused_on = row["paused_on"]
+    start = date.fromisoformat(row["start_date"]) + timedelta(weeks=_paused_weeks(paused_on, user_today(user_id, now)))
+    return {"planId": row["plan_id"], "startDate": start.isoformat(), "endDate": (start + timedelta(days=7 * PLAN_WEEKS - 1)).isoformat(),
+            "hoursPerWeek": row["hours_per_week"], "level": row["level"], "language": row["language"], "pausedOn": paused_on}
+
+
+def pause_plan(user_id: str, now: datetime | None = None) -> dict[str, Any]:
+    """Take a break: nothing is planned and nothing falls behind until resume. Pausing twice keeps the first day."""
+    today = user_today(user_id, now)
+    with get_conn() as conn:
+        conn.execute("UPDATE prep_plans SET paused_on = COALESCE(paused_on, ?), updated_at = ? WHERE user_id = ?",
+                     (today.isoformat(), utc_now_iso(), user_id))
+    plan = get_plan(user_id, now)
+    assert plan is not None
+    return plan
+
+
+def resume_plan(user_id: str, now: datetime | None = None) -> dict[str, Any]:
+    """End the break: the plan's dates move later by the whole weeks it lasted, and pick up where you left off."""
+    plan = get_plan(user_id, now)
+    assert plan is not None
+    with get_conn() as conn:
+        conn.execute("UPDATE prep_plans SET start_date = ?, paused_on = NULL, updated_at = ? WHERE user_id = ?",
+                     (plan["startDate"], utc_now_iso(), user_id))
+    out = get_plan(user_id, now)
+    assert out is not None
+    return out
+
+
+def replan(user_id: str, now: datetime | None = None) -> dict[str, Any]:
+    """Catch up by moving the plan: the earliest week with unfinished work becomes this week.
+
+    Finished work is kept. Returns the plan and how many weeks it moved (0 when nothing is behind)."""
+    content = get_prep()
+    plan = get_plan(user_id, now)
+    assert plan is not None
+    today = user_today(user_id, now)
+    current = week_number(plan, today)
+    if current < 1 or current > PLAN_WEEKS:
+        return {"plan": plan, "movedWeeks": 0, "week": current}
+    done = _tasks_done(user_id)
+    tried = {a["problem_id"] for a in _attempts(user_id)}
+    first = current
+    for n in range(1, current):
+        w = content.weeks[n]
+        solved = sum(1 for pid in _week_problem_pool(content, n) if pid in tried)
+        if any(t.id not in done for t in w.tasks) or solved < w.dsa_target:
+            first = n
+            break
+    moved = current - first
+    if moved:
+        start = _monday(today) - timedelta(weeks=first - 1)
+        with get_conn() as conn:
+            conn.execute("UPDATE prep_plans SET start_date = ?, updated_at = ? WHERE user_id = ?",
+                         (start.isoformat(), utc_now_iso(), user_id))
+        plan = get_plan(user_id, now)
+        assert plan is not None
+    return {"plan": plan, "movedWeeks": moved, "week": first}
 
 
 def save_plan(user_id: str, start: date | None, hours: float | None, level: str | None, language: str | None,
@@ -317,6 +384,8 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None) 
     budget = day_minutes(plan, today, content)
     base = {"date": today.isoformat(), "week": wk, "minutes": budget, "plan": plan,
             "readiness": readiness(user_id, plan, today, content)}
+    if plan.get("pausedOn"):
+        return {**base, "state": "paused", "pausedOn": plan["pausedOn"], "cards": [], "isBuffer": False}
     if wk == 0:
         return {**base, "state": "not_started", "startsOn": plan["startDate"], "cards": [], "isBuffer": False}
     if wk > PLAN_WEEKS:

@@ -11,6 +11,8 @@ interface PlanViewProps {
   onOpenGuide: (guideId: string) => void;
   onOpenDesign: (designId: string) => void;
   onNavigate: (r: Route) => void;
+  /** Open straight into the plan editor (/plan/edit, linked from Today and the profile). */
+  startEditing?: boolean;
 }
 
 /** The coming Monday (today if it is Monday), as a local YYYY-MM-DD. */
@@ -93,13 +95,18 @@ function SetupCard({ defaults, current, onSaved, onCancel }: { defaults: PrepPla
 }
 
 /** The 12-week map: readiness by track, every week at a glance, and one week's tasks and problems. */
-export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, onOpenDesign, onNavigate }) => {
+export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, onOpenDesign, onNavigate, startEditing = false }) => {
   const [plan, setPlan] = useState<PrepPlanResponse | null>(null);
   const [week, setWeek] = useState<PrepWeek | null>(null);
   const [weekN, setWeekN] = useState<number | null>(null);
   const [dsa, setDsa] = useState<PrepDsa | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditingState] = useState(startEditing);
+  // Leaving the editor also leaves /plan/edit, so Back and refresh land on the plan.
+  const setEditing = (on: boolean) => {
+    setEditingState(on);
+    if (!on && startEditing) onNavigate({ name: "plan" });
+  };
 
   const load = useCallback(async () => {
     try {
