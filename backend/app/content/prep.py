@@ -21,6 +21,7 @@ Track = Literal["lld", "hld", "practice"]
 TaskKind = Literal["study", "problem", "design", "mock", "check", "drill"]
 Language = Literal["python", "java"]
 LEETCODE = "https://leetcode.com/problems/{id}/"
+WRITTEN_THROUGH_WEEK = 3  # guides for weeks up to this one must exist; raise it as each week is written
 
 
 class _Strict(BaseModel):
@@ -375,10 +376,10 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
         if g.body.count("```") % 2:
             errors.append(f"guide {gid}: a code fence is not closed")
     # A task may name a guide that is still being written (content runs a week ahead),
-    # but only for weeks after the first two.
+    # but weeks up to WRITTEN_THROUGH_WEEK must be complete.
     for w in content.plan.weeks:
         for t in w.tasks:
-            if t.guide_id and t.guide_id not in content.guides and w.week <= 2:
+            if t.guide_id and t.guide_id not in content.guides and w.week <= WRITTEN_THROUGH_WEEK:
                 errors.append(f"task {t.id}: guideId {t.guide_id} has no file in content/prep/guides")
     seen_designs: set[str] = set()
     for w in content.plan.weeks:
