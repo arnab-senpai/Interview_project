@@ -1,0 +1,157 @@
+# The 12-week interview plan. Weeks are relative to the learner's start date.
+# DSA targets come from dsa.yaml (core problems of the week's patterns); weeks 10-12 draw
+# from stretch problems and re-solves instead. Everything else is a task the learner ticks off.
+#
+# track:  lld | hld | practice
+# kind:   study (read a chapter or primer) | problem (LLD problem, timed) | design (HLD write-up, timed)
+#         | mock | check | drill
+# language: python unless a task says java; javaReason says why (see "Language choice" in the proposal).
+# topicId: an existing chapter or design in this app, when there is one.
+schemaVersion: 1
+id: twelve-week
+title: 12 weeks to interview ready
+defaults:
+  hoursPerWeek: 15
+  level: sde2-senior
+  language: python
+  bufferWeekday: 4        # Friday (Monday = 0): catch-up only
+  weekendShare: 2.5       # hours on a weekend day for every 2 on a weekday, at 15 h a week
+mistakeTags:
+  - { id: misread, label: Misread the problem }
+  - { id: wrong-pattern, label: Picked the wrong pattern }
+  - { id: edge-case, label: Missed an edge case }
+  - { id: off-by-one, label: Off by one or a loop bound }
+  - { id: complexity, label: Too slow or too much memory }
+  - { id: python-api, label: Python syntax or library }
+  - { id: ran-out-of-time, label: Ran out of time }
+weeks:
+  - week: 1
+    phase: Foundations
+    focus: Arrays, hashing and two pointers; OOP from basics; how a design round works
+    dsaTarget: 8
+    tasks:
+      - { id: w1-baseline-code, track: practice, kind: check, title: "Baseline: one timed medium, 30 minutes, no hints", minutes: 30 }
+      - { id: w1-baseline-design, track: practice, kind: check, title: "Baseline: design a URL shortener cold, 30 minutes", minutes: 30 }
+      - { id: w1-lld-oop, track: lld, kind: study, title: "OOP pillars: encapsulation, abstraction, inheritance, polymorphism", minutes: 60 }
+      - { id: w1-lld-interfaces, track: lld, kind: study, title: "Interfaces and composition over inheritance (abc.ABC, Protocol, dataclass)", minutes: 45 }
+      - { id: w1-lld-uml, track: lld, kind: study, title: "UML class diagrams: classes, associations, multiplicity", minutes: 45 }
+      - { id: w1-hld-approach, track: hld, kind: study, title: "How to approach a design question", minutes: 45, topicId: how-to-approach-a-design-question }
+      - { id: w1-hld-growth, track: hld, kind: study, title: "From one server to a million users", minutes: 60, topicId: one-server-to-a-million-users }
+      - { id: w1-hld-numbers, track: hld, kind: study, title: "Numbers that matter", minutes: 45, topicId: numbers-that-matter }
+  - week: 2
+    phase: Foundations
+    focus: Sliding window and stacks; SOLID; the edge of the system
+    dsaTarget: 10
+    tasks:
+      - { id: w2-lld-solid, track: lld, kind: study, title: "SOLID, one refactoring drill per principle", minutes: 90 }
+      - { id: w2-lld-logger, track: lld, kind: problem, title: "logger with levels and sinks", minutes: 60 }
+      - { id: w2-lld-vending, track: lld, kind: problem, title: "vending machine", minutes: 75 }
+      - { id: w2-hld-dns-cdn, track: hld, kind: study, title: "Layer 1: DNS and CDN", minutes: 60, topicId: dns-and-cdn }
+      - { id: w2-hld-transport, track: hld, kind: study, title: "Layer 1: HTTP, long polling, SSE and WebSockets", minutes: 60, topicId: realtime-transport-protocols }
+  - week: 3
+    phase: Foundations
+    focus: Binary search and linked lists; creational patterns; the entry layer
+    dsaTarget: 10
+    tasks:
+      - { id: w3-lld-creational, track: lld, kind: study, title: "Creational patterns: factory, builder, singleton", minutes: 60 }
+      - { id: w3-lld-strategy-observer, track: lld, kind: study, title: "Strategy and Observer", minutes: 45 }
+      - { id: w3-lld-parking, track: lld, kind: problem, title: "parking lot", minutes: 90 }
+      - { id: w3-hld-lb, track: hld, kind: study, title: "Layer 2: load balancing", minutes: 60, topicId: l7-load-balancer }
+      - { id: w3-hld-gateway, track: hld, kind: study, title: "Layer 2: API gateway and rate limiting", minutes: 60, topicId: distributed-rate-limiter }
+      - { id: w3-drill, track: practice, kind: drill, title: "Recognition drill: patterns from weeks 1 to 3", minutes: 15 }
+  - week: 4
+    phase: Core
+    focus: Trees and BSTs; structural and behavioural patterns; service tier and caching
+    dsaTarget: 12
+    tasks:
+      - { id: w4-lld-structural, track: lld, kind: study, title: "Structural and behavioural patterns: decorator, adapter, state, command, chain of responsibility", minutes: 90 }
+      - { id: w4-lld-lru, track: lld, kind: problem, title: "LRU cache", minutes: 60 }
+      - { id: w4-hld-service, track: hld, kind: study, title: "Layer 3: stateless services, retries, idempotency, circuit breakers", minutes: 60, topicId: idempotency-and-circuit-breakers }
+      - { id: w4-hld-cache, track: hld, kind: study, title: "Layer 4: caching and the stampede", minutes: 60, topicId: caching-and-stampede }
+      - { id: w4-hld-url, track: hld, kind: design, title: "Timed design: URL shortener, 45 minutes", minutes: 60, topicId: url-shortener }
+  - week: 5
+    phase: Core
+    focus: Heaps, intervals and greedy; concurrency; storage
+    dsaTarget: 10
+    tasks:
+      - { id: w5-lld-concurrency, track: lld, kind: study, title: "Concurrency: threads, locks, atomics, producer-consumer, read-write locks", minutes: 90, language: java, javaReason: "java.util.concurrent has the exact tools these questions test, and Java threads run in parallel so races show up in your tests. The Python version (threading, queue.Queue) is shown beside it." }
+      - { id: w5-lld-ratelimiter, track: lld, kind: problem, title: "thread-safe rate limiter", minutes: 75, language: java, javaReason: "Thread safety is the point of the question; ConcurrentHashMap and atomics make it explicit." }
+      - { id: w5-hld-sql, track: hld, kind: study, title: "Layer 5: SQL, transactions and isolation", minutes: 60, topicId: sql-acid-and-isolation }
+      - { id: w5-hld-storage, track: hld, kind: study, title: "Layer 5: storage engines and indexes", minutes: 45, topicId: btrees-vs-lsm-trees }
+      - { id: w5-hld-replication, track: hld, kind: study, title: "Layer 5: replication", minutes: 60, topicId: replication-and-consensus }
+      - { id: w5-hld-ratelimiter, track: hld, kind: design, title: "Timed design: rate limiter, 45 minutes", minutes: 60, topicId: distributed-rate-limiter }
+  - week: 6
+    phase: Core
+    focus: Backtracking and tries; LLD problems; partitioning and consistency
+    dsaTarget: 10
+    tasks:
+      - { id: w6-lld-elevator, track: lld, kind: problem, title: "elevator system", minutes: 90 }
+      - { id: w6-lld-splitwise, track: lld, kind: problem, title: "Splitwise", minutes: 90 }
+      - { id: w6-hld-sharding, track: hld, kind: study, title: "Layer 5: sharding and consistent hashing", minutes: 60, topicId: sharding-and-hot-keys }
+      - { id: w6-hld-cap, track: hld, kind: study, title: "Layer 5: consistency, CAP and PACELC", minutes: 45 }
+      - { id: w6-hld-id, track: hld, kind: design, title: "Timed design: unique ID generator, 45 minutes", minutes: 60 }
+      - { id: w6-mock1, track: practice, kind: mock, title: "Mock 1: one DSA round and one HLD round, 45 minutes each", minutes: 120 }
+  - week: 7
+    phase: Depth
+    focus: Graphs and union-find; booking under contention; asynchronous work
+    dsaTarget: 12
+    tasks:
+      - { id: w7-lld-booking, track: lld, kind: problem, title: "movie ticket booking with seat holds", minutes: 90, language: java, javaReason: "Two people booking the same seat is a locking question; Java's locks and ConcurrentHashMap let you show it precisely." }
+      - { id: w7-hld-queues, track: hld, kind: study, title: "Layer 6: queues and streams", minutes: 60, topicId: kafka-event-streaming }
+      - { id: w7-hld-outbox, track: hld, kind: study, title: "Layer 6: outbox and change data capture", minutes: 45, topicId: outbox-and-cdc }
+      - { id: w7-hld-kv, track: hld, kind: design, title: "Timed design: key-value store, 45 minutes", minutes: 60, topicId: consistent-hashing }
+      - { id: w7-hld-feed, track: hld, kind: design, title: "Timed design: news feed, 45 minutes", minutes: 60, topicId: news-feed }
+  - week: 8
+    phase: Depth
+    focus: Shortest paths and 1-D DP; reliability; scaling patterns
+    dsaTarget: 12
+    tasks:
+      - { id: w8-lld-pubsub, track: lld, kind: problem, title: "pub-sub message queue", minutes: 90, language: java, javaReason: "Producers and consumers on different threads; BlockingQueue and executors are the natural tools." }
+      - { id: w8-lld-snake, track: lld, kind: problem, title: "snake and ladder", minutes: 60 }
+      - { id: w8-hld-reliability, track: hld, kind: study, title: "Layer 7: reliability and observability", minutes: 60 }
+      - { id: w8-hld-patterns-rw, track: hld, kind: study, title: "Patterns: scaling reads, scaling writes", minutes: 60 }
+      - { id: w8-hld-chat, track: hld, kind: design, title: "Timed design: chat, 45 minutes", minutes: 60, topicId: whatsapp-chat }
+      - { id: w8-hld-notify, track: hld, kind: design, title: "Timed design: notification system, 45 minutes", minutes: 60 }
+      - { id: w8-behavioral, track: practice, kind: study, title: "Behavioral: write 3 stories (conflict, failure, impact)", minutes: 30 }
+  - week: 9
+    phase: Depth
+    focus: 2-D DP and bits; the last LLD problems; real-time and contention patterns
+    dsaTarget: 12
+    tasks:
+      - { id: w9-lld-library, track: lld, kind: problem, title: "library management or ATM", minutes: 75 }
+      - { id: w9-lld-food, track: lld, kind: problem, title: "food delivery", minutes: 90 }
+      - { id: w9-hld-patterns-rt, track: hld, kind: study, title: "Patterns: real-time updates, contention, long-running jobs", minutes: 90 }
+      - { id: w9-hld-typeahead, track: hld, kind: design, title: "Timed design: typeahead, 45 minutes", minutes: 60 }
+      - { id: w9-mock2, track: practice, kind: mock, title: "Mock 2: one LLD round (60 minutes) and one HLD round (45 minutes)", minutes: 120 }
+      - { id: w9-behavioral, track: practice, kind: study, title: "Behavioral: 3 more stories, said out loud", minutes: 30 }
+  - week: 10
+    phase: Interview mode
+    focus: Mixed timed sets; redo the weakest LLD; case studies
+    dsaTarget: 12
+    mixed: true
+    tasks:
+      - { id: w10-lld-redo, track: lld, kind: problem, title: "Redo your 2 weakest LLD problems, timed", minutes: 150 }
+      - { id: w10-hld-video, track: hld, kind: design, title: "Timed design: video streaming", minutes: 60, topicId: video-streaming }
+      - { id: w10-hld-dropbox, track: hld, kind: design, title: "Timed design: file sync (Dropbox)", minutes: 60 }
+      - { id: w10-hld-tickets, track: hld, kind: design, title: "Timed design: ticket booking under a flash sale", minutes: 60, topicId: ticketmaster-flash-sale }
+  - week: 11
+    phase: Interview mode
+    focus: Mixed timed sets; case studies; full loop with a colleague
+    dsaTarget: 10
+    mixed: true
+    tasks:
+      - { id: w11-lld-redo, track: lld, kind: problem, title: "Redo 1 weak LLD problem, timed", minutes: 90 }
+      - { id: w11-hld-ride, track: hld, kind: design, title: "Timed design: ride hailing", minutes: 60, topicId: uber-rideshare }
+      - { id: w11-hld-payments, track: hld, kind: design, title: "Timed design: payment ledger", minutes: 60, topicId: payment-gateway }
+      - { id: w11-hld-crawler, track: hld, kind: design, title: "Timed design: web crawler", minutes: 60 }
+      - { id: w11-mock3, track: practice, kind: mock, title: "Mock 3: full loop with a colleague (DSA, LLD, HLD)", minutes: 180 }
+  - week: 12
+    phase: Interview mode
+    focus: Re-solves and drills only; final mock; rest
+    dsaTarget: 4
+    mixed: true
+    tasks:
+      - { id: w12-lld-notes, track: lld, kind: study, title: "Review your LLD notes and class diagrams", minutes: 60 }
+      - { id: w12-hld-sheets, track: hld, kind: study, title: "Cheat sheets: numbers, components, trade-offs", minutes: 60, topicId: numbers-that-matter }
+      - { id: w12-drill, track: practice, kind: drill, title: "Recognition drill: all patterns", minutes: 20 }
+      - { id: w12-mock4, track: practice, kind: mock, title: "Mock 4: final full loop", minutes: 180 }

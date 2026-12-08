@@ -1,0 +1,239 @@
+# DSA catalog for the 12-week plan: patterns in study order, each with LeetCode problems.
+# core problems are the weekly target; stretch problems feed the mixed timed sets in weeks 10 and 11.
+# Problem ids are LeetCode slugs: https://leetcode.com/problems/<id>/
+schemaVersion: 1
+patterns:
+  - id: arrays-hashing
+    title: "Arrays and hashing"
+    week: 1
+    signal: "Count, group or look up in O(1): reach for a dict or set before a nested loop."
+    problems:
+      - { id: contains-duplicate, title: "Contains Duplicate", difficulty: easy, tier: core }
+      - { id: valid-anagram, title: "Valid Anagram", difficulty: easy, tier: core }
+      - { id: two-sum, title: "Two Sum", difficulty: easy, tier: core }
+      - { id: group-anagrams, title: "Group Anagrams", difficulty: medium, tier: core }
+      - { id: top-k-frequent-elements, title: "Top K Frequent Elements", difficulty: medium, tier: core }
+      - { id: product-of-array-except-self, title: "Product of Array Except Self", difficulty: medium, tier: stretch }
+      - { id: longest-consecutive-sequence, title: "Longest Consecutive Sequence", difficulty: medium, tier: stretch }
+      - { id: valid-sudoku, title: "Valid Sudoku", difficulty: medium, tier: stretch }
+  - id: two-pointers
+    title: "Two pointers"
+    week: 1
+    signal: "Sorted input, or pairs from both ends: move the pointer that can only improve the answer."
+    problems:
+      - { id: valid-palindrome, title: "Valid Palindrome", difficulty: easy, tier: core }
+      - { id: two-sum-ii-input-array-is-sorted, title: "Two Sum II - Input Array Is Sorted", difficulty: medium, tier: core }
+      - { id: 3sum, title: "3Sum", difficulty: medium, tier: core }
+      - { id: container-with-most-water, title: "Container With Most Water", difficulty: medium, tier: stretch }
+      - { id: trapping-rain-water, title: "Trapping Rain Water", difficulty: hard, tier: stretch }
+  - id: sliding-window
+    title: "Sliding window"
+    week: 2
+    signal: "Best contiguous run: grow the right edge, shrink the left while the window breaks the rule."
+    problems:
+      - { id: best-time-to-buy-and-sell-stock, title: "Best Time to Buy and Sell Stock", difficulty: easy, tier: core }
+      - { id: longest-substring-without-repeating-characters, title: "Longest Substring Without Repeating Characters", difficulty: medium, tier: core }
+      - { id: longest-repeating-character-replacement, title: "Longest Repeating Character Replacement", difficulty: medium, tier: core }
+      - { id: permutation-in-string, title: "Permutation in String", difficulty: medium, tier: core }
+      - { id: minimum-window-substring, title: "Minimum Window Substring", difficulty: hard, tier: core }
+      - { id: sliding-window-maximum, title: "Sliding Window Maximum", difficulty: hard, tier: stretch }
+  - id: stack
+    title: "Stack and monotonic stack"
+    week: 2
+    signal: "Matching pairs, or the next greater or smaller element: keep a stack of what is still waiting."
+    problems:
+      - { id: valid-parentheses, title: "Valid Parentheses", difficulty: easy, tier: core }
+      - { id: min-stack, title: "Min Stack", difficulty: medium, tier: core }
+      - { id: evaluate-reverse-polish-notation, title: "Evaluate Reverse Polish Notation", difficulty: medium, tier: core }
+      - { id: daily-temperatures, title: "Daily Temperatures", difficulty: medium, tier: core }
+      - { id: generate-parentheses, title: "Generate Parentheses", difficulty: medium, tier: core }
+      - { id: car-fleet, title: "Car Fleet", difficulty: medium, tier: stretch }
+      - { id: largest-rectangle-in-histogram, title: "Largest Rectangle in Histogram", difficulty: hard, tier: stretch }
+  - id: binary-search
+    title: "Binary search"
+    week: 3
+    signal: "Sorted input, or an answer you can test with yes or no: halve the range each step."
+    problems:
+      - { id: binary-search, title: "Binary Search", difficulty: easy, tier: core }
+      - { id: search-a-2d-matrix, title: "Search a 2D Matrix", difficulty: medium, tier: core }
+      - { id: koko-eating-bananas, title: "Koko Eating Bananas", difficulty: medium, tier: core }
+      - { id: find-minimum-in-rotated-sorted-array, title: "Find Minimum in Rotated Sorted Array", difficulty: medium, tier: core }
+      - { id: search-in-rotated-sorted-array, title: "Search in Rotated Sorted Array", difficulty: medium, tier: core }
+      - { id: time-based-key-value-store, title: "Time Based Key-Value Store", difficulty: medium, tier: stretch }
+      - { id: median-of-two-sorted-arrays, title: "Median of Two Sorted Arrays", difficulty: hard, tier: stretch }
+  - id: linked-list
+    title: "Linked list"
+    week: 3
+    signal: "Pointer surgery: a dummy head, slow and fast pointers, reverse in place."
+    problems:
+      - { id: reverse-linked-list, title: "Reverse Linked List", difficulty: easy, tier: core }
+      - { id: merge-two-sorted-lists, title: "Merge Two Sorted Lists", difficulty: easy, tier: core }
+      - { id: linked-list-cycle, title: "Linked List Cycle", difficulty: easy, tier: core }
+      - { id: reorder-list, title: "Reorder List", difficulty: medium, tier: core }
+      - { id: remove-nth-node-from-end-of-list, title: "Remove Nth Node From End of List", difficulty: medium, tier: core }
+      - { id: copy-list-with-random-pointer, title: "Copy List with Random Pointer", difficulty: medium, tier: stretch }
+      - { id: add-two-numbers, title: "Add Two Numbers", difficulty: medium, tier: stretch }
+      - { id: lru-cache, title: "LRU Cache", difficulty: medium, tier: stretch }
+      - { id: merge-k-sorted-lists, title: "Merge k Sorted Lists", difficulty: hard, tier: stretch }
+  - id: trees
+    title: "Trees: DFS and BFS"
+    week: 4
+    signal: "Answer for a node from answers for its children (DFS), or level by level (BFS with a deque)."
+    problems:
+      - { id: invert-binary-tree, title: "Invert Binary Tree", difficulty: easy, tier: core }
+      - { id: maximum-depth-of-binary-tree, title: "Maximum Depth of Binary Tree", difficulty: easy, tier: core }
+      - { id: diameter-of-binary-tree, title: "Diameter of Binary Tree", difficulty: easy, tier: core }
+      - { id: balanced-binary-tree, title: "Balanced Binary Tree", difficulty: easy, tier: core }
+      - { id: same-tree, title: "Same Tree", difficulty: easy, tier: core }
+      - { id: subtree-of-another-tree, title: "Subtree of Another Tree", difficulty: easy, tier: core }
+      - { id: binary-tree-level-order-traversal, title: "Binary Tree Level Order Traversal", difficulty: medium, tier: core }
+      - { id: binary-tree-right-side-view, title: "Binary Tree Right Side View", difficulty: medium, tier: core }
+      - { id: count-good-nodes-in-binary-tree, title: "Count Good Nodes in Binary Tree", difficulty: medium, tier: stretch }
+      - { id: construct-binary-tree-from-preorder-and-inorder-traversal, title: "Construct Binary Tree from Preorder and Inorder Traversal", difficulty: medium, tier: stretch }
+      - { id: binary-tree-maximum-path-sum, title: "Binary Tree Maximum Path Sum", difficulty: hard, tier: stretch }
+      - { id: serialize-and-deserialize-binary-tree, title: "Serialize and Deserialize Binary Tree", difficulty: hard, tier: stretch }
+  - id: bst
+    title: "Binary search trees"
+    week: 4
+    signal: "In-order is sorted; carry a valid (low, high) range down the tree."
+    problems:
+      - { id: lowest-common-ancestor-of-a-binary-search-tree, title: "Lowest Common Ancestor of a Binary Search Tree", difficulty: medium, tier: core }
+      - { id: validate-binary-search-tree, title: "Validate Binary Search Tree", difficulty: medium, tier: core }
+      - { id: kth-smallest-element-in-a-bst, title: "Kth Smallest Element in a BST", difficulty: medium, tier: core }
+      - { id: insert-into-a-binary-search-tree, title: "Insert into a Binary Search Tree", difficulty: medium, tier: core }
+      - { id: delete-node-in-a-bst, title: "Delete Node in a BST", difficulty: medium, tier: stretch }
+  - id: heap
+    title: "Heap and top-k"
+    week: 5
+    signal: "The k largest, smallest or closest, or a running median: keep a heap of size k."
+    problems:
+      - { id: kth-largest-element-in-a-stream, title: "Kth Largest Element in a Stream", difficulty: easy, tier: core }
+      - { id: last-stone-weight, title: "Last Stone Weight", difficulty: easy, tier: core }
+      - { id: k-closest-points-to-origin, title: "K Closest Points to Origin", difficulty: medium, tier: core }
+      - { id: kth-largest-element-in-an-array, title: "Kth Largest Element in an Array", difficulty: medium, tier: core }
+      - { id: task-scheduler, title: "Task Scheduler", difficulty: medium, tier: stretch }
+      - { id: find-median-from-data-stream, title: "Find Median from Data Stream", difficulty: hard, tier: stretch }
+  - id: intervals
+    title: "Intervals"
+    week: 5
+    signal: "Sort by start, then merge or count overlaps in one pass."
+    problems:
+      - { id: merge-intervals, title: "Merge Intervals", difficulty: medium, tier: core }
+      - { id: insert-interval, title: "Insert Interval", difficulty: medium, tier: core }
+      - { id: non-overlapping-intervals, title: "Non-overlapping Intervals", difficulty: medium, tier: core }
+      - { id: minimum-interval-to-include-each-query, title: "Minimum Interval to Include Each Query", difficulty: hard, tier: stretch }
+  - id: greedy
+    title: "Greedy"
+    week: 5
+    signal: "A local choice you can prove never hurts: argue it with an exchange, then code it in one pass."
+    problems:
+      - { id: maximum-subarray, title: "Maximum Subarray", difficulty: medium, tier: core }
+      - { id: jump-game, title: "Jump Game", difficulty: medium, tier: core }
+      - { id: gas-station, title: "Gas Station", difficulty: medium, tier: core }
+      - { id: jump-game-ii, title: "Jump Game II", difficulty: medium, tier: stretch }
+      - { id: hand-of-straights, title: "Hand of Straights", difficulty: medium, tier: stretch }
+      - { id: partition-labels, title: "Partition Labels", difficulty: medium, tier: stretch }
+  - id: backtracking
+    title: "Backtracking"
+    week: 6
+    signal: "Every combination, permutation or path: choose, recurse, un-choose; prune early."
+    problems:
+      - { id: subsets, title: "Subsets", difficulty: medium, tier: core }
+      - { id: combination-sum, title: "Combination Sum", difficulty: medium, tier: core }
+      - { id: permutations, title: "Permutations", difficulty: medium, tier: core }
+      - { id: subsets-ii, title: "Subsets II", difficulty: medium, tier: core }
+      - { id: word-search, title: "Word Search", difficulty: medium, tier: core }
+      - { id: palindrome-partitioning, title: "Palindrome Partitioning", difficulty: medium, tier: core }
+      - { id: letter-combinations-of-a-phone-number, title: "Letter Combinations of a Phone Number", difficulty: medium, tier: stretch }
+      - { id: n-queens, title: "N-Queens", difficulty: hard, tier: stretch }
+  - id: trie
+    title: "Trie"
+    week: 6
+    signal: "Many lookups by prefix: a tree of dicts, one character per edge."
+    problems:
+      - { id: implement-trie-prefix-tree, title: "Implement Trie (Prefix Tree)", difficulty: medium, tier: core }
+      - { id: design-add-and-search-words-data-structure, title: "Design Add and Search Words Data Structure", difficulty: medium, tier: core }
+      - { id: replace-words, title: "Replace Words", difficulty: medium, tier: core }
+      - { id: word-search-ii, title: "Word Search II", difficulty: hard, tier: core }
+  - id: graphs
+    title: "Graphs: BFS, DFS, topological sort"
+    week: 7
+    signal: "Grids and dependencies are graphs: BFS for fewest steps, DFS for reach, Kahn's algorithm for order."
+    problems:
+      - { id: number-of-islands, title: "Number of Islands", difficulty: medium, tier: core }
+      - { id: max-area-of-island, title: "Max Area of Island", difficulty: medium, tier: core }
+      - { id: clone-graph, title: "Clone Graph", difficulty: medium, tier: core }
+      - { id: rotting-oranges, title: "Rotting Oranges", difficulty: medium, tier: core }
+      - { id: pacific-atlantic-water-flow, title: "Pacific Atlantic Water Flow", difficulty: medium, tier: core }
+      - { id: surrounded-regions, title: "Surrounded Regions", difficulty: medium, tier: core }
+      - { id: course-schedule, title: "Course Schedule", difficulty: medium, tier: core }
+      - { id: course-schedule-ii, title: "Course Schedule II", difficulty: medium, tier: core }
+      - { id: word-ladder, title: "Word Ladder", difficulty: hard, tier: core }
+      - { id: minimum-height-trees, title: "Minimum Height Trees", difficulty: medium, tier: stretch }
+  - id: union-find
+    title: "Union-find"
+    week: 7
+    signal: "Which items end up connected as edges arrive: union by rank with path compression."
+    problems:
+      - { id: number-of-provinces, title: "Number of Provinces", difficulty: medium, tier: core }
+      - { id: redundant-connection, title: "Redundant Connection", difficulty: medium, tier: core }
+      - { id: accounts-merge, title: "Accounts Merge", difficulty: medium, tier: core }
+      - { id: most-stones-removed-with-same-row-or-column, title: "Most Stones Removed with Same Row or Column", difficulty: medium, tier: stretch }
+  - id: shortest-paths
+    title: "Shortest paths and spanning trees"
+    week: 8
+    signal: "Weighted edges: Dijkstra with a heap; Bellman-Ford when the number of edges is capped; Prim for a spanning tree."
+    problems:
+      - { id: network-delay-time, title: "Network Delay Time", difficulty: medium, tier: core }
+      - { id: path-with-minimum-effort, title: "Path With Minimum Effort", difficulty: medium, tier: core }
+      - { id: cheapest-flights-within-k-stops, title: "Cheapest Flights Within K Stops", difficulty: medium, tier: core }
+      - { id: min-cost-to-connect-all-points, title: "Min Cost to Connect All Points", difficulty: medium, tier: core }
+      - { id: swim-in-rising-water, title: "Swim in Rising Water", difficulty: hard, tier: stretch }
+  - id: dp-1d
+    title: "Dynamic programming, 1-D"
+    week: 8
+    signal: "The answer at i depends on a few earlier answers: write the recurrence first, then the table."
+    problems:
+      - { id: climbing-stairs, title: "Climbing Stairs", difficulty: easy, tier: core }
+      - { id: min-cost-climbing-stairs, title: "Min Cost Climbing Stairs", difficulty: easy, tier: core }
+      - { id: house-robber, title: "House Robber", difficulty: medium, tier: core }
+      - { id: house-robber-ii, title: "House Robber II", difficulty: medium, tier: core }
+      - { id: longest-palindromic-substring, title: "Longest Palindromic Substring", difficulty: medium, tier: core }
+      - { id: decode-ways, title: "Decode Ways", difficulty: medium, tier: core }
+      - { id: coin-change, title: "Coin Change", difficulty: medium, tier: core }
+      - { id: word-break, title: "Word Break", difficulty: medium, tier: core }
+      - { id: longest-increasing-subsequence, title: "Longest Increasing Subsequence", difficulty: medium, tier: stretch }
+      - { id: partition-equal-subset-sum, title: "Partition Equal Subset Sum", difficulty: medium, tier: stretch }
+      - { id: maximum-product-subarray, title: "Maximum Product Subarray", difficulty: medium, tier: stretch }
+      - { id: palindromic-substrings, title: "Palindromic Substrings", difficulty: medium, tier: stretch }
+  - id: dp-2d
+    title: "Dynamic programming, 2-D"
+    week: 9
+    signal: "Two indexes (two strings, a grid, items and capacity): a 2-D table, often squeezed to one row."
+    problems:
+      - { id: unique-paths, title: "Unique Paths", difficulty: medium, tier: core }
+      - { id: longest-common-subsequence, title: "Longest Common Subsequence", difficulty: medium, tier: core }
+      - { id: best-time-to-buy-and-sell-stock-with-cooldown, title: "Best Time to Buy and Sell Stock with Cooldown", difficulty: medium, tier: core }
+      - { id: coin-change-ii, title: "Coin Change II", difficulty: medium, tier: core }
+      - { id: target-sum, title: "Target Sum", difficulty: medium, tier: core }
+      - { id: interleaving-string, title: "Interleaving String", difficulty: medium, tier: core }
+      - { id: edit-distance, title: "Edit Distance", difficulty: medium, tier: core }
+      - { id: longest-increasing-path-in-a-matrix, title: "Longest Increasing Path in a Matrix", difficulty: hard, tier: core }
+      - { id: distinct-subsequences, title: "Distinct Subsequences", difficulty: hard, tier: stretch }
+      - { id: burst-balloons, title: "Burst Balloons", difficulty: hard, tier: stretch }
+      - { id: regular-expression-matching, title: "Regular Expression Matching", difficulty: hard, tier: stretch }
+  - id: bits-math
+    title: "Bits, math and matrices"
+    week: 9
+    signal: "XOR cancels pairs, n & (n - 1) drops the lowest set bit; matrices are index arithmetic."
+    problems:
+      - { id: single-number, title: "Single Number", difficulty: easy, tier: core }
+      - { id: number-of-1-bits, title: "Number of 1 Bits", difficulty: easy, tier: core }
+      - { id: counting-bits, title: "Counting Bits", difficulty: easy, tier: core }
+      - { id: reverse-bits, title: "Reverse Bits", difficulty: easy, tier: core }
+      - { id: missing-number, title: "Missing Number", difficulty: easy, tier: stretch }
+      - { id: sum-of-two-integers, title: "Sum of Two Integers", difficulty: medium, tier: stretch }
+      - { id: pow-x-n, title: "Pow(x, n)", difficulty: medium, tier: stretch }
+      - { id: rotate-image, title: "Rotate Image", difficulty: medium, tier: stretch }
+      - { id: spiral-matrix, title: "Spiral Matrix", difficulty: medium, tier: stretch }
+      - { id: set-matrix-zeroes, title: "Set Matrix Zeroes", difficulty: medium, tier: stretch }

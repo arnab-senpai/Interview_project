@@ -119,6 +119,16 @@ Every content and progress route requires sign-in; a missing or invalid token re
 
 Reviewers flag problems with the flag button on lesson steps, lenses, case study sections, flashcards and quizzes. Reports land in the `content_feedback` table with the content version they were made against.
 
+## The 12-week plan (Plan tab)
+
+The Plan tab is the home page: a dated 12-week path across DSA, LLD and HLD.
+
+- `content/prep/plan.yaml`: the weeks, their focus, the weekly DSA target and the LLD, HLD and practice tasks. Tasks default to Python; a task that uses Java must say why in `javaReason`.
+- `content/prep/dsa.yaml`: 19 patterns in study order with LeetCode problems (ids are LeetCode slugs). `core` problems are each week's target; `stretch` problems feed the mixed weeks 10 to 12.
+- API under `/api/prep`: `PUT /plan`, `GET /today`, `GET /week?n=`, `GET /dsa`, `POST /problems/{id}/attempts`, `PUT /tasks/{id}`.
+- Re-solves: failed or read the solution comes back in 1 day, a hint in 3, a clean first solve in 14, a clean re-solve in 7; two clean in a row retires the problem.
+- The content lint checks that each week's `dsaTarget` matches its core problems and that every `topicId` exists.
+
 ## Writing chapters (content model v2)
 
 Chapters live in `content/<track>/<topic>/topic.yaml`, with longer text in Markdown files next to it. A topic declares its numbers (inputs, formulas, presets), the parts and arrows its figures use, and its layers of blocks (prose, structuredTable, figure, trace, quiz, predict, spotTheBug, estimationWorksheet, designPrompt, ladder, rememberCard). The study path is `content/paths/start-here.yaml`.

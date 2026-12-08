@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
  * A small History API router. The backend already serves index.html for unknown paths,
  * so every screen gets a real URL: refresh keeps your place, Back works, steps can be shared.
  *
- *   /learn                         the path (home)
+ *   /plan                          the 12-week interview plan (home)
+ *   /learn                         the HLD path
  *   /learn/:topicId[/:stepKey]     a chapter, optionally at one step
  *   /welcome                       the three onboarding questions
  *   /review[/all]                  due cards, or every card and quiz (?topic= filters to one chapter)
@@ -16,6 +17,7 @@ import { useCallback, useEffect, useState } from "react";
 export type LibraryTab = "topics" | "designs" | "reading" | "playground";
 
 export type Route =
+  | { name: "plan" }
   | { name: "learn" }
   | { name: "chapter"; topicId: string; stepKey?: string }
   | { name: "welcome" }
@@ -31,6 +33,8 @@ export function parseRoute(pathname: string, search = ""): Route {
   const [head, a, b] = parts;
   switch (head) {
     case undefined:
+    case "plan":
+      return { name: "plan" };
     case "learn":
       return a ? { name: "chapter", topicId: a, stepKey: b } : { name: "learn" };
     case "review": {
@@ -48,13 +52,15 @@ export function parseRoute(pathname: string, search = ""): Route {
     case "feedback":
       return { name: "feedback" };
     default:
-      return { name: "learn" };
+      return { name: "plan" };
   }
 }
 
 export function routeToPath(r: Route): string {
   const enc = encodeURIComponent;
   switch (r.name) {
+    case "plan":
+      return "/plan";
     case "learn":
       return "/learn";
     case "chapter":
@@ -73,7 +79,7 @@ export function routeToPath(r: Route): string {
 }
 
 /** The tab a route belongs to, for the top navigation. */
-export function navKey(r: Route): "learn" | "review" | "library" | "notes" | "feedback" {
+export function navKey(r: Route): "plan" | "learn" | "review" | "library" | "notes" | "feedback" {
   if (r.name === "chapter" || r.name === "welcome") return "learn";
   return r.name;
 }

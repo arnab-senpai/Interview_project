@@ -454,8 +454,25 @@ def validate_v2() -> dict:
     return run()
 
 
+def validate_prep() -> list[str]:
+    """The 12-week plan and DSA catalog (content/prep). Every topicId must be a chapter or design in the app."""
+    root = Path(__file__).resolve().parents[2]
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    from backend.app.content.prep import check_prep, load_prep
+
+    try:
+        content = load_prep()
+    except Exception as exc:  # a schema error names the field
+        return [f"prep: {exc}"]
+    topic_ids = {f.stem for f in (root / "data" / "hld" / "practice").glob("*.json")}
+    topic_ids |= {d.name for d in (root / "content" / "hld").iterdir() if d.is_dir()}
+    return [f"prep {e}" for e in check_prep(content, topic_ids)]
+
+
 def main() -> int:
     summary = validate_all()
+    summary["errors"] = [*summary["errors"], *validate_prep()]
     v2 = validate_v2()
     summary["v2_topics"] = v2["topics"]
     summary["errors"] = [*summary["errors"], *(f"v2 {e}" for e in v2["errors"])]

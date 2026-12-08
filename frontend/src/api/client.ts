@@ -345,7 +345,7 @@ export const authStorage = {
   hasSession: () => Boolean(window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)) || window.localStorage.getItem(GUEST_FLAG_STORAGE_KEY) === "1",
 };
 
-async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const token = authStorage.getToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
