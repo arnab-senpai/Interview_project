@@ -190,7 +190,8 @@ def test_guides_load_and_their_code_runs(client: TestClient) -> None:
             "dsa-heap", "dsa-intervals", "dsa-greedy", "lld-concurrency", "lld-thread-safe-rate-limiter",
             "dsa-backtracking", "dsa-trie", "lld-elevator", "lld-splitwise", "hld-cap-pacelc",
             "dsa-graphs", "dsa-union-find", "lld-movie-booking", "dsa-shortest-paths", "dsa-dp-1d",
-            "lld-pubsub", "lld-snake-ladder", "hld-reliability-observability", "hld-scaling-reads-writes"} <= set(content.guides)
+            "lld-pubsub", "lld-snake-ladder", "hld-reliability-observability", "hld-scaling-reads-writes",
+            "dsa-dp-2d", "dsa-bits-math", "lld-atm", "lld-food-delivery", "hld-realtime-contention-jobs"} <= set(content.guides)
     for gid, g in content.guides.items():
         mod = types.ModuleType(f"guide_{gid.replace('-', '_')}")
         sys.modules[mod.__name__] = mod  # dataclasses look their module up by name
@@ -237,7 +238,7 @@ def test_timed_writeup_hides_reference_until_submit_and_grading_sets_task_confid
 
     content = load_prep()
     assert {"url-shortener", "rate-limiter", "unique-id-generator", "key-value-store", "news-feed",
-            "chat", "notification-system"} <= set(content.designs)
+            "chat", "notification-system", "typeahead"} <= set(content.designs)
     for d in content.designs.values():  # every reference answer's code runs
         for p in d.parts:
             for code in re.findall(r"```python\n(.*?)```", p.reference, re.S):

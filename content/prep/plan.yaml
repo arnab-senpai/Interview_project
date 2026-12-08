@@ -122,9 +122,9 @@ weeks:
     focus: 2-D DP and bits; the last LLD problems; real-time and contention patterns
     dsaTarget: 12
     tasks:
-      - { id: w9-lld-library, track: lld, kind: problem, title: "Library management or ATM", minutes: 75 }
-      - { id: w9-lld-food, track: lld, kind: problem, title: "Food delivery", minutes: 90 }
-      - { id: w9-hld-patterns-rt, track: hld, kind: study, title: "Patterns: real-time updates, contention, long-running jobs", minutes: 90 }
+      - { id: w9-lld-library, track: lld, kind: problem, guideId: lld-atm, title: "Library management or ATM", minutes: 75 }
+      - { id: w9-lld-food, track: lld, kind: problem, guideId: lld-food-delivery, title: "Food delivery", minutes: 90 }
+      - { id: w9-hld-patterns-rt, track: hld, kind: study, guideId: hld-realtime-contention-jobs, title: "Patterns: real-time updates, contention, long-running jobs", minutes: 90 }
       - { id: w9-hld-typeahead, track: hld, kind: design, title: "Timed design: typeahead, 45 minutes", minutes: 60, designId: typeahead }
       - { id: w9-mock2, track: practice, kind: mock, title: "Mock 2: one LLD round (60 minutes) and one HLD round (45 minutes)", minutes: 120, mockId: mock-2 }
       - { id: w9-behavioral, track: practice, kind: study, title: "Behavioral: 3 more stories, said out loud", minutes: 30 }
