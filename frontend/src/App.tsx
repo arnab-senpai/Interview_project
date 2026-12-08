@@ -3,6 +3,7 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
   BookOpen,
   Box,
+  CalendarCheck,
   Flag,
   Keyboard,
   LibraryBig,
@@ -42,6 +43,7 @@ import { PracticeAndDdiaView } from "./components/PracticeAndDdiaView";
 import { SearchModal } from "./components/SearchModal";
 import { LandingView } from "./components/LandingView";
 import { LearnHome } from "./components/LearnHome";
+import { PlanView } from "./components/PlanView";
 import { QuickCheckView } from "./components/QuickCheckView";
 import { ReviewView } from "./components/ReviewView";
 import { WelcomeView } from "./components/WelcomeView";
@@ -49,13 +51,14 @@ import type { HldCaseStudy, HldExplorerLesson, PatternPlaybook } from "./types/h
 import { NAV } from "./copy";
 import { navKey, useRoute, type LibraryTab, type Route } from "./router";
 
-type NavKey = "learn" | "review" | "library" | "notes" | "feedback";
+type NavKey = "plan" | "learn" | "review" | "library" | "notes" | "feedback";
 
 /** Chapter 3 holds what the Capacity Lab used to: the estimator inputs and the reference tables. */
 const NUMBERS_CHAPTER = "numbers-that-matter";
 const FIRST_CHAPTER = "how-to-approach-a-design-question";
 
 const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: typeof Map; route: Route }> = [
+  { key: "plan", label: NAV.plan, icon: CalendarCheck, route: { name: "plan" } },
   { key: "learn", label: NAV.learn, icon: Flag, route: { name: "learn" } },
   { key: "review", label: NAV.review, icon: BookOpen, route: { name: "review" } },
   { key: "library", label: NAV.library, icon: LibraryBig, route: { name: "library", tab: "topics" } },
@@ -378,7 +381,7 @@ export function App() {
         {/* Studio 1 Frosted Glass Command Top Bar */}
         <header className="top-bar">
           <div className="top-bar-left" style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <button className="brand-block" onClick={() => navigate({ name: "learn" })} title="Back to Learn" aria-label="SystemCraft, back to Learn">
+            <button className="brand-block" onClick={() => navigate({ name: "plan" })} title="Back to your plan" aria-label="SystemCraft, back to your plan">
               <span className="brand-reticle">
                 <Box size={18} strokeWidth={1.9} />
               </span>
@@ -499,7 +502,14 @@ export function App() {
               transition={{ duration: 0.16, ease: "easeOut" }}
               style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}
             >
-              {route.name === "learn" ? (
+              {route.name === "plan" ? (
+                <PlanView
+                  onOpenTopic={(id) => {
+                    setChapterInputs(null);
+                    navigate({ name: "chapter", topicId: id });
+                  }}
+                />
+              ) : route.name === "learn" ? (
                 <LearnHome
                   refreshKey={pathRefresh}
                   isGuest={Boolean(currentUser?.isGuest)}

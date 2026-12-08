@@ -23,6 +23,7 @@ export const LAYER_LABELS: Record<string, string> = {
 };
 
 export const NAV = {
+  plan: "Plan",
   learn: "Learn",
   review: "Review",
   library: "Library",
