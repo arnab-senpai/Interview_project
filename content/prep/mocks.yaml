@@ -1,0 +1,54 @@
+# Mock interviews (weeks 6, 9, 11 and 12). Each round runs on its own clock. A DSA round gets a
+# medium LeetCode problem picked when the mock starts: one you have not attempted, from patterns up
+# to problemsUpToWeek. The learner scores every round on the rubric for its kind; a colleague can
+# score the same rubric from a share link without an account.
+#
+# The four levels follow the usual hiring scale: 1 strong no, 2 no, 3 yes, 4 strong yes.
+schemaVersion: 1
+rubrics:
+  dsa:
+    - { id: solving, label: "Problem solving", look: "Asked about inputs and edge cases, worked an example, named the approach and its time and space before coding, and moved to a better one when the first was too slow." }
+    - { id: coding, label: "Coding", look: "Working, readable Python in the time, with sensible names and no large rewrites; uses the standard library well (collections, heapq, bisect)." }
+    - { id: testing, label: "Testing", look: "Traced the code on an example, tried edge cases (empty, one item, duplicates, large input) and found and fixed their own bugs." }
+    - { id: communication, label: "Communication", look: "Thought out loud, took hints well, and kept the interviewer able to follow at every step." }
+  lld:
+    - { id: requirements, label: "Requirements and entities", look: "Pinned down use cases and limits first, then named the core entities and their relationships before any code." }
+    - { id: design, label: "Class design", look: "Small classes with one job each, interfaces where behaviour varies, composition over inheritance, and patterns only where they earn their place." }
+    - { id: correctness, label: "Correctness and extension", look: "The main flows work in code, invalid states are refused, concurrency is handled where two users can collide, and a new requirement fits without rewrites." }
+    - { id: communication, label: "Communication", look: "Explained choices and trade-offs as they came up, and kept the design readable as a diagram or skeleton." }
+  hld:
+    - { id: scope, label: "Requirements and estimates", look: "Agreed functional scope and non-goals, set the non-functional goals, and did the numbers that drive the design." }
+    - { id: design, label: "High-level design", look: "A clear request path with APIs and a data model that fit the access patterns; the simple version first." }
+    - { id: depth, label: "Deep dives and trade-offs", look: "Found the real bottleneck or failure mode and went deep on it, saying what each choice gives up." }
+    - { id: communication, label: "Communication", look: "Drove the conversation, checked in at the right moments, and managed the time across the round." }
+mocks:
+  - id: mock-1
+    week: 6
+    title: "Mock 1: DSA and HLD"
+    summary: "Halfway check. One medium problem from weeks 1 to 5 and one design you have not practised, 45 minutes each."
+    rounds:
+      - { id: dsa, kind: dsa, minutes: 45, problemsUpToWeek: 5, prompt: "Solve the problem picked below on LeetCode in Python. Talk through your approach before coding, and test it by hand before you submit." }
+      - { id: hld, kind: hld, minutes: 45, prompt: "Design Pastebin: users paste text and get a link; anyone with the link can read it. Pastes can be up to 10 MB, can expire, and can be private to the owner. About 5 million new pastes a day." }
+  - id: mock-2
+    week: 9
+    title: "Mock 2: LLD and HLD"
+    summary: "One object design in code and one system design, after the LLD and storage weeks."
+    rounds:
+      - { id: lld, kind: lld, minutes: 60, prompt: "Design a meeting room booking system for one office in Python: rooms with capacity and equipment, booking and cancelling, finding a free room for a time range and a head count, and recurring weekly meetings. Two people must never hold the same room at the same time." }
+      - { id: hld, kind: hld, minutes: 45, prompt: "Design a leaderboard for a mobile game with 50 million daily players: scores update after every match, players see the global top 100 and their own rank and neighbours, and seasons reset each month." }
+  - id: mock-3
+    week: 11
+    title: "Mock 3: full loop with a colleague"
+    summary: "Three rounds, run by a colleague if you can. Send them the share link: it shows each round's question and the rubric, and lets them score you without an account."
+    rounds:
+      - { id: dsa, kind: dsa, minutes: 45, problemsUpToWeek: 9, prompt: "Solve the problem picked below in Python, talking it through as you would with an interviewer." }
+      - { id: lld, kind: lld, minutes: 60, prompt: "Design an online chess game in Python: two players, legal moves for each piece, check and checkmate, a move history you can replay, and time controls per player." }
+      - { id: hld, kind: hld, minutes: 45, prompt: "Design a distributed job scheduler: users submit jobs to run once at a time or on a cron schedule; each job must run at least once and should not run twice at the same time; about 10 million job runs a day with bursts on the hour." }
+  - id: mock-4
+    week: 12
+    title: "Mock 4: final full loop"
+    summary: "The last full loop before interviews. Same format as mock 3; compare the scores."
+    rounds:
+      - { id: dsa, kind: dsa, minutes: 45, problemsUpToWeek: 9, prompt: "Solve the problem picked below in Python, talking it through as you would with an interviewer." }
+      - { id: lld, kind: lld, minutes: 60, prompt: "Design an in-memory key-value store in Python with get, set, delete, a time-to-live per key, and nested transactions (begin, commit, rollback)." }
+      - { id: hld, kind: hld, minutes: 45, prompt: "Design a hotel reservation system for a chain of 5,000 hotels: search by city and dates, hold a room while the guest pays, confirm or release the hold, and never sell the same room twice for a night." }

@@ -53,6 +53,7 @@ def create_app() -> FastAPI:
     app.include_router(review.router)
     app.include_router(placement.router)
     app.include_router(prep.router)
+    app.include_router(prep.public_router)
     app.include_router(feedback.router)
     app.include_router(admin.router)
     app.include_router(notes.router)

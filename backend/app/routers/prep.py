@@ -184,3 +184,126 @@ def grade_writeup(writeup_id: str, payload: GradeIn, user: dict = Depends(requir
     if set(ticks) - rubric:
         raise HTTPException(status_code=400, detail="Unknown rubric item")
     return prep.grade_writeup(user["id"], writeup_id, ticks, content.design_tasks.get(w["designId"]))  # type: ignore[return-value]
+
+
+# ---------- mistake journal, drills and mocks ----------
+
+def _raise(e: prep.DrillError) -> None:
+    raise HTTPException(status_code=e.status, detail=e.detail)
+
+
+@router.get("/mistakes")
+def get_mistakes(user: dict = Depends(require_user)) -> dict:
+    return prep.mistake_journal(user["id"])
+
+
+class DrillStartIn(BaseModel):
+    up_to_week: int | None = Field(default=None, alias="upToWeek", ge=1, le=12)
+    task_id: str | None = Field(default=None, alias="taskId")
+
+    model_config = {"populate_by_name": True}
+
+
+class DrillAnswerIn(BaseModel):
+    item_id: str = Field(alias="itemId")
+    chosen: str = Field(max_length=60)
+    ms: int = Field(ge=0, le=30 * 60 * 1000)
+
+    model_config = {"populate_by_name": True}
+
+
+@router.get("/drills/stats")
+def get_drill_stats(user: dict = Depends(require_user)) -> dict:
+    return {"patterns": prep.drill_stats(user["id"]), "misses": prep.drill_misses(user["id"], limit=10)}
+
+
+@router.post("/drills/sessions", status_code=201)
+def post_drill(payload: DrillStartIn, user: dict = Depends(require_user)) -> dict:
+    content = get_prep()
+    up_to = payload.up_to_week
+    if payload.task_id:
+        found = content.tasks.get(payload.task_id)
+        if not found or not found[1].drill_up_to_week:
+            raise HTTPException(status_code=404, detail="Unknown drill task")
+        up_to = found[1].drill_up_to_week
+    if up_to is None:
+        plan = prep.get_plan(user["id"])
+        n = prep.week_number(plan, user_today(user["id"])) if plan else 1
+        up_to = min(9, max(3, n))  # below week 3 there are too few patterns for real choices
+    return prep.start_drill(user["id"], up_to, payload.task_id)
+
+
+@router.post("/drills/sessions/{session_id}/answers")
+def post_drill_answer(session_id: str, payload: DrillAnswerIn, user: dict = Depends(require_user)) -> dict:
+    try:
+        return prep.answer_drill(user["id"], session_id, payload.item_id, payload.chosen, payload.ms)
+    except prep.DrillError as e:
+        _raise(e)
+        raise
+
+
+class RoundScoreIn(BaseModel):
+    scores: dict[str, int]
+    note: str | None = Field(default=None, max_length=prep.MOCK_NOTE_MAX)
+
+
+class PeerScoreIn(RoundScoreIn):
+    reviewer: str = Field(min_length=1, max_length=80)
+
+
+@router.get("/mocks/{mock_id}")
+def get_mock(mock_id: str, user: dict = Depends(require_user)) -> dict:
+    content = get_prep()
+    m = content.mocks.get(mock_id)
+    if not m:
+        raise HTTPException(status_code=404, detail="Unknown mock")
+    task_id = content.mock_tasks.get(mock_id)
+    return {"id": m.id, "title": m.title, "summary": m.summary, "week": m.week,
+            "rounds": [{"id": r.id, "kind": r.kind, "minutes": r.minutes} for r in m.rounds],
+            "task": content.task_json(task_id) if task_id else None, "runs": prep.mock_runs(user["id"], mock_id)}
+
+
+@router.post("/mocks/{mock_id}/runs", status_code=201)
+def post_mock_run(mock_id: str, user: dict = Depends(require_user)) -> dict:
+    if mock_id not in get_prep().mocks:
+        raise HTTPException(status_code=404, detail="Unknown mock")
+    return prep.start_mock(user["id"], mock_id)
+
+
+@router.get("/mock-runs/{run_id}")
+def get_mock_run(run_id: str, user: dict = Depends(require_user)) -> dict:
+    run = prep.get_mock_run(user["id"], run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Unknown mock")
+    return run
+
+
+@router.put("/mock-runs/{run_id}/rounds/{round_id}")
+def put_mock_round(run_id: str, round_id: str, payload: RoundScoreIn, user: dict = Depends(require_user)) -> dict:
+    try:
+        return prep.score_mock_round(user["id"], run_id, round_id, payload.scores, payload.note)
+    except prep.DrillError as e:
+        _raise(e)
+        raise
+
+
+# A colleague who runs a mock scores it from a share link, without an account. The token is the
+# only key: it shows the rounds, the rubric and the learner's display name, and accepts scores.
+public_router = APIRouter(prefix="/api/mock-review", tags=["prep"])
+
+
+@public_router.get("/{token}")
+def get_mock_review(token: str) -> dict:
+    out = prep.mock_for_reviewer(token)
+    if not out:
+        raise HTTPException(status_code=404, detail="This review link does not exist")
+    return out
+
+
+@public_router.put("/{token}/rounds/{round_id}")
+def put_mock_review(token: str, round_id: str, payload: PeerScoreIn) -> dict:
+    try:
+        return prep.score_mock_as_reviewer(token, payload.reviewer.strip(), round_id, payload.scores, payload.note)
+    except prep.DrillError as e:
+        _raise(e)
+        raise

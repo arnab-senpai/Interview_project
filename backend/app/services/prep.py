@@ -13,6 +13,8 @@ Re-solve rule (prep_resolves):
 from __future__ import annotations
 
 import json
+import random
+import secrets
 import math
 import uuid
 from datetime import date, datetime, timedelta
@@ -457,3 +459,339 @@ def grade_writeup(user_id: str, writeup_id: str, ticks: list[str], task_id: str 
     if out is not None:
         out["taskId"] = task_id
     return out
+
+
+# ---------- mistake journal ----------
+
+def mistake_journal(user_id: str) -> dict[str, Any]:
+    """Every attempt that went wrong or carried a mistake tag, newest first, grouped by tag, plus drill misses."""
+    content = get_prep()
+    labels = {m.id: m.label for m in content.plan.mistake_tags}
+    resolves = _resolves(user_id)
+    entries = []
+    for a in reversed(_attempts(user_id)):
+        if not a["mistake"] and a["result"] == "clean":
+            continue
+        if a["problem_id"] not in content.problems:
+            continue
+        r = resolves.get(a["problem_id"])
+        entries.append({"problem": content.problem_json(a["problem_id"]), "attemptedOn": a["attempted_on"],
+                        "result": a["result"], "minutes": a["minutes"], "mistake": a["mistake"], "note": a["note"],
+                        "nextDueOn": r["due_on"] if r else None, "retired": bool(r and r["retired"])})
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for e in entries:
+        groups.setdefault(e["mistake"] or "untagged", []).append(e)
+    ordered = sorted(groups.items(), key=lambda kv: (kv[0] == "untagged", -len(kv[1])))
+    by_pattern: dict[str, int] = {}
+    for e in entries:
+        by_pattern[e["problem"]["patternTitle"]] = by_pattern.get(e["problem"]["patternTitle"], 0) + 1
+    return {
+        "total": len(entries),
+        "groups": [{"id": k, "label": labels.get(k, "No tag"), "count": len(v), "entries": v} for k, v in ordered],
+        "byPattern": [{"pattern": k, "count": v} for k, v in sorted(by_pattern.items(), key=lambda kv: -kv[1])],
+        "drillMisses": drill_misses(user_id),
+    }
+
+
+# ---------- pattern recognition drills ----------
+
+DRILL_SIZE = 10
+DRILL_OPTIONS = 4
+
+
+def drill_confidence(right: int, total: int) -> Confidence:
+    share = right / total if total else 0
+    return "solid" if share >= 0.9 else "ok" if share >= 0.7 else "shaky"
+
+
+def _drill_answers(user_id: str) -> list[dict[str, Any]]:
+    with get_conn() as conn:
+        rows = conn.execute("SELECT * FROM prep_drill_answers WHERE user_id = ? ORDER BY created_at", (user_id,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def start_drill(user_id: str, up_to_week: int, task_id: str | None, rng: random.Random | None = None) -> dict[str, Any]:
+    """Pick up to 10 items: missed before unseen before answered right, each with the right pattern and 3 others from the same weeks."""
+    content = get_prep()
+    rng = rng or random.Random()
+    titles = {p.id: p.title for p in content.dsa.patterns}
+    eligible = [p.id for p in content.dsa.patterns if p.week <= up_to_week]
+    others = [p.id for p in content.dsa.patterns if p.week > up_to_week]
+    history: dict[str, list[int]] = {}
+    for a in _drill_answers(user_id):
+        history.setdefault(a["item_id"], []).append(a["correct"])
+    items = [i for i in content.drills.values() if i.pattern in eligible]
+
+    def rank(item_id: str) -> tuple[float, float]:
+        h = history.get(item_id, [])
+        if not h:
+            return (0, rng.random())
+        return (1 + sum(h) - 2 * (len(h) - sum(h)) + len(h) * 0.1, rng.random())
+
+    picked = sorted(items, key=lambda i: rank(i.id))[:DRILL_SIZE]
+    rng.shuffle(picked)
+    out_items = []
+    for item in picked:
+        pool = [p for p in eligible if p != item.pattern]
+        if len(pool) < DRILL_OPTIONS - 1:
+            pool += rng.sample(others, min(len(others), DRILL_OPTIONS - 1 - len(pool)))
+        options = rng.sample(pool, DRILL_OPTIONS - 1) + [item.pattern]
+        rng.shuffle(options)
+        out_items.append({"itemId": item.id, "options": options})
+    sid = uuid.uuid4().hex
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO prep_drill_sessions (id, user_id, up_to_week, items, task_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (sid, user_id, up_to_week, json.dumps(out_items), task_id, utc_now_iso()),
+        )
+    return {"id": sid, "upToWeek": up_to_week, "taskId": task_id, "items": [
+        {"itemId": i["itemId"], "prompt": content.drills[i["itemId"]].prompt,
+         "options": [{"id": o, "title": titles[o]} for o in i["options"]]} for i in out_items]}
+
+
+class DrillError(Exception):
+    def __init__(self, status: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status = status
+        self.detail = detail
+
+
+def answer_drill(user_id: str, session_id: str, item_id: str, chosen: str, ms: int,
+                 now: datetime | None = None) -> dict[str, Any]:
+    content = get_prep()
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM prep_drill_sessions WHERE id = ? AND user_id = ?", (session_id, user_id)).fetchone()
+        if not row:
+            raise DrillError(404, "Unknown drill")
+        items = json.loads(row["items"])
+        mine = next((i for i in items if i["itemId"] == item_id), None)
+        if not mine:
+            raise DrillError(404, "That question is not in this drill")
+        done = {r["item_id"] for r in conn.execute(
+            "SELECT item_id FROM prep_drill_answers WHERE session_id = ?", (session_id,)).fetchall()}
+        if item_id in done:
+            raise DrillError(409, "Already answered")
+        if chosen not in mine["options"]:
+            raise DrillError(400, "Pick one of the offered patterns")
+        item = content.drills[item_id]
+        correct = chosen == item.pattern
+        conn.execute(
+            "INSERT INTO prep_drill_answers (session_id, item_id, user_id, chosen, correct, ms, answered_on, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (session_id, item_id, user_id, chosen, int(correct), ms, user_today(user_id, now).isoformat(), utc_now_iso()),
+        )
+        answers = conn.execute("SELECT * FROM prep_drill_answers WHERE session_id = ?", (session_id,)).fetchall()
+    titles = {p.id: p.title for p in content.dsa.patterns}
+    out: dict[str, Any] = {
+        "itemId": item_id, "correct": correct, "pattern": item.pattern, "patternTitle": titles[item.pattern],
+        "why": item.why, "problem": content.problem_json(item.problem) if item.problem else None,
+        "primerId": content.primers.get(item.pattern), "answered": len(answers), "total": len(items),
+    }
+    if len(answers) == len(items):
+        right = sum(a["correct"] for a in answers)
+        out["summary"] = {"right": right, "total": len(items), "seconds": round(sum(a["ms"] for a in answers) / 1000),
+                          "confidence": drill_confidence(right, len(items))}
+        if row["task_id"]:
+            set_task(user_id, row["task_id"], True, drill_confidence(right, len(items)),
+                     f"Recognition drill: {right}/{len(items)}", now)
+    return out
+
+
+def drill_stats(user_id: str) -> list[dict[str, Any]]:
+    """Per pattern: questions answered, right, and average seconds."""
+    content = get_prep()
+    stats: dict[str, dict[str, Any]] = {}
+    for a in _drill_answers(user_id):
+        item = content.drills.get(a["item_id"])
+        if not item:
+            continue
+        s = stats.setdefault(item.pattern, {"answered": 0, "right": 0, "ms": 0})
+        s["answered"] += 1
+        s["right"] += a["correct"]
+        s["ms"] += a["ms"]
+    out = []
+    for p in content.dsa.patterns:
+        s = stats.get(p.id)
+        out.append({"patternId": p.id, "title": p.title, "week": p.week, "answered": s["answered"] if s else 0,
+                    "right": s["right"] if s else 0,
+                    "avgSeconds": round(s["ms"] / s["answered"] / 1000, 1) if s else None})
+    return out
+
+
+def drill_misses(user_id: str, limit: int = 20) -> list[dict[str, Any]]:
+    content = get_prep()
+    titles = {p.id: p.title for p in content.dsa.patterns}
+    out = []
+    for a in reversed(_drill_answers(user_id)):
+        item = content.drills.get(a["item_id"])
+        if a["correct"] or not item:
+            continue
+        out.append({"itemId": item.id, "prompt": item.prompt, "answeredOn": a["answered_on"],
+                    "chose": titles.get(a["chosen"], a["chosen"]), "pattern": titles[item.pattern], "why": item.why,
+                    "primerId": content.primers.get(item.pattern)})
+        if len(out) >= limit:
+            break
+    return out
+
+
+# ---------- mock interviews ----------
+
+MOCK_NOTE_MAX = 4000
+
+
+def mock_confidence(avg: float) -> Confidence:
+    """Average rubric level (1 strong no .. 4 strong yes): 3.5+ solid, 2.75+ ok, else shaky."""
+    return "solid" if avg >= 3.5 else "ok" if avg >= 2.75 else "shaky"
+
+
+def _pick_problem(user_id: str, up_to_week: int, taken: set[str], rng: random.Random) -> str | None:
+    content = get_prep()
+    attempted = {a["problem_id"] for a in _attempts(user_id)} | taken
+    pool = [pr.id for p in content.dsa.patterns if p.week <= up_to_week for pr in p.problems if pr.difficulty == "medium"]
+    fresh = [x for x in pool if x not in attempted]
+    choice = fresh or [x for x in pool if x not in taken] or pool
+    return rng.choice(choice) if choice else None
+
+
+def _mock_json(row: dict[str, Any], owner: bool) -> dict[str, Any]:
+    content = get_prep()
+    m = content.mocks[row["mock_id"]]
+    picks = json.loads(row["picks"])
+    self_scores = json.loads(row["self_scores"]) if row["self_scores"] else {}
+    peer_scores = json.loads(row["peer_scores"]) if row["peer_scores"] else {}
+    rubrics = content.mock_set.rubrics if content.mock_set else {}
+    rounds = []
+    for r in m.rounds:
+        rounds.append({"id": r.id, "kind": r.kind, "minutes": r.minutes, "prompt": r.prompt,
+                       "problem": content.problem_json(picks[r.id]) if picks.get(r.id) in content.problems else None,
+                       "rubric": [d.model_dump() for d in rubrics.get(r.kind, [])],
+                       "self": self_scores.get(r.id) if owner else None, "peer": peer_scores.get(r.id)})
+    out = {"id": row["id"], "mockId": m.id, "title": m.title, "summary": m.summary, "week": m.week,
+           "startedOn": row["started_on"], "finished": bool(row["finished_at"]), "rounds": rounds,
+           "reviewer": peer_scores.get("_reviewer")}
+    if owner:
+        out["shareToken"] = row["share_token"]
+        out["score"] = mock_score(row)
+    return out
+
+
+def mock_score(row: dict[str, Any]) -> dict[str, Any]:
+    """Average level per source; the peer's view counts when there is one."""
+    def avg(scores: dict[str, Any]) -> float | None:
+        vals = [v for k, r in scores.items() if not k.startswith("_") for d, v in r.get("scores", {}).items()]
+        return round(sum(vals) / len(vals), 2) if vals else None
+    s = avg(json.loads(row["self_scores"]) if row["self_scores"] else {})
+    p = avg(json.loads(row["peer_scores"]) if row["peer_scores"] else {})
+    used = p if p is not None else s
+    return {"self": s, "peer": p, "confidence": mock_confidence(used) if used is not None else None}
+
+
+def start_mock(user_id: str, mock_id: str, rng: random.Random | None = None, now: datetime | None = None) -> dict[str, Any]:
+    content = get_prep()
+    rng = rng or random.Random()
+    m = content.mocks[mock_id]
+    picks: dict[str, str] = {}
+    for r in m.rounds:
+        if r.kind == "dsa" and r.problems_up_to_week:
+            pick = _pick_problem(user_id, r.problems_up_to_week, set(picks.values()), rng)
+            if pick:
+                picks[r.id] = pick
+    rid = uuid.uuid4().hex
+    stamp = utc_now_iso()
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO prep_mocks (id, user_id, mock_id, share_token, picks, self_scores, peer_scores, started_on,"
+            " finished_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, NULL, ?, ?)",
+            (rid, user_id, mock_id, secrets.token_urlsafe(24), json.dumps(picks), user_today(user_id, now).isoformat(),
+             stamp, stamp),
+        )
+    return get_mock_run(user_id, rid)  # type: ignore[return-value]
+
+
+def mock_runs(user_id: str, mock_id: str) -> list[dict[str, Any]]:
+    with get_conn() as conn:
+        rows = conn.execute("SELECT * FROM prep_mocks WHERE user_id = ? AND mock_id = ? ORDER BY created_at DESC",
+                            (user_id, mock_id)).fetchall()
+    return [{"id": r["id"], "startedOn": r["started_on"], "finished": bool(r["finished_at"]), "score": mock_score(dict(r))}
+            for r in rows]
+
+
+def get_mock_run(user_id: str, run_id: str) -> dict[str, Any] | None:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM prep_mocks WHERE id = ? AND user_id = ?", (run_id, user_id)).fetchone()
+    return _mock_json(dict(row), owner=True) if row else None
+
+
+def _validate_scores(kind: str, scores: dict[str, int]) -> None:
+    content = get_prep()
+    dims = {d.id for d in (content.mock_set.rubrics.get(kind, []) if content.mock_set else [])}  # type: ignore[call-overload]
+    if set(scores) != dims:
+        raise DrillError(400, f"Score every dimension: {', '.join(sorted(dims))}")
+    if any(not isinstance(v, int) or v < 1 or v > 4 for v in scores.values()):
+        raise DrillError(400, "Scores run from 1 to 4")
+
+
+def _round(mock_id: str, round_id: str) -> Any:
+    m = get_prep().mocks[mock_id]
+    r = next((r for r in m.rounds if r.id == round_id), None)
+    if not r:
+        raise DrillError(404, "Unknown round")
+    return r
+
+
+def _sync_mock_task(user_id: str, row: dict[str, Any], now: datetime | None) -> None:
+    content = get_prep()
+    task_id = content.mock_tasks.get(row["mock_id"])
+    conf = mock_score(row)["confidence"]
+    if task_id and row["finished_at"] and conf:
+        set_task(user_id, task_id, True, conf, "Mock interview", now)
+
+
+def score_mock_round(user_id: str, run_id: str, round_id: str, scores: dict[str, int], note: str | None,
+                     now: datetime | None = None) -> dict[str, Any]:
+    content = get_prep()
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM prep_mocks WHERE id = ? AND user_id = ?", (run_id, user_id)).fetchone()
+        if not row:
+            raise DrillError(404, "Unknown mock")
+        r = _round(row["mock_id"], round_id)
+        _validate_scores(r.kind, scores)
+        current = json.loads(row["self_scores"]) if row["self_scores"] else {}
+        current[round_id] = {"scores": scores, "note": note}
+        rounds = {x.id for x in content.mocks[row["mock_id"]].rounds}
+        finished = row["finished_at"] or (utc_now_iso() if rounds <= set(current) else None)
+        conn.execute("UPDATE prep_mocks SET self_scores = ?, finished_at = ?, updated_at = ? WHERE id = ?",
+                     (json.dumps(current), finished, utc_now_iso(), run_id))
+        fresh = dict(conn.execute("SELECT * FROM prep_mocks WHERE id = ?", (run_id,)).fetchone())
+    _sync_mock_task(user_id, fresh, now)
+    return _mock_json(fresh, owner=True)
+
+
+def mock_for_reviewer(token: str) -> dict[str, Any] | None:
+    with get_conn() as conn:
+        row = conn.execute("SELECT m.*, u.display_name AS learner FROM prep_mocks m JOIN users u ON u.id = m.user_id"
+                           " WHERE m.share_token = ?", (token,)).fetchone()
+    if not row:
+        return None
+    out = _mock_json(dict(row), owner=False)
+    out["learner"] = row["learner"]
+    del out["id"]
+    return out
+
+
+def score_mock_as_reviewer(token: str, reviewer: str, round_id: str, scores: dict[str, int], note: str | None,
+                           now: datetime | None = None) -> dict[str, Any]:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM prep_mocks WHERE share_token = ?", (token,)).fetchone()
+        if not row:
+            raise DrillError(404, "This review link does not exist")
+        r = _round(row["mock_id"], round_id)
+        _validate_scores(r.kind, scores)
+        current = json.loads(row["peer_scores"]) if row["peer_scores"] else {}
+        current[round_id] = {"scores": scores, "note": note}
+        current["_reviewer"] = reviewer
+        conn.execute("UPDATE prep_mocks SET peer_scores = ?, updated_at = ? WHERE id = ?",
+                     (json.dumps(current), utc_now_iso(), row["id"]))
+        fresh = dict(conn.execute("SELECT * FROM prep_mocks WHERE id = ?", (row["id"],)).fetchone())
+    _sync_mock_task(fresh["user_id"], fresh, now)
+    return mock_for_reviewer(token)  # type: ignore[return-value]

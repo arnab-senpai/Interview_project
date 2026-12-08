@@ -8,6 +8,8 @@
 # language: python unless a task says java; javaReason says why (see "Language choice" in the proposal).
 # topicId: an existing chapter or design in this app, when there is one.
 # guideId: a page in content/prep/guides (primer, LLD chapter or problem). Weeks 1-2 must exist; later weeks may be written ahead.
+# drillUpToWeek: a pattern recognition drill over patterns up to that week (content/prep/drills.yaml).
+# mockId: a mock interview in content/prep/mocks.yaml.
 # designId: a timed write-up in content/prep/designs (45 minutes, 6 parts, 12-point rubric, reference answer).
 schemaVersion: 1
 id: twelve-week
@@ -60,7 +62,7 @@ weeks:
       - { id: w3-lld-parking, track: lld, kind: problem, title: "Parking lot", minutes: 90 }
       - { id: w3-hld-lb, track: hld, kind: study, title: "Layer 2: load balancing", minutes: 60, topicId: l7-load-balancer }
       - { id: w3-hld-gateway, track: hld, kind: study, title: "Layer 2: API gateway and rate limiting", minutes: 60, topicId: distributed-rate-limiter }
-      - { id: w3-drill, track: practice, kind: drill, title: "Recognition drill: patterns from weeks 1 to 3", minutes: 15 }
+      - { id: w3-drill, track: practice, kind: drill, title: "Recognition drill: patterns from weeks 1 to 3", minutes: 15, drillUpToWeek: 3 }
   - week: 4
     phase: Core
     focus: Trees and BSTs; structural and behavioural patterns; service tier and caching
@@ -92,7 +94,7 @@ weeks:
       - { id: w6-hld-sharding, track: hld, kind: study, title: "Layer 5: sharding and consistent hashing", minutes: 60, topicId: sharding-and-hot-keys }
       - { id: w6-hld-cap, track: hld, kind: study, title: "Layer 5: consistency, CAP and PACELC", minutes: 45 }
       - { id: w6-hld-id, track: hld, kind: design, title: "Timed design: unique ID generator, 45 minutes", minutes: 60, designId: unique-id-generator }
-      - { id: w6-mock1, track: practice, kind: mock, title: "Mock 1: one DSA round and one HLD round, 45 minutes each", minutes: 120 }
+      - { id: w6-mock1, track: practice, kind: mock, title: "Mock 1: one DSA round and one HLD round, 45 minutes each", minutes: 120, mockId: mock-1 }
   - week: 7
     phase: Depth
     focus: Graphs and union-find; booking under contention; asynchronous work
@@ -124,7 +126,7 @@ weeks:
       - { id: w9-lld-food, track: lld, kind: problem, title: "Food delivery", minutes: 90 }
       - { id: w9-hld-patterns-rt, track: hld, kind: study, title: "Patterns: real-time updates, contention, long-running jobs", minutes: 90 }
       - { id: w9-hld-typeahead, track: hld, kind: design, title: "Timed design: typeahead, 45 minutes", minutes: 60, designId: typeahead }
-      - { id: w9-mock2, track: practice, kind: mock, title: "Mock 2: one LLD round (60 minutes) and one HLD round (45 minutes)", minutes: 120 }
+      - { id: w9-mock2, track: practice, kind: mock, title: "Mock 2: one LLD round (60 minutes) and one HLD round (45 minutes)", minutes: 120, mockId: mock-2 }
       - { id: w9-behavioral, track: practice, kind: study, title: "Behavioral: 3 more stories, said out loud", minutes: 30 }
   - week: 10
     phase: Interview mode
@@ -146,7 +148,7 @@ weeks:
       - { id: w11-hld-ride, track: hld, kind: design, title: "Timed design: ride hailing", minutes: 60, designId: ride-hailing, topicId: uber-rideshare }
       - { id: w11-hld-payments, track: hld, kind: design, title: "Timed design: payment ledger", minutes: 60, designId: payment-ledger, topicId: payment-gateway }
       - { id: w11-hld-crawler, track: hld, kind: design, title: "Timed design: web crawler", minutes: 60, designId: web-crawler }
-      - { id: w11-mock3, track: practice, kind: mock, title: "Mock 3: full loop with a colleague (DSA, LLD, HLD)", minutes: 180 }
+      - { id: w11-mock3, track: practice, kind: mock, title: "Mock 3: full loop with a colleague (DSA, LLD, HLD)", minutes: 180, mockId: mock-3 }
   - week: 12
     phase: Interview mode
     focus: Re-solves and drills only; final mock; rest
@@ -155,5 +157,5 @@ weeks:
     tasks:
       - { id: w12-lld-notes, track: lld, kind: study, title: "Review your LLD notes and class diagrams", minutes: 60 }
       - { id: w12-hld-sheets, track: hld, kind: study, title: "Cheat sheets: numbers, components, trade-offs", minutes: 60, topicId: numbers-that-matter }
-      - { id: w12-drill, track: practice, kind: drill, title: "Recognition drill: all patterns", minutes: 20 }
-      - { id: w12-mock4, track: practice, kind: mock, title: "Mock 4: final full loop", minutes: 180 }
+      - { id: w12-drill, track: practice, kind: drill, title: "Recognition drill: all patterns", minutes: 20, drillUpToWeek: 9 }
+      - { id: w12-mock4, track: practice, kind: mock, title: "Mock 4: final full loop", minutes: 180, mockId: mock-4 }

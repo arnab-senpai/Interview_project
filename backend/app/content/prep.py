@@ -68,6 +68,8 @@ class Task(_Strict):
     topic_id: str | None = Field(default=None, alias="topicId")
     guide_id: str | None = Field(default=None, alias="guideId")
     design_id: str | None = Field(default=None, alias="designId")
+    drill_up_to_week: int | None = Field(default=None, alias="drillUpToWeek", ge=1, le=12)
+    mock_id: str | None = Field(default=None, alias="mockId")
     language: Language | None = None
     java_reason: str | None = Field(default=None, alias="javaReason")
 
@@ -210,6 +212,71 @@ class Design(_Strict):
                 "sources": [s.model_dump() for s in self.sources], "lastVerified": self.last_verified.isoformat()}
 
 
+class DrillItem(_Strict):
+    id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
+    pattern: str
+    prompt: str
+    why: str
+    problem: str | None = None  # a LeetCode slug from dsa.yaml
+
+
+class DrillSet(_Strict):
+    schema_version: int = Field(alias="schemaVersion")
+    items: list[DrillItem]
+
+    @model_validator(mode="after")
+    def _unique(self) -> "DrillSet":
+        if len({i.id for i in self.items}) != len(self.items):
+            raise ValueError("drill item ids must be unique")
+        return self
+
+
+RoundKind = Literal["dsa", "lld", "hld"]
+
+
+class RubricDimension(_Strict):
+    id: str
+    label: str
+    look: str  # what a strong answer shows
+
+
+class MockRound(_Strict):
+    id: str
+    kind: RoundKind
+    minutes: int = Field(ge=10, le=120)
+    prompt: str
+    problems_up_to_week: int | None = Field(default=None, alias="problemsUpToWeek", ge=1, le=12)
+
+    @model_validator(mode="after")
+    def _dsa_needs_pool(self) -> "MockRound":
+        if self.kind == "dsa" and not self.problems_up_to_week:
+            raise ValueError(f"round {self.id}: a DSA round needs problemsUpToWeek")
+        return self
+
+
+class Mock(_Strict):
+    id: str
+    week: int = Field(ge=1, le=12)
+    title: str
+    summary: str
+    rounds: list[MockRound] = Field(min_length=1)
+
+
+class MockSet(_Strict):
+    schema_version: int = Field(alias="schemaVersion")
+    rubrics: dict[RoundKind, list[RubricDimension]]
+    mocks: list[Mock]
+
+    @model_validator(mode="after")
+    def _complete(self) -> "MockSet":
+        for kind in ("dsa", "lld", "hld"):
+            if not self.rubrics.get(kind):  # type: ignore[call-overload]
+                raise ValueError(f"mocks.yaml: no rubric for {kind} rounds")
+        if len({m.id for m in self.mocks}) != len(self.mocks):
+            raise ValueError("mock ids must be unique")
+        return self
+
+
 class Guide:
     def __init__(self, meta: GuideMeta, body: str) -> None:
         self.meta = meta
@@ -235,12 +302,17 @@ def parse_guide(path: Path) -> Guide:
 
 class PrepContent:
     def __init__(self, plan: PrepPlan, dsa: DsaCatalog, guides: dict[str, Guide] | None = None,
-                 designs: dict[str, Design] | None = None) -> None:
+                 designs: dict[str, Design] | None = None, drills: DrillSet | None = None,
+                 mocks: MockSet | None = None) -> None:
         self.plan = plan
         self.dsa = dsa
         self.guides = guides or {}
         self.designs = designs or {}
         self.design_tasks = {t.design_id: t.id for w in plan.weeks for t in w.tasks if t.design_id}
+        self.drills = {i.id: i for i in drills.items} if drills else {}
+        self.mock_set = mocks
+        self.mocks = {m.id: m for m in mocks.mocks} if mocks else {}
+        self.mock_tasks = {t.mock_id: t.id for w in plan.weeks for t in w.tasks if t.mock_id}
         self.primers = {g.meta.pattern_id: gid for gid, g in self.guides.items() if g.meta.pattern_id}
         self.problems = {pr.id: (p, pr) for p in dsa.patterns for pr in p.problems}
         self.tasks = {t.id: (w.week, t) for w in plan.weeks for t in w.tasks}
@@ -257,6 +329,8 @@ class PrepContent:
         return {"id": t.id, "week": week, "track": t.track, "kind": t.kind, "title": t.title, "minutes": t.minutes,
                 "topicId": t.topic_id, "guideId": t.guide_id if t.guide_id in self.guides else None,
                 "designId": t.design_id if t.design_id in self.designs else None,
+                "drillUpToWeek": t.drill_up_to_week if self.drills else None,
+                "mockId": t.mock_id if t.mock_id in self.mocks else None,
                 "language": t.language or self.plan.defaults.language, "javaReason": t.java_reason}
 
 
@@ -273,7 +347,12 @@ def load_prep(prep_dir: Path = PREP_DIR) -> PrepContent:
         if d.id != f.stem:
             raise ValueError(f"{f.name}: id {d.id} must match the file name")
         designs[d.id] = d
-    return PrepContent(plan, dsa, guides, designs)
+    drills = mocks = None
+    if (prep_dir / "drills.yaml").exists():
+        drills = DrillSet.model_validate(yaml.safe_load((prep_dir / "drills.yaml").read_text(encoding="utf-8")))
+    if (prep_dir / "mocks.yaml").exists():
+        mocks = MockSet.model_validate(yaml.safe_load((prep_dir / "mocks.yaml").read_text(encoding="utf-8")))
+    return PrepContent(plan, dsa, guides, designs, drills, mocks)
 
 
 def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[str]:
@@ -319,6 +398,30 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
         for p in d.parts:
             if p.reference.count("```") % 2:
                 errors.append(f"design {did}: a code fence in part {p.id} is not closed")
+    for item in content.drills.values():
+        if item.pattern not in patterns:
+            errors.append(f"drill {item.id}: pattern {item.pattern} is not in dsa.yaml")
+        if item.problem:
+            if item.problem not in content.problems:
+                errors.append(f"drill {item.id}: problem {item.problem} is not in dsa.yaml")
+            elif content.problems[item.problem][0].id != item.pattern:
+                errors.append(f"drill {item.id}: problem {item.problem} belongs to another pattern")
+    drilled = {i.pattern for i in content.drills.values()}
+    if content.drills and patterns - drilled:
+        errors.append(f"drills: no item for patterns {sorted(patterns - drilled)}")
+    for w in content.plan.weeks:
+        for t in w.tasks:
+            if t.mock_id and t.mock_id not in content.mocks:
+                errors.append(f"task {t.id}: mockId {t.mock_id} is not in mocks.yaml")
+            if t.mock_id and t.kind != "mock":
+                errors.append(f"task {t.id}: only mock tasks may have a mockId")
+            if t.drill_up_to_week and t.kind != "drill":
+                errors.append(f"task {t.id}: only drill tasks may have drillUpToWeek")
+    for mid, m in content.mocks.items():
+        if mid not in content.mock_tasks:
+            errors.append(f"mock {mid}: no task in plan.yaml points to it")
+        elif content.tasks[content.mock_tasks[mid]][0] != m.week:
+            errors.append(f"mock {mid}: week {m.week} differs from its task's week")
     if topic_ids is not None:
         for w in content.plan.weeks:
             for t in w.tasks:

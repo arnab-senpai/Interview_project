@@ -51,6 +51,8 @@ export interface PrepTask {
   topicId: string | null;
   guideId: string | null;
   designId?: string | null;
+  drillUpToWeek?: number | null;
+  mockId?: string | null;
   language: "python" | "java";
   javaReason: string | null;
   done?: boolean;
@@ -198,7 +200,99 @@ export interface Writeup extends WriteupSummary {
   taskId?: string | null;
 }
 
+export interface DrillOption { id: string; title: string }
+export interface DrillSession {
+  id: string;
+  upToWeek: number;
+  taskId: string | null;
+  items: Array<{ itemId: string; prompt: string; options: DrillOption[] }>;
+}
+export interface DrillAnswer {
+  itemId: string;
+  correct: boolean;
+  pattern: string;
+  patternTitle: string;
+  why: string;
+  problem: PrepProblem | null;
+  primerId: string | null;
+  answered: number;
+  total: number;
+  summary?: { right: number; total: number; seconds: number; confidence: PrepConfidence };
+}
+export interface DrillMiss { itemId: string; prompt: string; answeredOn: string; chose: string; pattern: string; why: string; primerId: string | null }
+export interface DrillStats {
+  patterns: Array<{ patternId: string; title: string; week: number; answered: number; right: number; avgSeconds: number | null }>;
+  misses: DrillMiss[];
+}
+export interface JournalEntry {
+  problem: PrepProblem;
+  attemptedOn: string;
+  result: PrepResult;
+  minutes: number;
+  mistake: string | null;
+  note: string | null;
+  nextDueOn: string | null;
+  retired: boolean;
+}
+export interface MistakeJournal {
+  total: number;
+  groups: Array<{ id: string; label: string; count: number; entries: JournalEntry[] }>;
+  byPattern: Array<{ pattern: string; count: number }>;
+  drillMisses: DrillMiss[];
+}
+export type RoundKind = "dsa" | "lld" | "hld";
+export interface RoundScores { scores: Record<string, number>; note: string | null }
+export interface MockRound {
+  id: string;
+  kind: RoundKind;
+  minutes: number;
+  prompt: string;
+  problem: PrepProblem | null;
+  rubric: Array<{ id: string; label: string; look: string }>;
+  self: RoundScores | null;
+  peer: RoundScores | null;
+}
+export interface MockRun {
+  id?: string;
+  mockId: string;
+  title: string;
+  summary: string;
+  week: number;
+  startedOn: string;
+  finished: boolean;
+  rounds: MockRound[];
+  reviewer: string | null;
+  shareToken?: string;
+  learner?: string;
+  score?: { self: number | null; peer: number | null; confidence: PrepConfidence | null };
+}
+export interface MockOverview {
+  id: string;
+  title: string;
+  summary: string;
+  week: number;
+  rounds: Array<{ id: string; kind: RoundKind; minutes: number }>;
+  task: PrepTask | null;
+  runs: Array<{ id: string; startedOn: string; finished: boolean; score: NonNullable<MockRun["score"]> }>;
+}
+
+const j = (body: unknown) => JSON.stringify(body);
+
 export const prepApi = {
+  mistakes: () => fetchJson<MistakeJournal>("/api/prep/mistakes"),
+  drillStats: () => fetchJson<DrillStats>("/api/prep/drills/stats"),
+  startDrill: (body: { taskId?: string; upToWeek?: number }) =>
+    fetchJson<DrillSession>("/api/prep/drills/sessions", { method: "POST", body: j(body) }),
+  answerDrill: (sid: string, itemId: string, chosen: string, ms: number) =>
+    fetchJson<DrillAnswer>(`/api/prep/drills/sessions/${encodeURIComponent(sid)}/answers`, { method: "POST", body: j({ itemId, chosen, ms }) }),
+  mock: (id: string) => fetchJson<MockOverview>(`/api/prep/mocks/${encodeURIComponent(id)}`),
+  startMock: (id: string) => fetchJson<MockRun>(`/api/prep/mocks/${encodeURIComponent(id)}/runs`, { method: "POST" }),
+  mockRun: (id: string) => fetchJson<MockRun>(`/api/prep/mock-runs/${encodeURIComponent(id)}`),
+  scoreRound: (runId: string, roundId: string, body: RoundScores) =>
+    fetchJson<MockRun>(`/api/prep/mock-runs/${encodeURIComponent(runId)}/rounds/${encodeURIComponent(roundId)}`, { method: "PUT", body: j(body) }),
+  review: (token: string) => fetchJson<MockRun>(`/api/mock-review/${encodeURIComponent(token)}`),
+  scoreAsReviewer: (token: string, roundId: string, body: RoundScores & { reviewer: string }) =>
+    fetchJson<MockRun>(`/api/mock-review/${encodeURIComponent(token)}/rounds/${encodeURIComponent(roundId)}`, { method: "PUT", body: j(body) }),
   design: (id: string) =>
     fetchJson<PrepDesign & { task: PrepTask | null; writeups: WriteupSummary[] }>(`/api/prep/designs/${encodeURIComponent(id)}`),
   submitWriteup: (id: string, answers: Partial<Record<WriteupPartId, string>>, seconds: number) =>
