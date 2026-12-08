@@ -85,6 +85,9 @@ function systemTheme(): Theme {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+/** The search shortcut as this keyboard shows it. */
+const MOD_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl";
+
 export function App() {
   const [themeChoice, setThemeChoice] = useState<Theme | null>(readThemeChoice);
   const [sysTheme, setSysTheme] = useState<Theme>(systemTheme);
@@ -136,7 +139,9 @@ export function App() {
   const screenKey = route.name === "library" ? `library:${route.tab}` : route.name === "chapter" ? `chapter:${route.topicId}` : route.name;
   useEffect(() => {
     const titles: Record<string, string> = {
-      learn: "Learn", chapter: "Chapter", welcome: "Your plan", check: "Test out", drill: "Refresher",
+      today: "Today", plan: "Plan", practice: "Practice", guide: "Reading", design: "Timed design",
+      patternDrill: "Pattern drill", mistakes: "Mistake journal", mock: "Mock interview",
+      learn: "HLD", chapter: "Chapter", welcome: "Your plan", check: "Test out", drill: "Refresher",
       review: "Review", library: "Library", notes: "Notes", feedback: "Feedback",
     };
     document.title = `${titles[route.name] ?? "SystemCraft"} · SystemCraft`;
@@ -157,6 +162,12 @@ export function App() {
   const setActiveLessonId = (id: string) => navigate({ name: "library", tab: "playground", id });
   const setActiveCaseId = (id: string) => navigate({ name: "library", tab: "designs", id });
   const goLibrary = (tab: LibraryShelf) => navigate(tab === "hld" ? { name: "learn" } : { name: "library", tab });
+
+  /** Detail screens (a primer, a chapter, a write-up, a mock) keep the tab you opened them from highlighted. */
+  const lastTab = useRef<NavKey>(navKey(route));
+  const TOP_LEVEL: Route["name"][] = ["today", "plan", "practice", "learn", "library", "notes", "feedback", "review", "mistakes"];
+  if (TOP_LEVEL.includes(route.name)) lastTab.current = navKey(route);
+  const activeTab: NavKey = TOP_LEVEL.includes(route.name) ? navKey(route) : lastTab.current;
 
   /** Back buttons on guides, drills, mocks and write-ups return to where you came from (Today, Practice, Plan or Library). */
   const prevRoute = useRef<Route | null>(null);
@@ -183,6 +194,8 @@ export function App() {
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.key === "?") {
         setShortcutsOpen((prev) => !prev);
+      } else if (e.key.toLowerCase() === "n" && !e.ctrlKey && !e.metaKey && !e.altKey && !isPlayground) {
+        navigate({ name: "notes" });
       } else if (isPlayground && e.key.toLowerCase() === "l") {
         setDiagramOnly(false);
         setShowLeftPane((p) => !p);
@@ -195,11 +208,14 @@ export function App() {
   }, [isPlayground]);
 
   const refreshSummary = async () => {
-    const [ov, sum, me] = await Promise.all([api.getOverview(), api.getProgressSummary(), api.getMe()]);
-    setOverview(ov);
-    setSummary(sum);
-    setCurrentUser(me.user);
-    setStreak(me.streak);
+    await Promise.all([
+      api.getOverview().then(setOverview, () => undefined),
+      api.getProgressSummary().then(setSummary, () => undefined),
+      api.getMe().then((me) => {
+        setCurrentUser(me.user);
+        setStreak(me.streak);
+      }, () => undefined),
+    ]);
   };
 
   // The profile shows the same streak as Today: fetch it fresh each time the profile opens.
@@ -225,24 +241,18 @@ export function App() {
   useEffect(() => {
     if (!signedIn) return;
     setErrorMsg(null);
-    Promise.all([
-      api.getOverview(),
-      api.getModules(),
-      api.getProgressSummary(),
-      api.getMe(),
-      api.getPatterns(),
-      api.getFoundations(),
-    ])
-      .then(([ov, mods, sum, me, pats, fnd]) => {
-        setOverview(ov);
-        setModules(mods.modules);
-        setSummary(sum);
-        setCurrentUser(me.user);
-        setStreak(me.streak);
-        setPatterns(pats.patterns);
-        setFoundations(fnd);
-      })
-      .catch((err) => setErrorMsg(err.message));
+    // Each request stands alone: Today, Plan and Practice load their own data and never wait on the older
+    // HLD catalogue below, which only the Library's older shelves, Review and Notes use.
+    const fail = (err: Error) => setErrorMsg(err.message);
+    api.getMe().then((me) => {
+      setCurrentUser(me.user);
+      setStreak(me.streak);
+    }, fail);
+    api.getOverview().then(setOverview, fail);
+    api.getModules().then((mods) => setModules(mods.modules), () => undefined);
+    api.getProgressSummary().then(setSummary, () => undefined);
+    api.getPatterns().then((pats) => setPatterns(pats.patterns), () => undefined);
+    api.getFoundations().then(setFoundations, () => undefined);
     api
       .getProfile()
       .then(setProfile)
@@ -319,17 +329,12 @@ export function App() {
   };
 
   const handleSearchHit = (hit: SearchHit) => {
-    if (hit.kind === "chapter") {
-      openChapter(hit.id);
-      return;
-    }
-    if (hit.kind === "lesson" && hit.status === "ready") {
-      openTopic(hit.id);
-    } else if (hit.kind === "case_study" && hit.status === "ready") {
-      setActiveCaseId(hit.id);
-    } else if (hit.kind === "pattern" || hit.kind === "ddia") {
-      navigate({ name: "review" });
-    }
+    if (hit.kind === "guide") navigate({ name: "guide", id: hit.id });
+    else if (hit.kind === "problem") navigate(hit.primerId ? { name: "guide", id: hit.primerId } : { name: "library", tab: "dsa" });
+    else if (hit.kind === "design") navigate({ name: "design", id: hit.id });
+    // Topics and case studies open in the chapter reader (older ones as a Preview), like the plan's tasks do.
+    else if (hit.kind === "chapter" || ((hit.kind === "lesson" || hit.kind === "case_study") && hit.status === "ready")) openChapter(hit.id);
+    else if (hit.kind === "pattern" || hit.kind === "ddia") navigate({ name: "review", all: true });
   };
 
   /** A plan task's topic always opens in the chapter reader (older topics show there as a Preview). */
@@ -408,7 +413,7 @@ export function App() {
                 ? [...NAV_ITEMS, { key: "feedback" as NavKey, label: NAV.feedback, icon: MessageSquareWarning, route: { name: "feedback" } as Route }]
                 : NAV_ITEMS
               ).map((item) => {
-                const isActive = navKey(route) === item.key;
+                const isActive = activeTab === item.key;
                 const Icon = item.icon;
                 return (
                   <button
@@ -433,10 +438,10 @@ export function App() {
 
           {/* Right Controls: Search + Diagram Focus + Theme + Profile */}
           <div className="top-bar-right" style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-            <button className="icon-btn" onClick={() => setSearchOpen(true)} title="Search (Ctrl+K)" aria-label="Search" style={{ whiteSpace: "nowrap" }}>
+            <button className="icon-btn" onClick={() => setSearchOpen(true)} title={`Search (${MOD_KEY}K)`} aria-label="Search" style={{ whiteSpace: "nowrap" }}>
               <Search size={13} />
               <span className="hide-narrow">Search</span>
-              <span className="badge hide-narrow" style={{ fontSize: 9.5 }}>Ctrl K</span>
+              <span className="badge hide-narrow" style={{ fontSize: 9.5 }}>{MOD_KEY} K</span>
             </button>
 
             {isPlayground && (
@@ -498,7 +503,7 @@ export function App() {
               handleAuthenticatedSession(session);
             }}
           />
-        ) : !overview ? (
+        ) : !overview && (route.name === "library" || route.name === "feedback") ? (
           <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }} className="mono">
             Loading…
           </div>
@@ -600,8 +605,8 @@ export function App() {
                   tab={route.tab}
                   onTab={goLibrary}
                   onOpenGuide={(id) => navigate({ name: "guide", id })}
-                  lessons={overview.lessons}
-                  caseStudies={overview.caseStudies}
+                  lessons={overview!.lessons}
+                  caseStudies={overview!.caseStudies}
                   onOpenChapter={openTopic}
                   onOpenDesign={setActiveCaseId}
                   onOpenPlanTopic={openPlanTopic}
@@ -616,13 +621,13 @@ export function App() {
                     />
                   ) : route.tab === "playground" ? (
                     <ExplorerWorkspace
-                      lessonsIndex={overview.lessons}
+                      lessonsIndex={overview!.lessons}
                       selectedLayer={selectedLayer}
                       activeLessonId={activeLessonId}
                       activeLesson={activeLesson}
                       linkedModule={modules.find((m) => m.linkedLessonIds.includes(activeLessonId)) ?? null}
                       loadingLesson={loadingLesson}
-                      progressByTopic={overview.progressByTopic}
+                      progressByTopic={overview!.progressByTopic}
                       theme={theme}
                       showLeftPane={showLeftPane && !diagramOnly}
                       showRightPane={!diagramOnly}
@@ -640,11 +645,11 @@ export function App() {
                   ) : route.tab === "designs" && route.id ? (
                     <CaseStudiesView
                       key={currentUser?.id ?? "guest"}
-                      caseStudiesIndex={overview.caseStudies}
+                      caseStudiesIndex={overview!.caseStudies}
                       activeCaseId={activeCaseId}
                       onSelectCaseId={setActiveCaseId}
                       onLoadPresetInEstimator={handleLoadCasePreset}
-                      progressByTopic={overview.progressByTopic}
+                      progressByTopic={overview!.progressByTopic}
                       theme={theme}
                       onNoteSaved={refreshSummary}
                       onUpdateProgress={handleUpdateProgress}
@@ -661,8 +666,8 @@ export function App() {
               ) : route.name === "feedback" && currentUser?.isAdmin ? (
                 <AdminFeedbackView
                   topicTitleById={Object.fromEntries([
-                    ...overview.lessons.map((l) => [l.id, l.title]),
-                    ...overview.caseStudies.map((c) => [c.id, c.title]),
+                    ...overview!.lessons.map((l) => [l.id, l.title]),
+                    ...overview!.caseStudies.map((c) => [c.id, c.title]),
                     ...modules.map((m) => [m.id, m.title]),
                   ])}
                 />
@@ -720,13 +725,15 @@ export function App() {
               </div>
               <table className="spec-table">
                 <tbody>
-                  <tr><td>Space</td><td>Play or pause requests (playground)</td></tr>
+                  <tr><td>{MOD_KEY} + K</td><td>Search</td></tr>
+                  <tr><td>N</td><td>Open notes</td></tr>
+                  <tr><td>?</td><td>Show this list</td></tr>
+                  <tr><td colSpan={2} style={{ color: "var(--ink-muted)" }}>In the Library playground</td></tr>
+                  <tr><td>Space</td><td>Play or pause requests</td></tr>
                   <tr><td>S</td><td>Move one hop forward</td></tr>
                   <tr><td>←</td><td>Previous step</td></tr>
                   <tr><td>Esc</td><td>Reset the playground</td></tr>
                   <tr><td>L / D</td><td>Show the lesson list / show only the diagram</td></tr>
-                  <tr><td>N</td><td>Open notes</td></tr>
-                  <tr><td>Ctrl + K</td><td>Search</td></tr>
                 </tbody>
               </table>
             </div>
