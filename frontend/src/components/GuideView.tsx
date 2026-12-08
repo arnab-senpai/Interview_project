@@ -3,7 +3,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
 import { ArrowLeft, Clock, Target, X } from "lucide-react";
 import { prepApi, type MistakeTag, type PrepGuide, type PrepProblem } from "../api/prep";
-import { headingId, renderMarkdown } from "../utils/markdown";
+import { extractFigures, headingId, renderMarkdown, type Figure } from "../utils/markdown";
 import { saveLastRead } from "../utils/lastRead";
 import { LogAttemptButton, problemStatus } from "./PrepParts";
 
@@ -51,6 +51,12 @@ const safeStorage = {
   },
 };
 
+function figureKind(f: Figure): string {
+  if (f.kind === "table") return "Table";
+  const lang = f.lang ? f.lang[0].toUpperCase() + f.lang.slice(1) : "";
+  return lang === "Text" || !lang ? "Diagram" : `${lang} code`;
+}
+
 /** The problems that use this primer's templates, so practice is one glance away from the reading. */
 function ApplyList({ problems, tags, onLogged }: { problems: PrepProblem[]; tags: MistakeTag[]; onLogged: () => void }) {
   return (
@@ -89,7 +95,14 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
   const [sheetOpen, setSheetOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const wide = useWide();
+  const xwide = useWide("(min-width: 1280px)");
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: "systemcraft-guide-split", storage: safeStorage });
+  const figLayout = useDefaultLayout({ id: "systemcraft-guide-figures", storage: safeStorage });
+  const [paneTab, setPaneTab] = useState<"figures" | "apply">("figures");
+  const [flash, setFlash] = useState<number | null>(null);
+  // A figure chip picked in the text shows its section's figures until the reader moves to another section.
+  const [focusSection, setFocusSection] = useState<number | null>(null);
+  const paneRef = useRef<HTMLDivElement | null>(null);
 
   const loadProblems = useCallback(
     (g: PrepGuide) => {
@@ -127,6 +140,40 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     [guide],
   );
 
+  const figures = useMemo(() => extractFigures(guide?.body ?? ""), [guide]);
+  // On a wide screen the figures leave the text and sit in a pane beside it, so the diagram stays in view.
+  const pinFigures = xwide && figures.length > 0;
+
+  // The figures for the section being read; a section without any keeps the last section's that had some.
+  const paneFigures = useMemo(() => {
+    const at = focusSection ?? active;
+    for (let s = at; s >= -1; s--) {
+      const f = figures.filter((x) => x.section === s);
+      if (f.length) return { from: s, list: f };
+    }
+    // Nothing yet: show what is coming up, so the pane is never empty.
+    const next = figures.find((x) => x.section > at);
+    return next ? { from: next.section, list: figures.filter((x) => x.section === next.section) } : { from: at, list: [] as Figure[] };
+  }, [figures, active, focusSection]);
+
+  useEffect(() => {
+    setFocusSection(null);
+  }, [active]);
+
+  useEffect(() => {
+    paneRef.current?.scrollTo({ top: 0 });
+  }, [paneFigures.from]);
+
+  const showFigure = (n: number) => {
+    setPaneTab("figures");
+    if (figures[n] && figures[n].section !== active) setFocusSection(figures[n].section);
+    setFlash(n);
+    window.setTimeout(() => {
+      document.getElementById(`guide-fig-${n}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 0);
+    window.setTimeout(() => setFlash((f) => (f === n ? null : f)), 1200);
+  };
+
   // Track the section in view: the last heading whose top has passed the upper third of the reading pane.
   useEffect(() => {
     const el = scrollRef.current;
@@ -151,7 +198,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
       cancelAnimationFrame(frame);
       el.removeEventListener("scroll", onScroll);
     };
-  }, [sections, wide, problems.length]);
+  }, [sections, wide, xwide, pinFigures, problems.length]);
 
   useEffect(() => {
     if (!guide) return;
@@ -216,6 +263,19 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
       <div className="guide-body">
         {renderMarkdown(guide.body, {
           headingIds: true,
+          figure: pinFigures
+            ? (n, key) => {
+                const f = figures[n];
+                if (!f) return null;
+                const shown = paneTab === "figures" && paneFigures.list.some((x) => x.n === n);
+                return (
+                  <button key={key} className="guide-fig-chip" data-active={shown} onClick={() => showFigure(n)}>
+                    <span aria-hidden>▸</span> Figure {n + 1} · {figureKind(f)}
+                    <span className="guide-fig-where">{shown ? "on the right" : "show on the right"}</span>
+                  </button>
+                );
+              }
+            : undefined,
           code: (code, lang, key) => (
             <Suspense key={key} fallback={<pre className="sc-code-plain">{code}</pre>}>
               <CodeBlock code={code} lang={lang} />
@@ -242,13 +302,82 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     </article>
   );
 
+  const applyNote = <p className="apply-note">Open one on LeetCode, solve with a timer, then log how it went. Core problems first.</p>;
+
+  const figurePane = (
+    <div className="guide-pane">
+      <div className="guide-pane-tabs" role="tablist" aria-label="Beside the text">
+        <button role="tab" className="guide-pane-tab" aria-selected={paneTab === "figures"} onClick={() => setPaneTab("figures")}>
+          Figures
+        </button>
+        {hasApply && (
+          <button role="tab" className="guide-pane-tab" aria-selected={paneTab === "apply"} onClick={() => setPaneTab("apply")}>
+            Apply it · {problems.length}
+          </button>
+        )}
+      </div>
+      <div className="guide-pane-body" ref={paneRef} role="tabpanel">
+        {paneTab === "apply" && hasApply ? (
+          <aside className="guide-apply" aria-label="Apply it now">
+            {applyNote}
+            <ApplyList problems={problems} tags={tags} onLogged={refreshProblems} />
+          </aside>
+        ) : (
+          <>
+            <p className="guide-pane-hint">
+              {paneFigures.from === active || paneFigures.from < 0
+                ? sections[active]
+                  ? `Follows the section you are reading: ${sections[active]}`
+                  : "Figures for the section you are reading"
+                : paneFigures.from > active
+                  ? `Coming up in ${sections[paneFigures.from]}`
+                  : `From ${sections[paneFigures.from]}, the last section with a figure`}
+            </p>
+            {paneFigures.list.map((f) => (
+              <figure key={f.n} id={`guide-fig-${f.n}`} className="guide-fig" data-flash={flash === f.n}>
+                <figcaption className="guide-fig-label">
+                  Figure {f.n + 1} · {figureKind(f)}
+                </figcaption>
+                {f.kind === "code" ? (
+                  <Suspense fallback={<pre className="sc-code-plain">{f.text}</pre>}>
+                    <CodeBlock code={f.text} lang={f.lang} />
+                  </Suspense>
+                ) : (
+                  renderMarkdown(f.text)
+                )}
+              </figure>
+            ))}
+          </>
+        )}
+      </div>
+    </div>
+  );
+
   const applyHead = (
     <div className="apply-head">
       <Target size={15} aria-hidden />
       <h2>Apply it now</h2>
     </div>
   );
-  const applyNote = <p className="apply-note">Open one on LeetCode, solve with a timer, then log how it went. Core problems first.</p>;
+
+  if (pinFigures) {
+    return (
+      <div className="guide-split">
+        {outline && <aside className="guide-rail">{outline}</aside>}
+        <Group className="guide-group" orientation="horizontal" defaultLayout={figLayout.defaultLayout} onLayoutChanged={figLayout.onLayoutChanged}>
+          <Panel id="read" defaultSize="58" minSize="40">
+            <div className="guide-scroll" ref={scrollRef}>
+              {article}
+            </div>
+          </Panel>
+          <Separator className="sc-sep" />
+          <Panel id="figures" defaultSize="42" minSize="25" maxSize="60">
+            {figurePane}
+          </Panel>
+        </Group>
+      </div>
+    );
+  }
 
   if (wide) {
     return (
