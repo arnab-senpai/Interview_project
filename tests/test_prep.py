@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
@@ -185,7 +186,8 @@ def test_guides_load_and_their_code_runs(client: TestClient) -> None:
 
     content = load_prep()
     assert {"dsa-arrays-hashing", "dsa-two-pointers", "dsa-sliding-window", "dsa-stack", "lld-solid",
-            "lld-problem-template", "lld-vending-machine", "dsa-trees", "dsa-bst", "lld-lru-cache"} <= set(content.guides)
+            "lld-problem-template", "lld-vending-machine", "dsa-trees", "dsa-bst", "lld-lru-cache",
+            "dsa-heap", "dsa-intervals", "dsa-greedy", "lld-concurrency", "lld-thread-safe-rate-limiter"} <= set(content.guides)
     for gid, g in content.guides.items():
         mod = types.ModuleType(f"guide_{gid.replace('-', '_')}")
         sys.modules[mod.__name__] = mod  # dataclasses look their module up by name
@@ -205,6 +207,26 @@ def test_guides_load_and_their_code_runs(client: TestClient) -> None:
     assert next(t for t in week["tasks"] if t["id"] == "w1-lld-oop")["guideId"] == "lld-oop-pillars"
     listing = client.get("/api/prep/guides", headers=h).json()["guides"]
     assert all("body" not in x for x in listing)
+
+
+@pytest.mark.skipif(not (shutil.which("javac") and shutil.which("java")), reason="needs a JDK")
+def test_guide_java_blocks_compile_and_their_asserts_pass(tmp_path: Path) -> None:
+    """Every Java block is a whole file whose first top-level class has main; it runs with assertions on (-ea)."""
+    import re
+    import subprocess
+
+    blocks = [(gid, n, code) for gid, g in load_prep().guides.items()
+              for n, code in enumerate(re.findall(r"```java\n(.*?)```", g.body, re.S))]
+    assert len(blocks) >= 6  # lld-concurrency and lld-thread-safe-rate-limiter
+    for gid, n, code in blocks:
+        main = re.search(r"^(?:final )?class (\w+)", code, re.M)
+        assert main and "static void main" in code, f"{gid} block {n} needs a top-level class with main"
+        out = tmp_path / f"{gid}-{n}"
+        out.mkdir()
+        (out / "Block.java").write_text(code)
+        subprocess.run(["javac", "-d", str(out), str(out / "Block.java")], check=True, capture_output=True)
+        run = subprocess.run(["java", "-ea", "-cp", str(out), main.group(1)], capture_output=True, text=True, timeout=120)
+        assert run.returncode == 0, f"{gid} block {n}: {run.stderr[-500:]}"
 
 
 def test_timed_writeup_hides_reference_until_submit_and_grading_sets_task_confidence(client: TestClient) -> None:
