@@ -3,9 +3,10 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, BookOpen, CalendarDays, CheckCircle2, Clock, Dumbbell, NotebookPen, RefreshCw, Sunrise, Target } from "lucide-react";
 import { api, type StreakSummary } from "../api/client";
 import { prepApi, type MistakeTag, type PrepPlanResponse, type PrepProblem, type PrepTask, type PrepToday, type PrepWeek } from "../api/prep";
-import { LogAttemptButton, PRACTICE_KINDS, ProblemRow, TaskRow, day, type TaskActions } from "./PrepParts";
+import { LogAttemptButton, PRACTICE_KINDS, ProblemRow, TaskRow, day, thisMonday, type TaskActions } from "./PrepParts";
 import { readLastRead, type LastRead } from "../utils/lastRead";
 import { SurveySheet } from "./SurveySheet";
+import { PlanSettingsPanel } from "./PlanSettingsPanel";
 
 interface TodayViewProps extends TaskActions {}
 
@@ -207,7 +208,8 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
       const [t, d] = await Promise.all([prepApi.today(), prepApi.dsa()]);
       setToday(t);
       setTags(d.mistakeTags);
-      if (t.state === "active") prepApi.week(t.week).then(setWeek, () => setWeek(null));
+      // Before the start date, week 1 doubles as a warm-up list.
+      if (t.state === "active" || t.state === "not_started") prepApi.week(t.state === "active" ? t.week : 1).then(setWeek, () => setWeek(null));
       api.getReviewQueue(1).then((q) => setReviewDue(q.due), () => setReviewDue(0));
       api.getStreak().then(setStreak, () => setStreak(null));
     } catch (e) {
@@ -300,17 +302,60 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
             />
           ) : (
             <section className="card today-continue has-sheet">
-              <SurveySheet seed={`${today.state}:${today.date}`} lift={today.state === "finished" ? 1 : 0.1} hills={today.state === "finished" ? 7 : 0} mark={null} summit={today.state === "finished"} />
-              <div className="today-kicker">{today.state === "not_started" ? "Coming up" : "Plan finished"}</div>
-              <h1 className="today-title">{today.state === "not_started" ? `Your plan starts ${day(today.startsOn)}` : "All twelve weeks are done"}</h1>
+              <SurveySheet seed={`${today.state}:${today.date}`} lift={today.state === "finished" ? 1 : 0.1} hills={today.state === "finished" ? 7 : 0} mark={null} summit={today.state === "finished"} tilt={today.state === "paused" ? 1.1 : 0} />
+              <div className="today-kicker">{today.state === "not_started" ? "Coming up" : today.state === "paused" ? "On a break" : "Plan finished"}</div>
+              <h1 className="today-title">
+                {today.state === "not_started"
+                  ? `Your plan starts ${day(today.startsOn)}`
+                  : today.state === "paused"
+                  ? `Paused since ${day(today.pausedOn)}`
+                  : "All twelve weeks are done"}
+              </h1>
               <p className="today-sub">
-                {today.state === "not_started" ? "Look over week 1 on the Plan tab, or read a primer early." : "Keep re-solving what comes due, and run a last mock before the real loop."}
+                {today.state === "not_started"
+                  ? "Look over week 1 on the Plan tab, or read a primer early."
+                  : today.state === "paused"
+                  ? `You are in week ${today.week}. Nothing is planned and nothing falls behind until you resume; the plan's dates move by the weeks you were away.`
+                  : "Keep re-solving what comes due, and run a last mock before the real loop."}
               </p>
               <div className="today-actions">
-                <button className="btn-primary today-cta" onClick={() => actions.onNavigate(today.state === "not_started" ? { name: "plan" } : { name: "practice" })}>
-                  {today.state === "not_started" ? "See week 1" : "Go to practice"} <ArrowRight size={14} aria-hidden />
+                {today.state === "paused" && (
+                  <button className="btn-primary today-cta" onClick={() => void prepApi.resume().then(refresh, () => undefined)}>
+                    Resume the plan <ArrowRight size={14} aria-hidden />
+                  </button>
+                )}
+                {today.state === "not_started" && (
+                  <button
+                    className="btn-primary today-cta"
+                    onClick={() => void prepApi.savePlan({ startDate: thisMonday() }).then(refresh, () => undefined)}
+                  >
+                    Start this week instead <ArrowRight size={14} aria-hidden />
+                  </button>
+                )}
+                <button
+                  className={today.state === "finished" ? "btn-primary today-cta" : "btn-secondary today-cta"}
+                  onClick={() => actions.onNavigate(today.state === "finished" ? { name: "practice" } : { name: "plan" })}
+                >
+                  {today.state === "not_started" ? "See week 1" : today.state === "paused" ? "See the plan" : "Go to practice"} <ArrowRight size={14} aria-hidden />
                 </button>
               </div>
+            </section>
+          )}
+
+          {today.state === "not_started" && week && (
+            <section className="today-block" aria-labelledby="warmup-title">
+              <h2 id="warmup-title" className="prep-h2">
+                Warm up before the start
+              </h2>
+              <p className="today-note">Week 1's reading and baseline checks. Anything you finish now counts when the plan starts.</p>
+              <Rows>
+                {week.tasks
+                  .filter((t) => !t.done)
+                  .slice(0, 6)
+                  .map((t) => (
+                    <TaskRow key={t.id} t={t} onChanged={refresh} actions={actions} />
+                  ))}
+              </Rows>
             </section>
           )}
 
@@ -487,6 +532,12 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
               </ul>
             </section>
           )}
+          <PlanSettingsPanel
+            plan={{ ...plan.plan, pausedOn: today.state === "paused" ? today.pausedOn ?? null : plan.plan.pausedOn }}
+            onChanged={refresh}
+            onEdit={() => actions.onNavigate({ name: "plan", edit: true })}
+            behind={(["dsa", "lld", "hld"] as const).some((k) => r[k].behind > 0)}
+          />
         </aside>
       </div>
     </div>

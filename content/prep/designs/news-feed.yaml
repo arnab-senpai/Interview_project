@@ -1,0 +1,141 @@
+schemaVersion: 1
+id: news-feed
+title: News feed
+minutes: 45
+level: sde2-senior
+lastVerified: 2026-12-08
+prompt: |
+  Design the home feed of a social app: users follow other users, post short updates with optional images, and open the app to see recent posts from the people they follow, newest first.
+
+  The interviewer adds, when asked: 200 million daily active users, each opening the feed about 10 times a day and posting about once every two days; users follow 300 accounts on average, and a few thousand accounts have more than a million followers (the largest about 50 million). The feed should load in under 200 ms at p99, and a new post should appear in followers' feeds within a few seconds. Ranking can be by time for this round.
+
+  Write your answer in the six parts below. Keep to the clock.
+sources:
+  - title: "Raffi Krikorian, Timelines at Scale (QCon San Francisco 2012, InfoQ)"
+    url: https://www.infoq.com/presentations/Twitter-Timeline-Scalability/
+  - title: "Alex Xu, System Design Interview: An Insider's Guide, Volume 1, chapter 11: Design a news feed system"
+  - title: "Martin Kleppmann, Designing Data-Intensive Applications (O'Reilly, 2017), chapter 1: describing load, the home timeline example"
+parts:
+  - id: requirements
+    hint: "Which actions, which order, how fresh, and which users are unusual?"
+    reference: |
+      ## In scope
+      - Post (text plus optional media), follow and unfollow, read the home feed newest first with pagination (scroll for more).
+      - A post shows in followers' feeds within a few seconds.
+
+      ## Out of scope, said out loud
+      - Ranking by relevance (a follow-up: candidates from this design, then a ranker), ads, comments and likes beyond counts, search, notifications.
+
+      ## Non-functional goals
+      - Feed reads are the hot path: p99 under 200 ms, and they outnumber posts by about 20 to 1.
+      - Highly available reads; a slightly stale feed is fine (eventual consistency), a lost post is not.
+      - Handle very skewed follower counts: one post by a 50-million-follower account must not stall the system.
+  - id: estimates
+    hint: "Feed reads a second, posts a second, and what fan-out on write would cost at peak; then the size of a cached timeline."
+    reference: |
+      ## Traffic
+      - Feed reads: 200 M x 10 / 86,400 s is about 23,000 a second on average; plan for 3x at peak, about 70,000 a second.
+      - Posts: 200 M x 0.5 / 86,400 is about 1,200 a second; about 3,500 a second at peak.
+
+      ## Fan-out on write
+      - Average 300 followers: 3,500 posts x 300 = about 1 million timeline inserts a second at peak. Heavy, but these are small appends to an in-memory list, spread over a cluster.
+      - One post by a 50 M account alone would be 50 M inserts: minutes of work for one post. That is the number that forces the hybrid design.
+
+      ## Timeline cache size
+      - Keep the newest 800 post ids per active user: 800 x 8 bytes = 6.4 KB; x 200 M users = about 1.3 TB, about 3 TB with overhead and replicas. A Redis cluster of a few dozen nodes.
+
+      ## Posts and media
+      - 100 M posts a day x about 1 KB of text and metadata = 100 GB a day in the post store. Media goes to object storage behind a CDN and is not in these numbers.
+  - id: api
+    hint: "Posting, following and reading the feed, with a pagination scheme that stays stable while new posts arrive."
+    reference: |
+      ## Calls
+      - `POST /v1/posts { text, media_ids[] } -> { post_id, created_at }`
+      - `POST /v1/users/{id}/follow`, `DELETE /v1/users/{id}/follow`
+      - `GET /v1/feed?limit=20&cursor=<last post id seen> -> { posts[], next_cursor }`
+
+      ## Pagination
+      - Cursor-based on post id, not page numbers: with new posts arriving at the top, offset pagination would repeat or skip items. Post ids that sort by time (week 6's Snowflake IDs) make "older than this id" an exact cursor.
+
+      ## Errors that matter
+      - 429 on posting too fast; the feed returns partial results (from the cache) rather than an error if a downstream store is slow.
+  - id: data
+    hint: "Where posts, the follow graph and precomputed timelines live, keyed how."
+    reference: |
+      ## Stores
+      - Posts: a sharded key-value or wide-column store keyed by post id (last design's key-value store fits), plus a per-author list of post ids for "this user's posts".
+      - Follow graph: two tables, `followers(user_id -> follower_ids)` and `following(user_id -> followee_ids)`, sharded by user id. Fan-out reads the first; the read path for big accounts reads the second.
+      - Timeline cache: Redis list or sorted set per user, `timeline:{user_id}` -> newest 800 post ids. Only for users active in the last 30 days, so we do not spend memory on dormant users; rebuild on their next visit.
+      - Post objects cached separately (`post:{id}` -> text, author, counts), so a timeline is a list of ids hydrated in one multi-get.
+
+      ## Why ids in the timeline, not whole posts
+      - An edited or deleted post is fixed in one place, and the timeline stays small (8 bytes per entry).
+  - id: design
+    hint: "The write path for a normal user and for a celebrity, and the read path that merges them."
+    reference: |
+      ## Write path (fan-out on write, for most authors)
+      Client -> Post service: store the post, return. -> publish "post created" to a queue (Kafka, partitioned by author) -> fan-out workers read the author's followers in pages and append the post id to each active follower's timeline (trim to 800). A post reaches feeds within seconds, and the client did not wait for the fan-out.
+
+      ## Celebrities (fan-out on read)
+      - Authors above a threshold (say 100,000 followers) skip fan-out. Their posts are pulled at read time.
+
+      ## Read path
+      Feed service: read the user's cached timeline ids -> read the user's followed celebrities (usually a handful) and their latest post ids -> merge by id (time order) -> take the page -> hydrate posts from the post cache in one multi-get -> filter deleted or blocked -> return.
+
+      ```python
+      import heapq
+      from itertools import islice
+
+      def feed_page(timeline: list[int], celeb_posts: dict[str, list[int]],
+                    follows_celebs: list[str], limit: int, cursor: int | None = None) -> list[int]:
+          """All lists are newest first (descending ids). Merge the pushed timeline with pulled celebrity posts."""
+          sources = [timeline] + [celeb_posts.get(c, []) for c in follows_celebs]
+          merged = heapq.merge(*sources, reverse=True)
+          older = (pid for pid in merged if cursor is None or pid < cursor)
+          return list(islice(older, limit))
+
+      pushed = [109, 105, 101, 98]                       # fanned out to this user
+      celebs = {"star": [108, 102], "chef": [107, 99]}   # pulled at read time
+      page1 = feed_page(pushed, celebs, ["star", "chef"], limit=4)
+      assert page1 == [109, 108, 107, 105]
+      page2 = feed_page(pushed, celebs, ["star", "chef"], limit=4, cursor=page1[-1])
+      assert page2 == [102, 101, 99, 98]                 # the cursor continues exactly, no repeats
+      ```
+
+      ## Why hybrid
+      - Pure fan-out on write makes reads cheap but celebrity posts explode into millions of writes. Pure fan-out on read makes every feed open a scatter-gather over 300 accounts. Hybrid gets cheap reads for almost everyone and bounded writes.
+  - id: deep-dives
+    hint: "The celebrity threshold, users who come back after months, deletes and unfollows, and what happens when the cache is lost."
+    reference: |
+      ## The threshold and the edges
+      - The threshold is a number to tune, not a constant: pick it where a post's fan-out cost (followers x insert cost) exceeds the extra read cost on the celebrities' followers. Accounts that cross it move between modes; mark the account and let both paths handle a transition window.
+
+      ## Inactive users coming back
+      - No timeline in cache: build it on read by pulling the latest posts of everyone they follow (fan-out on read for this one request), then cache it. Slower first load, but no memory spent while they were away.
+
+      ## Deletes, unfollows and blocks
+      - Delete: mark the post deleted in the post store; hydration filters it out. Removing it from millions of timelines is not worth it.
+      - Unfollow: filter at read time by the current following set, and let the entries age out; optionally clean the timeline asynchronously.
+
+      ## Losing the timeline cache
+      - Timelines are derived data: rebuildable from the post store and the follow graph. Replicate the Redis cluster so a node loss is not a rebuild storm; rate-limit rebuilds after a big loss.
+
+      ## Hot spots and ordering
+      - A celebrity's post ids are read by millions of feeds: cache their latest posts in every feed-service instance with a short TTL.
+      - Fan-out workers are partitioned by author, so one author's posts are appended in order; across authors, merge by time-ordered id at read time.
+
+      ## Ranking (the follow-up)
+      - Treat this design as candidate generation: take the top 500 candidates by time from the merged sources, score them with a ranking service, return the top 20. Keep the time-ordered path as the fallback when the ranker is slow.
+rubric:
+  - { id: req-scope, part: requirements, text: "Stated the core actions (post, follow, read feed newest first with pagination) and what is out of scope, including ranking." }
+  - { id: req-nfr, part: requirements, text: "Named reads as the hot path with a latency goal, eventual consistency, and the skewed follower counts as a requirement." }
+  - { id: est-traffic, part: estimates, text: "Computed peak feed reads and posts a second from the daily numbers." }
+  - { id: est-fanout, part: estimates, text: "Computed fan-out-on-write cost at peak and for a 50 M-follower post, and sized the timeline cache." }
+  - { id: api-calls, part: api, text: "Defined the post, follow and feed calls with request and response shapes." }
+  - { id: api-cursor, part: api, text: "Used cursor pagination on time-ordered ids and explained why offsets break on a live feed." }
+  - { id: data-stores, part: data, text: "Placed posts, the follow graph (both directions) and timelines in fitting stores with keys." }
+  - { id: data-ids, part: data, text: "Stored post ids in timelines and hydrated from a post cache, keeping timelines only for active users." }
+  - { id: hld-write, part: design, text: "Described asynchronous fan-out on write through a queue and workers, so posting does not wait." }
+  - { id: hld-hybrid, part: design, text: "Handled celebrities with fan-out on read and merged both sources on the read path." }
+  - { id: dd-edge, part: deep-dives, text: "Covered returning inactive users, deletes or unfollows, or rebuilding a lost cache." }
+  - { id: dd-tune, part: deep-dives, text: "Explained how the celebrity threshold is chosen or how ranking plugs in on top of candidates." }

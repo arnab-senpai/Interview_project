@@ -205,7 +205,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({ all, topicFilter, topicT
               </button>
             ) : (
               <button className="btn-primary" onClick={onContinueLearning}>
-                Continue learning <ArrowRight size={13} />
+                Back to practice <ArrowRight size={13} />
               </button>
             )}
             <button className="btn-secondary" onClick={() => onTab(true)}>
@@ -224,7 +224,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({ all, topicFilter, topicT
           </p>
           <div className="review-empty-actions">
             <button className="btn-primary" onClick={onContinueLearning}>
-              Continue learning <ArrowRight size={13} />
+              Back to practice <ArrowRight size={13} />
             </button>
           </div>
         </div>

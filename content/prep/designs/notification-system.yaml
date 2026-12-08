@@ -1,0 +1,150 @@
+schemaVersion: 1
+id: notification-system
+title: Notification system
+minutes: 45
+level: sde2-senior
+lastVerified: 2026-12-08
+prompt: |
+  Design a notification service that other teams in the company call to notify users by mobile push, SMS and email: order updates, security alerts, reminders and marketing campaigns.
+
+  The interviewer adds, when asked: about 50 million notifications a day normally, with marketing campaigns that send 20 million in an hour; push goes through Apple's and Google's push services, SMS and email through third-party providers that have their own rate limits and sometimes fail; users can opt out per channel and per category; security alerts must arrive within seconds and must not be dropped; nobody should get the same notification twice or be spammed.
+
+  Write your answer in the six parts below. Keep to the clock.
+sources:
+  - title: "Alex Xu, System Design Interview: An Insider's Guide, Volume 1, chapter 10: Design a notification system"
+  - title: "Apple Developer docs, Sending notification requests to APNs"
+    url: https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns
+  - title: "Firebase docs, Firebase Cloud Messaging"
+    url: https://firebase.google.com/docs/cloud-messaging
+  - title: "Marc Brooker, Timeouts, retries, and backoff with jitter (Amazon Builders' Library)"
+    url: https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/
+parts:
+  - id: requirements
+    hint: "Who calls it, which channels, which rules (preferences, quiet hours, limits), and which notifications are urgent versus bulk?"
+    reference: |
+      ## In scope
+      - An internal API other services call: "notify user U with template T and these values, on these channels".
+      - Channels: mobile push (APNs, FCM), SMS, email. Templates per channel and language.
+      - User preferences: opt out per channel and per category; quiet hours for non-urgent categories.
+      - Priorities: critical (security, OTPs) delivered within seconds; transactional (order updates) within a minute; bulk (marketing) within hours.
+      - Delivery status per notification (queued, sent to provider, delivered, failed), for support and for the caller.
+
+      ## Out of scope, said out loud
+      - Building the push, SMS or email delivery networks themselves (we use providers), the campaign targeting tool, in-app notification feed UI.
+
+      ## Non-functional goals
+      - At-least-once to the provider with deduplication, so a user does not get the same message twice.
+      - Bulk campaigns must never delay critical notifications.
+      - Respect provider rate limits and survive provider outages.
+  - id: estimates
+    hint: "Normal and campaign rates a second, split by channel, and what the providers' limits mean."
+    reference: |
+      ## Rates
+      - Normal: 50 M a day is about 600 a second; peaks of 3x, about 2,000 a second.
+      - Campaign: 20 M in an hour is about 5,500 a second on top, so plan for about 8,000 a second total.
+
+      ## By channel (assume 70% push, 20% email, 10% SMS)
+      - Push about 5,600 a second; email about 1,600; SMS about 800. SMS is the costly, rate-limited one: if the provider allows, say, 500 a second on our account, a campaign must be spread or use a second provider.
+
+      ## Storage
+      - A status record per notification of about 500 bytes: 50 M a day is 25 GB a day; keep 90 days hot (about 2.3 TB), archive the rest.
+  - id: api
+    hint: "The call other services make, and what makes a repeated call safe."
+    reference: |
+      ## Send
+      `POST /v1/notifications`
+      `{ idempotency_key, user_id, category, priority, template_id, params, channels? }` -> `202 { notification_id }`
+      - `idempotency_key` is set by the caller (for example `order-123-shipped`). A repeat with the same key returns the same id and sends nothing new.
+      - Accepted asynchronously: 202 means queued, not delivered.
+
+      ## Bulk
+      `POST /v1/campaigns { segment_id, template_id, schedule_at, rate_limit }` -> `{ campaign_id }`. The service expands the segment itself in pages, so callers do not push 20 M requests.
+
+      ## Status and preferences
+      - `GET /v1/notifications/{id}` -> status per channel.
+      - `GET/PUT /v1/users/{id}/preferences` -> per channel and category opt-ins, quiet hours, time zone.
+  - id: data
+    hint: "Templates, preferences, device tokens, the dedup record and delivery status: where each lives and how it is keyed."
+    reference: |
+      ## Stores
+      - Templates: a small relational table (id, channel, language, version, body). Cached in every worker.
+      - Preferences and contact points: per user, keyed by user id: opt-ins, quiet hours, time zone, email, phone, and device tokens (one user, many devices). Cached with a short TTL.
+      - Dedup: `idempotency_key -> notification_id` with a TTL of a few days, in Redis or a key-value store with a conditional insert.
+      - Notification log: notification id, user, category, channel, status, provider message id, timestamps. Write-heavy, append-mostly; a wide-column store keyed by user id with time ordering, so support can see a user's history.
+
+      ## Queues
+      - One queue (Kafka topic or SQS queue) per channel and per priority: `push.critical`, `push.bulk`, `sms.critical`, and so on. Separate queues are what stop a campaign from delaying an OTP.
+  - id: design
+    hint: "Follow one notification from the API call to the provider, including preferences, rate limits and retries."
+    reference: |
+      ## Path
+      Caller -> Notification API: validate, check the idempotency key (conditional insert; a repeat returns the existing id), write the log row (status queued), publish to the intake queue -> 202.
+      Intake workers: load preferences; drop channels the user opted out of; for non-critical categories in quiet hours, delay until morning in the user's time zone; apply a per-user frequency cap (for example at most 3 marketing pushes a day); render the template; publish one message per channel to that channel's priority queue.
+      Channel workers (push, SMS, email): take from their queues (critical first), call the provider under a per-provider rate limit, record the provider's message id and status.
+
+      ## Retries and failure
+      - Provider timeouts and 5xx: retry with exponential backoff and jitter, up to a limit, then a dead-letter queue and an alert.
+      - Permanent errors (invalid device token, unsubscribed email): do not retry; remove the bad token or mark the address.
+      - Provider outage: a circuit breaker per provider; for critical messages, fail over to a second SMS or email provider.
+
+      ```python
+      from dataclasses import dataclass
+
+      @dataclass
+      class Prefs:
+          opted_out: set[tuple[str, str]]          # (channel, category)
+          quiet_start: int = 22                    # local hours
+          quiet_end: int = 8
+
+      def plan(channels: list[str], category: str, priority: str, prefs: Prefs, local_hour: int,
+               sent_today: int, daily_cap: int = 3) -> dict[str, str]:
+          """Decide, per channel: send now, delay to morning, or drop (with the reason)."""
+          out = {}
+          for ch in channels:
+              if (ch, category) in prefs.opted_out and priority != "critical":
+                  out[ch] = "drop: opted out"
+              elif category == "marketing" and sent_today >= daily_cap:
+                  out[ch] = "drop: frequency cap"
+              elif priority != "critical" and (local_hour >= prefs.quiet_start or local_hour < prefs.quiet_end):
+                  out[ch] = "delay: quiet hours"
+              else:
+                  out[ch] = "send"
+          return out
+
+      p = Prefs(opted_out={("sms", "marketing")})
+      assert plan(["push", "sms"], "marketing", "bulk", p, local_hour=14, sent_today=0) == \
+          {"push": "send", "sms": "drop: opted out"}
+      assert plan(["push"], "marketing", "bulk", p, local_hour=23, sent_today=0) == {"push": "delay: quiet hours"}
+      assert plan(["push"], "marketing", "bulk", p, local_hour=14, sent_today=3) == {"push": "drop: frequency cap"}
+      assert plan(["sms"], "security", "critical", p, local_hour=3, sent_today=9) == {"sms": "send"}   # never held back
+      ```
+  - id: deep-dives
+    hint: "Duplicates, campaigns versus critical traffic, provider limits and outages, and knowing what was delivered."
+    reference: |
+      ## No duplicates
+      - At the API: the idempotency key with a conditional insert. Between our queue and the provider: a worker can crash after the provider accepted but before we recorded it; on retry, pass a provider-side idempotency id where the provider supports one (APNs accepts an `apns-id`), otherwise accept a small duplicate risk for push and record "sent" before retrying SMS. Say which channel tolerates which risk.
+
+      ## Campaigns never delay critical traffic
+      - Separate queues and separate worker pools per priority; critical workers have reserved capacity and their own provider rate-limit share. Campaigns are expanded in pages and released at a configured rate.
+
+      ## Provider limits
+      - A token bucket per provider account (week 5's limiter), shared across workers through Redis. When a campaign is limited, it slows down instead of failing.
+
+      ## Delivery tracking
+      - Providers report delivery and bounces through webhooks; match them by provider message id and update the log. Feed bounce and complaint rates back to suppress bad addresses, which protects the sender reputation for everyone.
+
+      ## Operating it
+      - Dashboards per channel and priority: queue depth and age (the oldest critical message is the key alert), provider error rates, send latency. Alert when critical queue age exceeds a few seconds.
+rubric:
+  - { id: req-channels, part: requirements, text: "Defined the caller API scope, the three channels, templates, and user preferences per channel and category." }
+  - { id: req-priority, part: requirements, text: "Separated critical, transactional and bulk notifications with different delivery goals, and named no-duplicate and no-spam goals." }
+  - { id: est-rates, part: estimates, text: "Computed normal and campaign peak rates a second." }
+  - { id: est-channels, part: estimates, text: "Split the rate by channel and compared it with provider limits (especially SMS)." }
+  - { id: api-send, part: api, text: "Defined an asynchronous send call (202) with an idempotency key, category and priority." }
+  - { id: api-bulk, part: api, text: "Handled campaigns with a server-side segment expansion and a rate, plus status and preference calls." }
+  - { id: data-stores, part: data, text: "Placed templates, preferences and device tokens, the dedup record and the notification log in suitable stores." }
+  - { id: data-queues, part: data, text: "Used separate queues per channel and priority, and explained why." }
+  - { id: hld-pipeline, part: design, text: "Walked intake (dedup, preferences, quiet hours, frequency cap, render) to channel workers to providers." }
+  - { id: hld-retry, part: design, text: "Handled provider failures: backoff with jitter, permanent-error handling, dead letters, failover for critical." }
+  - { id: dd-dedup, part: deep-dives, text: "Explained duplicate prevention end to end, including the crash-after-send case." }
+  - { id: dd-isolation, part: deep-dives, text: "Kept campaigns from delaying critical traffic or enforced provider limits with shared rate limiting, with monitoring of queue age." }

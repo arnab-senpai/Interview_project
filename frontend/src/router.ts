@@ -5,20 +5,18 @@ import { useCallback, useEffect, useState } from "react";
  * so every screen gets a real URL: refresh keeps your place, Back works, steps can be shared.
  *
  *   /, /today                      today's study session (home): continue, warm up, learn, practise, wrap up
- *   /plan                          the 12-week map, one week's tasks, readiness by track
+ *   /plan[/edit]                   the 12-week map, one week's tasks, readiness by track (or the plan editor)
  *   /practice                      re-solves, review cards, drills, mocks and the mistake journal
  *   /plan/guide/:id                a pattern primer, LLD chapter or LLD problem
  *   /plan/design/:id               a timed HLD design write-up
  *   /plan/drill[/:taskId]          a pattern recognition drill (for a plan task, or up to this week)
  *   /plan/mistakes                 the mistake journal
  *   /plan/mock/:id                 a mock interview
- *   /learn                         the HLD path (shown under Library)
+ *   /learn                         the plan's HLD topics, layer by layer (shown under Library)
  *   /learn/:topicId[/:stepKey]     a chapter, optionally at one step
- *   /welcome                       the three onboarding questions
- *   /check/:stageId                "I already know this": the stage test-out
- *   /drill/:topicId                a five-minute refresher on one chapter
+ *   /welcome, /check/*, /drill/*   the retired guided flow: they open Plan or Practice
  *   /review[/all]                  due cards, or every card and quiz (?topic= filters to one chapter)
- *   /library[/:tab]                dsa | lld | topics | designs | reading | playground (hld goes to /learn)
+ *   /library[/:tab]                dsa | lld | designs, plus extras topics | reading | playground (hld goes to /learn)
  *   /library/designs/:id           one guided design (case study)
  *   /library/playground/:lessonId  the simulator on one lesson
  *   /notes, /feedback
@@ -27,7 +25,7 @@ export type LibraryTab = "dsa" | "lld" | "topics" | "designs" | "reading" | "pla
 
 export type Route =
   | { name: "today" }
-  | { name: "plan" }
+  | { name: "plan"; edit?: boolean }
   | { name: "practice" }
   | { name: "guide"; id: string }
   | { name: "design"; id: string }
@@ -36,9 +34,6 @@ export type Route =
   | { name: "mock"; id: string }
   | { name: "learn" }
   | { name: "chapter"; topicId: string; stepKey?: string }
-  | { name: "welcome" }
-  | { name: "check"; stageId: string }
-  | { name: "drill"; topicId: string }
   | { name: "review"; topicId?: string; all?: boolean }
   | { name: "library"; tab: LibraryTab; id?: string }
   | { name: "notes" }
@@ -60,6 +55,7 @@ export function parseRoute(pathname: string, search = ""): Route {
       if (a === "design" && b) return { name: "design", id: b };
       if (a === "drill") return { name: "patternDrill", taskId: b };
       if (a === "mistakes") return { name: "mistakes" };
+      if (a === "edit") return { name: "plan", edit: true };
       if (a === "mock" && b) return { name: "mock", id: b };
       return { name: "plan" };
     case "learn":
@@ -74,11 +70,10 @@ export function parseRoute(pathname: string, search = ""): Route {
       return { name: "library", tab, id: b };
     }
     case "welcome":
-      return { name: "welcome" };
+      return { name: "plan" };
     case "check":
-      return a ? { name: "check", stageId: a } : { name: "learn" };
     case "drill":
-      return a ? { name: "drill", topicId: a } : { name: "learn" };
+      return { name: "practice" };
     case "notes":
       return { name: "notes" };
     case "feedback":
@@ -96,7 +91,7 @@ export function routeToPath(r: Route): string {
     case "practice":
       return "/practice";
     case "plan":
-      return "/plan";
+      return r.edit ? "/plan/edit" : "/plan";
     case "guide":
       return `/plan/guide/${enc(r.id)}`;
     case "design":
@@ -113,12 +108,6 @@ export function routeToPath(r: Route): string {
       return `/learn/${enc(r.topicId)}${r.stepKey ? `/${enc(r.stepKey)}` : ""}`;
     case "review":
       return `/review${r.all ? "/all" : ""}${r.topicId ? `?topic=${enc(r.topicId)}` : ""}`;
-    case "welcome":
-      return "/welcome";
-    case "check":
-      return `/check/${enc(r.stageId)}`;
-    case "drill":
-      return `/drill/${enc(r.topicId)}`;
     case "library":
       return `/library/${r.tab}${r.id ? `/${enc(r.id)}` : ""}`;
     case "notes":
@@ -134,10 +123,10 @@ export type NavKey = "today" | "plan" | "practice" | "library" | "notes" | "feed
 export function navKey(r: Route): NavKey {
   switch (r.name) {
     case "today":
-    case "guide":
       return "today";
+    // A primer or LLD page opened by URL belongs to the plan; opened from a tab, that tab stays highlighted (App).
     case "plan":
-    case "welcome":
+    case "guide":
       return "plan";
     case "practice":
     case "review":
@@ -145,8 +134,6 @@ export function navKey(r: Route): NavKey {
     case "mistakes":
     case "mock":
     case "design":
-    case "check":
-    case "drill":
       return "practice";
     case "learn":
     case "chapter":

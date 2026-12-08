@@ -233,7 +233,10 @@ export interface CapacityResult {
 }
 
 export interface SearchHit {
-  kind: "chapter" | "lesson" | "case_study" | "pattern" | "ddia";
+  /** guide, problem and design come from the 12-week plan; the rest from the HLD index. */
+  kind: "chapter" | "lesson" | "case_study" | "pattern" | "ddia" | "guide" | "problem" | "design";
+  /** For a problem: the primer it opens. */
+  primerId?: string | null;
   id: string;
   title: string;
   subtitle: string;

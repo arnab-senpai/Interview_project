@@ -100,7 +100,7 @@ weeks:
     focus: Graphs and union-find; booking under contention; asynchronous work
     dsaTarget: 12
     tasks:
-      - { id: w7-lld-booking, track: lld, kind: problem, title: "Movie ticket booking with seat holds", minutes: 90, language: java, javaReason: "Two people booking the same seat is a locking question; Java's locks and ConcurrentHashMap let you show it precisely." }
+      - { id: w7-lld-booking, track: lld, kind: problem, guideId: lld-movie-booking, title: "Movie ticket booking with seat holds", minutes: 90, language: java, javaReason: "Two people booking the same seat is a locking question; Java's locks and ConcurrentHashMap let you show it precisely." }
       - { id: w7-hld-queues, track: hld, kind: study, title: "Layer 6: queues and streams", minutes: 60, topicId: kafka-event-streaming }
       - { id: w7-hld-outbox, track: hld, kind: study, title: "Layer 6: outbox and change data capture", minutes: 45, topicId: outbox-and-cdc }
       - { id: w7-hld-kv, track: hld, kind: design, title: "Timed design: key-value store, 45 minutes", minutes: 60, designId: key-value-store, topicId: consistent-hashing }
@@ -110,10 +110,10 @@ weeks:
     focus: Shortest paths and 1-D DP; reliability; scaling patterns
     dsaTarget: 12
     tasks:
-      - { id: w8-lld-pubsub, track: lld, kind: problem, title: "Pub-sub message queue", minutes: 90, language: java, javaReason: "Producers and consumers on different threads; BlockingQueue and executors are the natural tools." }
-      - { id: w8-lld-snake, track: lld, kind: problem, title: "Snake and ladder", minutes: 60 }
-      - { id: w8-hld-reliability, track: hld, kind: study, title: "Layer 7: reliability and observability", minutes: 60 }
-      - { id: w8-hld-patterns-rw, track: hld, kind: study, title: "Patterns: scaling reads, scaling writes", minutes: 60 }
+      - { id: w8-lld-pubsub, track: lld, kind: problem, guideId: lld-pubsub, title: "Pub-sub message queue", minutes: 90, language: java, javaReason: "Producers and consumers on different threads; BlockingQueue and executors are the natural tools." }
+      - { id: w8-lld-snake, track: lld, kind: problem, guideId: lld-snake-ladder, title: "Snake and ladder", minutes: 60 }
+      - { id: w8-hld-reliability, track: hld, kind: study, guideId: hld-reliability-observability, title: "Layer 7: reliability and observability", minutes: 60 }
+      - { id: w8-hld-patterns-rw, track: hld, kind: study, guideId: hld-scaling-reads-writes, title: "Patterns: scaling reads, scaling writes", minutes: 60 }
       - { id: w8-hld-chat, track: hld, kind: design, title: "Timed design: chat, 45 minutes", minutes: 60, designId: chat, topicId: whatsapp-chat }
       - { id: w8-hld-notify, track: hld, kind: design, title: "Timed design: notification system, 45 minutes", minutes: 60, designId: notification-system }
       - { id: w8-behavioral, track: practice, kind: study, title: "Behavioral: write 3 stories (conflict, failure, impact)", minutes: 30 }
@@ -122,9 +122,9 @@ weeks:
     focus: 2-D DP and bits; the last LLD problems; real-time and contention patterns
     dsaTarget: 12
     tasks:
-      - { id: w9-lld-library, track: lld, kind: problem, title: "Library management or ATM", minutes: 75 }
-      - { id: w9-lld-food, track: lld, kind: problem, title: "Food delivery", minutes: 90 }
-      - { id: w9-hld-patterns-rt, track: hld, kind: study, title: "Patterns: real-time updates, contention, long-running jobs", minutes: 90 }
+      - { id: w9-lld-library, track: lld, kind: problem, guideId: lld-atm, title: "Library management or ATM", minutes: 75 }
+      - { id: w9-lld-food, track: lld, kind: problem, guideId: lld-food-delivery, title: "Food delivery", minutes: 90 }
+      - { id: w9-hld-patterns-rt, track: hld, kind: study, guideId: hld-realtime-contention-jobs, title: "Patterns: real-time updates, contention, long-running jobs", minutes: 90 }
       - { id: w9-hld-typeahead, track: hld, kind: design, title: "Timed design: typeahead, 45 minutes", minutes: 60, designId: typeahead }
       - { id: w9-mock2, track: practice, kind: mock, title: "Mock 2: one LLD round (60 minutes) and one HLD round (45 minutes)", minutes: 120, mockId: mock-2 }
       - { id: w9-behavioral, track: practice, kind: study, title: "Behavioral: 3 more stories, said out loud", minutes: 30 }

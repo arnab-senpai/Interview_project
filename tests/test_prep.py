@@ -188,7 +188,10 @@ def test_guides_load_and_their_code_runs(client: TestClient) -> None:
     assert {"dsa-arrays-hashing", "dsa-two-pointers", "dsa-sliding-window", "dsa-stack", "lld-solid",
             "lld-problem-template", "lld-vending-machine", "dsa-trees", "dsa-bst", "lld-lru-cache",
             "dsa-heap", "dsa-intervals", "dsa-greedy", "lld-concurrency", "lld-thread-safe-rate-limiter",
-            "dsa-backtracking", "dsa-trie", "lld-elevator", "lld-splitwise", "hld-cap-pacelc"} <= set(content.guides)
+            "dsa-backtracking", "dsa-trie", "lld-elevator", "lld-splitwise", "hld-cap-pacelc",
+            "dsa-graphs", "dsa-union-find", "lld-movie-booking", "dsa-shortest-paths", "dsa-dp-1d",
+            "lld-pubsub", "lld-snake-ladder", "hld-reliability-observability", "hld-scaling-reads-writes",
+            "dsa-dp-2d", "dsa-bits-math", "lld-atm", "lld-food-delivery", "hld-realtime-contention-jobs"} <= set(content.guides)
     for gid, g in content.guides.items():
         mod = types.ModuleType(f"guide_{gid.replace('-', '_')}")
         sys.modules[mod.__name__] = mod  # dataclasses look their module up by name
@@ -234,7 +237,8 @@ def test_timed_writeup_hides_reference_until_submit_and_grading_sets_task_confid
     import re
 
     content = load_prep()
-    assert {"url-shortener", "rate-limiter", "unique-id-generator"} <= set(content.designs)
+    assert {"url-shortener", "rate-limiter", "unique-id-generator", "key-value-store", "news-feed",
+            "chat", "notification-system", "typeahead"} <= set(content.designs)
     for d in content.designs.values():  # every reference answer's code runs
         for p in d.parts:
             for code in re.findall(r"```python\n(.*?)```", p.reference, re.S):
@@ -389,3 +393,68 @@ def test_mock_list_is_in_plan_order_with_runs(client: TestClient) -> None:
     assert [m["id"] for m in mocks] == ["mock-1", "mock-2", "mock-3", "mock-4"]
     assert [m["week"] for m in mocks] == sorted(m["week"] for m in mocks)
     assert mocks[0]["runs"] == [] and len(mocks[1]["runs"]) == 1 and mocks[1]["minutes"] > 0
+
+
+def test_plan_setup_counts_as_onboarding_and_plan_work_feeds_the_streak(client: TestClient) -> None:
+    h, _ = _signup(client, "streaker")
+    assert client.get("/api/me/profile", headers=h).json()["onboarded"] is False
+    assert client.put("/api/prep/plan", json={"startDate": _this_monday().isoformat()}, headers=h).status_code == 200
+    assert client.get("/api/me/profile", headers=h).json()["onboarded"] is True
+
+    assert client.get("/api/progress/streak", headers=h).json()["currentStreak"] == 0
+    pid = load_prep().dsa.patterns[0].problems[0].id
+    res = client.post(f"/api/prep/problems/{pid}/attempts", json={"minutes": 20, "result": "clean"}, headers=h)
+    assert res.status_code == 201, res.text
+    streak = client.get("/api/progress/streak", headers=h).json()
+    assert streak["currentStreak"] == 1 and streak["todayActions"] == 1
+
+    task = load_prep().plan.weeks[0].tasks[2].id
+    client.put(f"/api/prep/tasks/{task}", json={"done": True}, headers=h)
+    assert client.get("/api/progress/streak", headers=h).json()["todayActions"] == 2
+    client.put(f"/api/prep/tasks/{task}", json={"done": False}, headers=h)  # undoing is not study
+    assert client.get("/api/progress/streak", headers=h).json()["todayActions"] == 2
+
+
+def test_blank_note_does_not_count_as_study(client: TestClient) -> None:
+    h, _ = _signup(client, "notetaker")
+    client.put("/api/notes/scratch-1", json={"title": "Untitled", "contentMd": "", "tags": [], "pinned": False}, headers=h)
+    assert client.get("/api/progress/streak", headers=h).json()["todayActions"] == 0
+    client.put("/api/notes/scratch-1", json={"title": "Untitled", "contentMd": "two pointers", "tags": [], "pinned": False}, headers=h)
+    assert client.get("/api/progress/streak", headers=h).json()["todayActions"] == 1
+
+
+def test_all_tasks_by_track(client: TestClient) -> None:
+    h, _ = _signup(client, "browser")
+    tasks = client.get("/api/prep/tasks?track=hld", headers=h).json()["tasks"]
+    assert tasks and all(t["track"] == "hld" for t in tasks)
+    assert [t["week"] for t in tasks] == sorted(t["week"] for t in tasks)
+    assert not any(t["done"] for t in tasks)
+
+
+def test_pause_freezes_the_week_and_resume_slides_the_dates(client: TestClient) -> None:
+    h, uid = _signup(client, "pauser")
+    monday = _this_monday() - timedelta(weeks=2)  # in week 3
+    prep.save_plan(uid, monday, None, None, None)
+    prep.pause_plan(uid, now=_at(monday + timedelta(weeks=2, days=1)))
+    # Two weeks into the break the learner is still in week 3, and Today plans nothing.
+    later = _at(monday + timedelta(weeks=4, days=2))
+    plan = prep.get_plan(uid, now=later)
+    assert plan["pausedOn"] and prep.week_number(plan, later.date()) == 3
+    assert prep.plan_today(uid, plan, now=later)["state"] == "paused"
+    resumed = prep.resume_plan(uid, now=later)
+    assert resumed["pausedOn"] is None
+    assert resumed["startDate"] == (monday + timedelta(weeks=2)).isoformat()
+    assert client.post("/api/prep/plan/pause", headers=h).json()["pausedOn"]
+    assert client.post("/api/prep/plan/replan", headers=h).status_code == 409
+    assert client.post("/api/prep/plan/resume", headers=h).json()["pausedOn"] is None
+
+
+def test_replan_moves_the_first_unfinished_week_to_this_week(client: TestClient) -> None:
+    h, uid = _signup(client, "replanner")
+    client.put("/api/prep/plan", headers=h, json={"startDate": (_this_monday() - timedelta(weeks=3)).isoformat()})
+    assert client.get("/api/prep/plan", headers=h).json()["currentWeek"] == 4
+    out = client.post("/api/prep/plan/replan", headers=h).json()
+    assert out["movedWeeks"] == 3 and out["week"] == 1
+    assert client.get("/api/prep/plan", headers=h).json()["currentWeek"] == 1
+    again = client.post("/api/prep/plan/replan", headers=h).json()
+    assert again["movedWeeks"] == 0

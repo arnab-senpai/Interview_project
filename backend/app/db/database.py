@@ -188,6 +188,13 @@ def record_daily_activity(user_id: str, category: str, activity_date: str | None
                 """,
                 (now, user_id, day_key),
             )
+        else:
+            # 12-week plan work (attempts, tasks, write-ups, drills, mocks) counts toward the day's total.
+            conn.execute(
+                "UPDATE daily_activity SET total_actions = total_actions + 1, updated_at = ?"
+                " WHERE user_id = ? AND activity_date = ?",
+                (now, user_id, day_key),
+            )
 
 
 def get_streak_summary(user_id: str, daily_goal: int = 3, days: int = 84) -> dict[str, Any]:
@@ -410,7 +417,8 @@ def upsert_user_note(
             "SELECT * FROM user_notes WHERE user_id = ? AND topic_id = ?",
             (user_id, topic_id),
         ).fetchone()
-    record_daily_activity(user_id, "note")
+    if content_md.strip():
+        record_daily_activity(user_id, "note")  # a blank new note is not study
     assert row is not None
     return _serialize_note(row)
 

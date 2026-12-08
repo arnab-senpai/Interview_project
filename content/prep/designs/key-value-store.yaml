@@ -1,0 +1,152 @@
+schemaVersion: 1
+id: key-value-store
+title: Distributed key-value store
+minutes: 45
+level: sde2-senior
+lastVerified: 2026-12-08
+prompt: |
+  Design a distributed key-value store: put(key, value) and get(key), spread over many machines, that keeps working when machines fail.
+
+  The interviewer adds, when asked: keys are short strings and values are under 10 KB, about 10 TB of data today growing to 50 TB, about 300,000 reads and 100,000 writes a second at peak, one region with three availability zones, reads and writes should finish in under 10 ms at p99, and the store must stay writable when a node or a whole zone is down. Clients can live with briefly stale reads, but an acknowledged write must never be lost.
+
+  Write your answer in the six parts below. Keep to the clock.
+sources:
+  - title: "DeCandia et al., Dynamo: Amazon's highly available key-value store (SOSP 2007)"
+    url: https://www.allthingsdistributed.com/2007/10/amazons_dynamo.html
+  - title: "Daniel Abadi, Consistency tradeoffs in modern distributed database system design (IEEE Computer, 2012)"
+    url: https://cs.umd.edu/~abadi/papers/abadi-pacelc.pdf
+  - title: "Martin Kleppmann, Designing Data-Intensive Applications (O'Reilly, 2017), chapters 3, 5 and 6"
+  - title: "Alex Xu, System Design Interview: An Insider's Guide, Volume 1, chapter 6: Design a key-value store"
+parts:
+  - id: requirements
+    hint: "What operations, what sizes, what consistency, and what must never happen even when nodes or a zone fail?"
+    reference: |
+      ## In scope
+      - `put(key, value)`, `get(key)`, `delete(key)`. Values up to 10 KB. No range scans, no transactions across keys.
+      - Data spread across many nodes, growing from 10 TB to 50 TB without downtime.
+
+      ## Out of scope, said out loud
+      - Secondary indexes, range queries, multi-key transactions, cross-region replication (a follow-up).
+
+      ## Non-functional goals
+      - Available for writes when a node or one zone is down (the AP side during a partition).
+      - Durable: an acknowledged write survives the loss of any one zone.
+      - Tunable consistency: eventual by default, with quorum reads for callers who need the latest value (PACELC: PA/EL by default, PC/EC per request).
+      - p99 under 10 ms for reads and writes.
+  - id: estimates
+    hint: "Turn data size and traffic into node counts for storage and for load, and take the larger."
+    reference: |
+      ## Storage
+      - 50 TB of data x 3 replicas = 150 TB. At about 4 TB of usable SSD per node (keeping headroom for compaction), about 40 nodes for storage alone.
+
+      ## Load
+      - 300,000 reads and 100,000 writes a second. Each write goes to 3 replicas, so 300,000 replica writes a second; each quorum read touches 2 replicas, so up to 600,000 replica reads a second.
+      - If one node handles roughly 20,000 to 30,000 mixed operations a second on SSD, about 40 nodes also covers load. Plan around 60 nodes so a zone (a third of them) can fail and the rest carry the load.
+
+      ## What the numbers force
+      - Data cannot sit on one machine, so partition it; and must survive a zone, so place the 3 replicas in 3 different zones.
+      - 10 ms p99 rules out cross-region round trips on the write path and needs the hot set of keys in memory or on fast SSD.
+  - id: api
+    hint: "The client calls, what consistency a caller can ask for, and how versions or conflicts show up."
+    reference: |
+      ## Client API
+      - `put(key, value, consistency=QUORUM|ONE, context=None) -> ok`
+      - `get(key, consistency=ONE|QUORUM) -> (value or values, context)`
+      - `delete(key)` writes a tombstone (a "deleted" marker with a version), because a plain removal would be undone by a stale replica during repair.
+
+      ## Versions
+      - Every value carries a version. With last-write-wins, it is a timestamp; with conflict detection, a vector clock in `context`, which the client passes back on its next `put` so the store knows which versions it has seen.
+      - Where clients cannot merge, use last-write-wins and say what it loses: one of two concurrent writes silently disappears.
+  - id: data
+    hint: "How keys map to nodes, how many copies, where they live, and what one node stores on disk."
+    reference: |
+      ## Partitioning: consistent hashing with virtual nodes
+      - Hash each key onto a ring. Each physical node owns many points (virtual nodes, say 256) on the ring, so load spreads evenly and adding a node takes a little from everyone instead of half from one neighbour.
+      - The key's replicas are the next N = 3 distinct physical nodes clockwise, chosen so they sit in 3 different zones.
+
+      ```python
+      import bisect
+      import hashlib
+
+      def h(s: str) -> int:
+          return int.from_bytes(hashlib.md5(s.encode()).digest()[:8], "big")
+
+      class Ring:
+          def __init__(self, nodes: dict[str, str], vnodes: int = 64) -> None:
+              self.zone = nodes                                   # node -> zone
+              self.points = sorted((h(f"{n}#{i}"), n) for n in nodes for i in range(vnodes))
+              self.keys = [p for p, _ in self.points]
+
+          def replicas(self, key: str, n: int = 3) -> list[str]:
+              out, zones = [], set()
+              i = bisect.bisect(self.keys, h(key))
+              for step in range(len(self.points)):
+                  node = self.points[(i + step) % len(self.points)][1]
+                  if node not in out and self.zone[node] not in zones:
+                      out.append(node)
+                      zones.add(self.zone[node])
+                  if len(out) == n:
+                      break
+              return out
+
+      nodes = {f"n{i}": f"zone-{i % 3}" for i in range(9)}
+      ring = Ring(nodes)
+      reps = ring.replicas("user:42")
+      assert len(reps) == 3 and len({nodes[r] for r in reps}) == 3     # one copy per zone
+
+      keys = [f"k{i}" for i in range(3000)]
+      before = {k: ring.replicas(k, 1)[0] for k in keys}
+      bigger = Ring({**nodes, "n9": "zone-0"})
+      moved = sum(before[k] != bigger.replicas(k, 1)[0] for k in keys)
+      assert moved < len(keys) * 0.2          # about 1/10 of keys move to the new node, not most of them
+      ```
+
+      ## On each node: an LSM tree
+      - Writes go to a commit log (for durability) and an in-memory table; full tables flush to sorted files (SSTables) that are merged in the background (compaction). Reads check memory, then files, using a Bloom filter per file to skip files without the key.
+      - Good for heavy writes; the price is read amplification and compaction I/O. A B-tree engine is the alternative if reads dominate.
+  - id: design
+    hint: "Walk a write and a read through the system, including who coordinates and how many replicas must answer."
+    reference: |
+      ## Write path
+      Client -> any node (it becomes the coordinator for this request; a client library can pick a replica directly to save a hop) -> the coordinator finds the 3 replicas on the ring -> sends the write to all 3 -> returns OK when W = 2 have written it to their commit log.
+
+      ## Read path
+      Coordinator asks R replicas (R = 1 for ONE, R = 2 for QUORUM), returns the newest version. With N = 3, W = 2, R = 2, every read overlaps every acknowledged write (R + W > N).
+
+      ## Membership and failure detection
+      - Nodes learn the ring and who is up through a gossip protocol (each node exchanges state with a few random peers every second), so there is no single master to fail. A small strongly consistent config store (etcd) can hold the ring layout itself.
+
+      ## When a replica is down
+      - Sloppy quorum and hinted handoff: the coordinator writes to the next healthy node with a hint ("this belongs to n4"), which forwards it when n4 returns. Writes stay available; say it weakens the R + W > N guarantee until the hint is delivered.
+  - id: deep-dives
+    hint: "Replicas that disagree, conflicting writes, adding nodes, and the hot key."
+    reference: |
+      ## Replicas that drift apart
+      - Read repair: when a quorum read sees an older version on one replica, write the newer one back.
+      - Anti-entropy: replicas compare Merkle trees (hash trees over key ranges) in the background and copy only the ranges that differ, so a node back from a long outage catches up without comparing every key.
+
+      ## Conflicting writes
+      - Last-write-wins by timestamp: simple, loses one of two concurrent writes, and depends on clocks. Fine for caches and session data.
+      - Vector clocks: detect true conflicts and return both versions (siblings) for the client to merge, as Dynamo did for shopping carts. More work for every client. Pick per use case and say why.
+
+      ## Growing the cluster
+      - A new node takes ownership of some virtual nodes; data for those ranges streams from current owners while they keep serving. Reads during the move go to the old owner until the stream finishes. Only about 1/(nodes) of the data moves.
+
+      ## Hot keys
+      - One key read 50,000 times a second overloads its 3 replicas. Cache hot reads in the client or a front cache with a short TTL, or read from any replica with consistency ONE. For hot writes, split the key (counter sharding) and sum on read.
+
+      ## Durability and deletes
+      - Commit log fsync on write (or group commit every few ms, a stated trade-off). Tombstones are kept longer than the longest repair interval, then purged during compaction; purging earlier lets a stale replica bring deleted data back.
+rubric:
+  - { id: req-ops, part: requirements, text: "Stated the operations and limits (put, get, delete, value size, no scans or transactions) and what is out of scope." }
+  - { id: req-consistency, part: requirements, text: "Chose availability during partitions with tunable consistency per request, and named durability across a zone loss." }
+  - { id: est-storage, part: estimates, text: "Turned data size and replication factor into node count for storage." }
+  - { id: est-load, part: estimates, text: "Turned reads and writes into replica operations a second and sized nodes with room to lose a zone." }
+  - { id: api-calls, part: api, text: "Defined put and get with a consistency level, and deletes as tombstones with the reason." }
+  - { id: api-versions, part: api, text: "Explained how versions or vector clocks travel with values and what last-write-wins loses." }
+  - { id: data-ring, part: data, text: "Partitioned with consistent hashing and virtual nodes, and explained why virtual nodes help." }
+  - { id: data-placement, part: data, text: "Placed N replicas on distinct nodes in distinct zones, and named the storage engine on each node with its trade-off." }
+  - { id: hld-paths, part: design, text: "Walked the write and read paths through a coordinator with W and R, and stated R + W > N." }
+  - { id: hld-failures, part: design, text: "Handled membership and a down replica (gossip, sloppy quorum, hinted handoff) and said what it weakens." }
+  - { id: dd-repair, part: deep-dives, text: "Explained how replicas converge: read repair and Merkle-tree anti-entropy." }
+  - { id: dd-other, part: deep-dives, text: "Covered one more in depth: conflict resolution choice, adding nodes, hot keys, or tombstones and durability." }

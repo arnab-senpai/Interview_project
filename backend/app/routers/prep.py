@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.app.content.prep import get_prep
-from backend.app.db.database import user_today
+from backend.app.db.database import record_daily_activity, user_today
 from backend.app.services import prep
 from backend.app.services.auth import require_user
 
@@ -80,6 +80,27 @@ def put_plan(payload: PlanIn, user: dict = Depends(require_user)) -> dict:
     return prep.save_plan(user["id"], payload.start_date, payload.hours_per_week, payload.level, payload.language)
 
 
+@router.post("/plan/pause")
+def post_pause(user: dict = Depends(require_user)) -> dict:
+    _plan_or_404(user["id"])
+    return prep.pause_plan(user["id"])
+
+
+@router.post("/plan/resume")
+def post_resume(user: dict = Depends(require_user)) -> dict:
+    _plan_or_404(user["id"])
+    return prep.resume_plan(user["id"])
+
+
+@router.post("/plan/replan")
+def post_replan(user: dict = Depends(require_user)) -> dict:
+    """Move the plan so the earliest week with unfinished work is this week."""
+    plan = _plan_or_404(user["id"])
+    if plan.get("pausedOn"):
+        raise HTTPException(status_code=409, detail="Resume the plan before replanning")
+    return prep.replan(user["id"])
+
+
 @router.get("/today")
 def get_today(user: dict = Depends(require_user)) -> dict:
     return prep.plan_today(user["id"], _plan_or_404(user["id"]))
@@ -91,6 +112,12 @@ def get_week(n: int | None = Query(default=None, ge=1, le=prep.PLAN_WEEKS), user
     if n is None:
         n = min(prep.PLAN_WEEKS, max(1, prep.week_number(plan, user_today(user["id"]))))
     return prep.week_view(user["id"], plan, n)
+
+
+@router.get("/tasks")
+def get_tasks(track: Literal["dsa", "lld", "hld", "practice"] | None = None, user: dict = Depends(require_user)) -> dict:
+    """Every task in the plan, in week order. Works before a plan exists (nothing is done yet)."""
+    return {"tasks": prep.all_tasks(user["id"], track)}
 
 
 @router.get("/dsa")
@@ -113,7 +140,9 @@ def post_attempt(problem_id: str, payload: AttemptIn, user: dict = Depends(requi
         raise HTTPException(status_code=404, detail="Unknown problem")
     if payload.mistake and payload.mistake not in {m.id for m in content.plan.mistake_tags}:
         raise HTTPException(status_code=400, detail="Unknown mistake tag")
-    return prep.log_attempt(user["id"], problem_id, payload.minutes, payload.result, payload.mistake, payload.note)
+    out = prep.log_attempt(user["id"], problem_id, payload.minutes, payload.result, payload.mistake, payload.note)
+    record_daily_activity(user["id"], "plan")
+    return out
 
 
 @router.get("/guides")
@@ -133,7 +162,10 @@ def get_guide(guide_id: str, user: dict = Depends(require_user)) -> dict:
 def put_task(task_id: str, payload: TaskIn, user: dict = Depends(require_user)) -> dict:
     if task_id not in get_prep().tasks:
         raise HTTPException(status_code=404, detail="Unknown task")
-    return prep.set_task(user["id"], task_id, payload.done, payload.confidence, payload.note)
+    out = prep.set_task(user["id"], task_id, payload.done, payload.confidence, payload.note)
+    if payload.done:
+        record_daily_activity(user["id"], "plan")
+    return out
 
 
 @router.get("/designs/{design_id}")
@@ -160,6 +192,7 @@ def post_writeup(design_id: str, payload: WriteupIn, user: dict = Depends(requir
         raise HTTPException(status_code=413, detail="Write-up is too long")
     answers = {p: payload.answers.get(p, "") for p in parts}
     w = prep.submit_writeup(user["id"], design_id, answers, payload.seconds)
+    record_daily_activity(user["id"], "plan")
     return {**w, "design": d.json(with_reference=True)}
 
 
@@ -236,10 +269,12 @@ def post_drill(payload: DrillStartIn, user: dict = Depends(require_user)) -> dic
 @router.post("/drills/sessions/{session_id}/answers")
 def post_drill_answer(session_id: str, payload: DrillAnswerIn, user: dict = Depends(require_user)) -> dict:
     try:
-        return prep.answer_drill(user["id"], session_id, payload.item_id, payload.chosen, payload.ms)
+        out = prep.answer_drill(user["id"], session_id, payload.item_id, payload.chosen, payload.ms)
     except prep.DrillError as e:
         _raise(e)
         raise
+    record_daily_activity(user["id"], "plan")
+    return out
 
 
 class RoundScoreIn(BaseModel):
@@ -290,10 +325,12 @@ def get_mock_run(run_id: str, user: dict = Depends(require_user)) -> dict:
 @router.put("/mock-runs/{run_id}/rounds/{round_id}")
 def put_mock_round(run_id: str, round_id: str, payload: RoundScoreIn, user: dict = Depends(require_user)) -> dict:
     try:
-        return prep.score_mock_round(user["id"], run_id, round_id, payload.scores, payload.note)
+        out = prep.score_mock_round(user["id"], run_id, round_id, payload.scores, payload.note)
     except prep.DrillError as e:
         _raise(e)
         raise
+    record_daily_activity(user["id"], "plan")
+    return out
 
 
 # A colleague who runs a mock scores it from a share link, without an account. The token is the

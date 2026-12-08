@@ -1,0 +1,153 @@
+schemaVersion: 1
+id: typeahead
+title: Typeahead (search autocomplete)
+minutes: 45
+level: sde2-senior
+lastVerified: 2026-12-08
+prompt: |
+  Design the autocomplete for a search box: as the user types, show the 10 most popular past searches that start with what they have typed so far.
+
+  The interviewer adds, when asked: 100 million daily active users, each making about 10 searches a day; suggestions must appear within 100 ms of a keystroke; English queries in lowercase, up to 50 characters; popularity is based on the last few weeks of searches and should reflect a breaking trend within an hour; no personalisation for this round, but offensive suggestions must be removable quickly.
+
+  Write your answer in the six parts below. Keep to the clock.
+sources:
+  - title: "Alex Xu, System Design Interview: An Insider's Guide, Volume 1, chapter 13: Design a search autocomplete system"
+  - title: "Robert Sedgewick and Kevin Wayne, Algorithms, 4th ed., section 5.2: Tries"
+    url: https://algs4.cs.princeton.edu/52trie/
+  - title: "MDN Web Docs, HTTP caching (Cache-Control)"
+    url: https://developer.mozilla.org/en-US/docs/Web/HTTP/Caching
+parts:
+  - id: requirements
+    hint: "What exactly is returned, how fast, how fresh, and what is out of scope?"
+    reference: |
+      ## In scope
+      - Given a prefix, return up to 10 past queries that start with it, ranked by popularity.
+      - Under 100 ms from keystroke to suggestions, including the network.
+      - Popularity from recent searches (weeks), with trending queries showing up within an hour.
+      - A blocklist that removes a suggestion everywhere within minutes.
+
+      ## Out of scope, said out loud
+      - Personalisation, spelling correction, multiple languages, the search results themselves.
+
+      ## Non-functional goals
+      - Read-heavy and latency-critical; highly available (if suggestions fail, the search box still works without them).
+      - Suggestions can be slightly stale; correctness is "good ranking", not exactness.
+  - id: estimates
+    hint: "Requests a second after debouncing, the size of the query set, and whether it fits in memory."
+    reference: |
+      ## Requests
+      - 100 M users x 10 searches x about 4 suggestion requests per search (the client waits about 100 ms after typing stops, so not every keystroke) = 4 B a day, about 46,000 a second; peak about 3x, 140,000 a second.
+
+      ## Data
+      - Distinct queries worth suggesting (seen more than a few times in the window): say 100 million, average 20 characters.
+      - A trie over them has at most about 2 billion character nodes, far fewer with shared prefixes. Storing the top 10 query ids at every node is what makes reads fast; with compression and pruning of rare branches, the serving structure is tens of GB: it fits in memory on a few machines, and is replicated for load.
+
+      ## Logs
+      - 1 B searches a day x about 50 bytes = 50 GB a day of query logs for the aggregation pipeline.
+  - id: api
+    hint: "The read call, how the client avoids flooding it, and how caches can help."
+    reference: |
+      ## Read
+      `GET /v1/suggest?q=<prefix>&limit=10` -> `{ "suggestions": ["iphone 16", "iphone 16 pro", ...] }`
+      - Response is cacheable: `Cache-Control: public, max-age=300` for short prefixes, so browsers and the CDN answer most one- and two-letter prefixes.
+
+      ## Client behaviour
+      - Debounce (wait about 100 ms after typing stops), cancel in-flight requests that are now stale, and cache responses in the page so backspacing is instant.
+
+      ## Write side
+      - No public write API: searches are logged by the search service; the blocklist has an admin call `POST /v1/suggest/blocklist { phrase }`.
+  - id: data
+    hint: "The serving structure that answers a prefix in one lookup, and how it is built from logs."
+    reference: |
+      ## Serving: a trie with top-k at every node
+      - Each node stores its children and the top 10 completions under it (query ids with scores). Answering a prefix is: walk the prefix (at most 50 steps), return the stored list. No subtree search at read time.
+
+      ```python
+      import heapq
+
+      class Node:
+          __slots__ = ("children", "top")
+          def __init__(self) -> None:
+              self.children: dict[str, "Node"] = {}
+              self.top: list[tuple[int, str]] = []          # (count, query), best first
+
+      def build(counts: dict[str, int], k: int = 3) -> Node:
+          root = Node()
+          for q, c in counts.items():
+              node = root
+              for ch in q:
+                  node = node.children.setdefault(ch, Node())
+                  node.top.append((c, q))
+          stack = [root]
+          while stack:                                       # keep only the k best at each node
+              n = stack.pop()
+              n.top = heapq.nlargest(k, n.top)                # highest count first
+              stack.extend(n.children.values())
+          return root
+
+      def suggest(root: Node, prefix: str, blocked: frozenset = frozenset()) -> list[str]:
+          node = root
+          for ch in prefix:
+              node = node.children.get(ch)
+              if node is None:
+                  return []
+          return [q for _, q in node.top if q not in blocked]
+
+      counts = {"iphone": 900, "iphone 16": 700, "ipad": 400, "iphone case": 650, "instagram": 1200, "ipl": 800}
+      t = build(counts)
+      assert suggest(t, "ip") == ["iphone", "ipl", "iphone 16"]
+      assert suggest(t, "iph") == ["iphone", "iphone 16", "iphone case"]
+      assert suggest(t, "i") == ["instagram", "iphone", "ipl"]
+      assert suggest(t, "x") == []
+      assert suggest(t, "iph", blocked=frozenset({"iphone 16"})) == ["iphone", "iphone case"]   # filter at read time
+      ```
+
+      ## Building it
+      - Search logs -> a stream (Kafka) -> an aggregation job counts queries per hour -> a weekly window with time decay (recent hours weigh more) -> filter (rare, blocked) -> build the trie offline -> publish a snapshot (a compact serialised file) to object storage -> serving nodes load the new snapshot and swap it in atomically.
+
+      ## Where it lives
+      - Serving nodes hold the whole trie in memory if it fits; if not, shard by prefix range (a-f, g-m, ...), balanced by traffic, not by letters, since some letters are far more common.
+  - id: design
+    hint: "The read path from keystroke to list, and the build path from searches to a new trie."
+    reference: |
+      ## Read path
+      Keystroke -> debounce in the client -> browser cache -> CDN (short prefixes cached for minutes) -> load balancer -> suggestion service (stateless, holds the trie snapshot in memory, or routes to the shard owning the prefix) -> apply the blocklist -> return 10 strings. Typical server time is well under 10 ms; the network is most of the 100 ms budget.
+
+      ## Build path (batch, hourly)
+      Search service logs each query -> Kafka -> aggregator writes hourly counts to a table -> every hour, a job computes decayed scores for the window, builds a new trie and writes a snapshot -> serving nodes download it and swap it in, without downtime.
+
+      ## Trending path (minutes)
+      - A small streaming job counts queries in the last 15 minutes and flags those far above their usual rate. Their scores are boosted in a small "trending overlay" that serving nodes merge with the main snapshot's top-k at read time. This meets the one-hour freshness goal without rebuilding the whole trie.
+
+      ## Blocklist
+      - Kept in a small replicated store; serving nodes poll it every minute and filter at read time (and the next build drops the phrases for good).
+  - id: deep-dives
+    hint: "Freshness versus build cost, hot prefixes, memory, and keeping bad suggestions out."
+    reference: |
+      ## Freshness versus cost
+      - Full rebuilds hourly are simple and safe (an atomic swap of an immutable snapshot). Updating the live trie on every search would be fresher but needs locking and updates to the top-k lists of up to 50 ancestor nodes per query. The overlay gets most of the freshness at a fraction of the cost. Say the trade-off.
+
+      ## Hot prefixes
+      - One- and two-letter prefixes get most traffic and change slowly: cache them at the CDN and in each node's memory as precomputed responses. That removes a large share of load before it reaches the service.
+
+      ## Memory
+      - Store query ids (4 bytes) in the top-k lists, not strings; keep strings once in a table. Prune branches whose best query is below a count threshold. If it still does not fit, shard by prefix range with a routing table that splits busy prefixes further.
+
+      ## Safety
+      - Blocklist filtering at read time for speed of removal; filtering during the build for completeness; a minimum count threshold so one user cannot seed a suggestion by searching it repeatedly (count distinct users, not searches).
+
+      ## Availability
+      - Every serving node can answer from its own snapshot; if the build pipeline breaks, nodes keep serving the last good snapshot (stale but working). If the service fails, the client hides the dropdown and search still works.
+rubric:
+  - { id: req-core, part: requirements, text: "Stated top-10 by popularity for a prefix, the 100 ms budget, and recent-popularity freshness with trending within an hour." }
+  - { id: req-scope, part: requirements, text: "Named what is out of scope and the blocklist requirement, and that suggestions failing must not break search." }
+  - { id: est-qps, part: estimates, text: "Computed requests a second after debouncing, with a peak." }
+  - { id: est-size, part: estimates, text: "Estimated the query set and trie size, and concluded whether it fits in memory and how many copies are needed." }
+  - { id: api-read, part: api, text: "Defined the suggest call and made responses cacheable for short prefixes." }
+  - { id: api-client, part: api, text: "Described client debouncing, cancelling stale requests, and local caching." }
+  - { id: data-trie, part: data, text: "Used a trie with precomputed top-k at each node so a read is a prefix walk, not a subtree search." }
+  - { id: data-build, part: data, text: "Built the trie offline from aggregated, time-decayed log counts and swapped snapshots atomically." }
+  - { id: hld-read, part: design, text: "Walked the read path through browser, CDN, service and blocklist within the latency budget." }
+  - { id: hld-fresh, part: design, text: "Met the trending requirement with a streaming overlay or similar, not only daily rebuilds." }
+  - { id: dd-trade, part: deep-dives, text: "Compared rebuild-and-swap with live updates and justified the choice." }
+  - { id: dd-scale, part: deep-dives, text: "Covered hot prefixes, memory reduction or sharding by traffic, or abuse prevention in depth." }

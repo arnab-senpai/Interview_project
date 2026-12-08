@@ -79,15 +79,23 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({
 
   const handleCreateScratchpad = async () => {
     const newTopicId = `scratch-${Date.now()}`;
+    // A blank note: nothing pre-filled, and an empty save does not count toward the streak.
     const res = await api.saveNote(newTopicId, {
-      title: "Architecture Scratchpad",
-      contentMd: "## System Design Scratchpad\n- Problem scope & QPS targets\n- Storage / Partitioning choice\n- Failure modes & mitigations\n",
-      tags: ["Scratchpad"],
+      title: "Untitled note",
+      contentMd: "",
+      tags: [],
       pinned: false,
     });
     await loadNotes(false);
     selectNote(res.note);
     onDataChanged();
+  };
+
+  const isDirty = () => {
+    const sel = notes.find((n) => n.topicId === selectedTopicId);
+    if (!sel) return false;
+    const tags = tagsRaw.split(",").map((t) => t.trim()).filter(Boolean);
+    return sel.title !== title || sel.contentMd !== contentMd || sel.pinned !== pinned || sel.tags.join(",") !== tags.join(",");
   };
 
   const handleSave = async () => {
@@ -193,7 +201,11 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({
                   <button
                     key={n.topicId}
                     type="button"
-                    onClick={() => selectNote(n)}
+                    onClick={async () => {
+                      // Switching notes keeps your edits: save the open note first if it changed.
+                      if (n.topicId !== selectedTopicId && isDirty()) await handleSave();
+                      selectNote(n);
+                    }}
                     style={{
                       width: "100%",
                       textAlign: "left",
@@ -213,7 +225,8 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({
                       {n.pinned && <Pin size={11} color="var(--accent)" />}
                     </div>
                     <div className="mono" style={{ fontSize: 10, color: "var(--ink-muted)", marginTop: 3 }}>
-                      {n.updatedAt.slice(0, 10)} · {n.topicId}
+                      {n.updatedAt.slice(0, 10)}
+                      {n.topicId.startsWith("scratch-") ? "" : ` · ${n.topicId}`}
                     </div>
                     {n.tags.length > 0 && (
                       <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 5 }}>

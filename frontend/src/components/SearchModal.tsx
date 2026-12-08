@@ -3,14 +3,20 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Search, X } from "lucide-react";
 import { api, type SearchHit } from "../api/client";
 import type { PathChapter } from "../content/types";
+import { prepApi } from "../api/prep";
 
 const KIND_LABEL: Record<SearchHit["kind"], string> = {
   chapter: "Chapter",
   lesson: "Topic",
-  case_study: "Guided design",
+  case_study: "Worked example",
   pattern: "Pattern",
   ddia: "Reading notes",
+  guide: "Primer",
+  problem: "Problem",
+  design: "Timed design",
 };
+
+const TRACK_NAME: Record<string, string> = { dsa: "DSA", lld: "LLD", hld: "HLD" };
 
 interface SearchModalProps {
   open: boolean;
@@ -22,6 +28,26 @@ export const SearchModal: React.FC<SearchModalProps> = ({ open, onClose, onSelec
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchHit[]>([]);
   const [chapters, setChapters] = useState<PathChapter[]>([]);
+  const [planItems, setPlanItems] = useState<SearchHit[]>([]);
+
+  // The 12-week plan's primers, LLD pages, problems and timed designs are searched here, in the browser.
+  useEffect(() => {
+    if (!open || planItems.length) return;
+    Promise.all([prepApi.guides(), prepApi.dsa(), prepApi.tasks("hld")])
+      .then(([g, d, t]) => {
+        const items: SearchHit[] = [
+          ...g.guides.map((x) => ({ kind: "guide" as const, id: x.id, title: x.title, subtitle: `${TRACK_NAME[x.track] ?? x.track} · ${x.summary ?? ""}`, status: "ready" })),
+          ...d.patterns.flatMap((p) =>
+            p.problems.map((pr) => ({ kind: "problem" as const, id: pr.id, title: pr.title, subtitle: `${p.title} · ${pr.difficulty}`, status: "ready", primerId: pr.primerId ?? p.primerId })),
+          ),
+          ...t.tasks
+            .filter((x) => x.designId)
+            .map((x) => ({ kind: "design" as const, id: x.designId!, title: x.title.replace(/^Timed design: /, ""), subtitle: `Week ${x.week}`, status: "ready" })),
+        ];
+        setPlanItems(items);
+      })
+      .catch(() => undefined);
+  }, [open]);
 
   // The path is the source of truth for chapter names; the older search index still has the v1 titles.
   useEffect(() => {
@@ -43,9 +69,13 @@ export const SearchModal: React.FC<SearchModalProps> = ({ open, onClose, onSelec
         return words.every((w) => hay.includes(w)) || results.some((r) => r.id === c.topicId);
       })
       .map((c) => ({ kind: "chapter", id: c.topicId, title: `${c.number}. ${c.title}`, subtitle: c.summary ?? "", status: "ready" }));
+    const planHits = planItems.filter((h) => {
+      const hay = `${h.title} ${h.subtitle}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
     // Older hits for a chapter on the path are folded into that chapter.
-    return [...chapterHits, ...results.filter((r) => !byId.has(r.id))];
-  }, [query, chapters, results]);
+    return [...planHits.slice(0, 12), ...chapterHits, ...results.filter((r) => !byId.has(r.id))];
+  }, [query, chapters, results, planItems]);
 
   useEffect(() => {
     if (!open) return;
@@ -121,7 +151,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({ open, onClose, onSelec
         <div style={{ maxHeight: 380, overflow: "auto", padding: 10 }}>
           {query.trim() === "" ? (
             <div className="mono" style={{ padding: 16, fontSize: 12, color: "var(--ink-muted)" }}>
-              Try typing: <strong>load balancing</strong>, <strong>caching</strong>, <strong>queues</strong>, <strong>url shortener</strong>...
+              Try typing: <strong>two sum</strong>, <strong>sliding window</strong>, <strong>parking lot</strong>, <strong>caching</strong>, <strong>url shortener</strong>...
             </div>
           ) : merged.length === 0 ? (
             <div className="mono" style={{ padding: 16, fontSize: 12, color: "var(--ink-muted)" }}>
