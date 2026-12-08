@@ -32,6 +32,7 @@ export interface PrepProblem {
   patternId: string;
   patternTitle: string;
   url: string;
+  primerId?: string | null;
   attempts?: number;
   lastResult?: PrepResult;
   lastOn?: string;
@@ -48,6 +49,8 @@ export interface PrepTask {
   title: string;
   minutes: number;
   topicId: string | null;
+  guideId: string | null;
+  designId?: string | null;
   language: "python" | "java";
   javaReason: string | null;
   done?: boolean;
@@ -110,7 +113,7 @@ export interface PrepWeek {
   dsa: {
     target: number;
     done: number;
-    patterns: Array<{ id: string; title: string; signal: string; problems: PrepProblem[] }>;
+    patterns: Array<{ id: string; title: string; signal: string; primerId: string | null; problems: PrepProblem[] }>;
     pool: PrepProblem[];
   };
   tasks: PrepTask[];
@@ -135,7 +138,78 @@ export interface AttemptLogged {
   retired: boolean;
 }
 
+export interface PrepGuide {
+  id: string;
+  title: string;
+  track: "dsa" | "lld" | "hld";
+  kind: "primer" | "chapter" | "problem" | "template";
+  minutes: number;
+  summary: string;
+  language: "python" | "java";
+  javaReason: string | null;
+  patternId: string | null;
+  sources: Array<{ title: string; url: string | null }>;
+  lastVerified: string;
+  body: string;
+}
+
+export type WriteupPartId = "requirements" | "estimates" | "api" | "data" | "design" | "deep-dives";
+
+export interface DesignPart {
+  id: WriteupPartId;
+  title: string;
+  minutes: number;
+  ask: string;
+  hint: string | null;
+  reference?: string;
+}
+
+export interface RubricItem {
+  id: string;
+  part: WriteupPartId;
+  text: string;
+}
+
+export interface PrepDesign {
+  id: string;
+  title: string;
+  minutes: number;
+  level: string;
+  prompt: string;
+  parts: DesignPart[];
+  rubric: RubricItem[];
+  sources: Array<{ title: string; url: string | null }>;
+  lastVerified: string;
+}
+
+export interface WriteupSummary {
+  id: string;
+  designId: string;
+  writtenOn: string;
+  seconds: number;
+  score: number | null;
+  ticks: string[] | null;
+  confidence: PrepConfidence | null;
+}
+
+export interface Writeup extends WriteupSummary {
+  answers: Record<WriteupPartId, string>;
+  design: PrepDesign | null;
+  taskId?: string | null;
+}
+
 export const prepApi = {
+  design: (id: string) =>
+    fetchJson<PrepDesign & { task: PrepTask | null; writeups: WriteupSummary[] }>(`/api/prep/designs/${encodeURIComponent(id)}`),
+  submitWriteup: (id: string, answers: Partial<Record<WriteupPartId, string>>, seconds: number) =>
+    fetchJson<Writeup>(`/api/prep/designs/${encodeURIComponent(id)}/writeups`, {
+      method: "POST",
+      body: JSON.stringify({ answers, seconds }),
+    }),
+  writeup: (id: string) => fetchJson<Writeup>(`/api/prep/writeups/${encodeURIComponent(id)}`),
+  gradeWriteup: (id: string, ticks: string[]) =>
+    fetchJson<Writeup>(`/api/prep/writeups/${encodeURIComponent(id)}/grade`, { method: "PUT", body: JSON.stringify({ ticks }) }),
+  guide: (id: string) => fetchJson<PrepGuide>(`/api/prep/guides/${encodeURIComponent(id)}`),
   plan: () => fetchJson<PrepPlanResponse>("/api/prep/plan"),
   savePlan: (body: Partial<Pick<PrepPlan, "startDate" | "hoursPerWeek" | "level" | "language">>) =>
     fetchJson<PrepPlan>("/api/prep/plan", { method: "PUT", body: JSON.stringify(body) }),

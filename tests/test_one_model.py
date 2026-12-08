@@ -86,19 +86,19 @@ def test_path_is_one_model_with_preview_and_planned_chapters(client: TestClient)
     h = _signup(client, "path_reader")
     path = client.get("/api/paths/start-here", headers=h).json()
     chapters = {c["number"]: c for s in path["stages"] for c in s["chapters"]}
-    assert chapters[4]["format"] == "v2" and chapters[4]["legacy"] is True and chapters[4]["available"]
-    assert chapters[5]["legacy"] is False
-    assert chapters[8]["status"] == "planned" and not chapters[8]["available"]
+    assert chapters[6]["format"] == "v2" and chapters[6]["legacy"] is True and chapters[6]["available"]
+    assert chapters[9]["legacy"] is False
+    assert chapters[13]["status"] == "planned" and not chapters[13]["available"]
     assert all(c["stageId"] for c in chapters.values())
     assert path["continue"]["topicId"] == "how-to-approach-a-design-question"
     assert path["continue"]["blockId"] and path["continue"]["layer"] == "understand"
     assert path["continue"]["stepKey"] == "section-problem"
-    assert path["chaptersAvailable"] == 15 and path["chaptersDone"] == 0
+    assert path["chaptersAvailable"] == 24 and path["chaptersDone"] == 0
 
     legacy = client.get("/api/tracks/hld/topics/l7-load-balancer", headers=h).json()
     assert legacy["topic"]["legacy"]["kind"] == "lesson"
-    assert chapters[4]["title"] == "Load balancing" and chapters[13]["title"] == "URL shortener"
-    assert legacy["topic"]["title"] == "Load balancing" and legacy["topic"]["originalTitle"].startswith("L4 vs L7")
+    assert chapters[6]["title"] == "Layer 2 · Load balancing" and chapters[20]["title"] == "URL shortener"
+    assert legacy["topic"]["title"] == "Layer 2 · Load balancing" and legacy["topic"]["originalTitle"].startswith("L4 vs L7")
     assert legacy["progress"]["status"] == "not_started"
 
 

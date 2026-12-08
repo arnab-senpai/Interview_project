@@ -5,6 +5,7 @@ Loaded and checked here, with no web imports, so the content lint can run it too
 
 from __future__ import annotations
 
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -65,6 +66,8 @@ class Task(_Strict):
     title: str
     minutes: int = Field(ge=5, le=300)
     topic_id: str | None = Field(default=None, alias="topicId")
+    guide_id: str | None = Field(default=None, alias="guideId")
+    design_id: str | None = Field(default=None, alias="designId")
     language: Language | None = None
     java_reason: str | None = Field(default=None, alias="javaReason")
 
@@ -115,10 +118,130 @@ class PrepPlan(_Strict):
         return self
 
 
+class Source(_Strict):
+    title: str
+    url: str | None = None
+
+
+class GuideMeta(_Strict):
+    """Front matter of content/prep/guides/<id>.md: a pattern primer, an LLD chapter or an LLD problem."""
+
+    id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
+    title: str
+    track: Literal["dsa", "lld", "hld"]
+    kind: Literal["primer", "chapter", "problem", "template"]
+    minutes: int = Field(ge=5, le=240)
+    summary: str
+    language: Language = "python"
+    java_reason: str | None = Field(default=None, alias="javaReason")
+    pattern_id: str | None = Field(default=None, alias="patternId")
+    sources: list[Source] = Field(min_length=1)
+    last_verified: date = Field(alias="lastVerified")
+
+    @model_validator(mode="after")
+    def _java_needs_reason(self) -> "GuideMeta":
+        if self.language == "java" and not self.java_reason:
+            raise ValueError(f"guide {self.id} uses Java without saying why (javaReason)")
+        return self
+
+
+WRITEUP_PARTS: list[tuple[str, str, int, str]] = [
+    # (id, title, suggested minutes, what to write)
+    ("requirements", "Requirements", 5, "Functional scope, what you leave out, and the non-functional goals that drive the design."),
+    ("estimates", "Estimates", 5, "Reads and writes a second at peak, storage over the system's life, and what those numbers force."),
+    ("api", "API", 5, "The calls clients make, with inputs, outputs and the errors that matter."),
+    ("data", "Data model", 5, "The records, their keys, the access patterns, and which store fits them."),
+    ("design", "High-level design", 10, "The boxes and arrows for the write path and the read path, and how the core problem is solved."),
+    ("deep-dives", "Deep dives and trade-offs", 15, "The two or three hardest parts: what breaks at scale, what you chose and what you gave up."),
+]
+PART_IDS = [p[0] for p in WRITEUP_PARTS]
+
+
+class RubricItem(_Strict):
+    id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
+    part: Literal["requirements", "estimates", "api", "data", "design", "deep-dives"]
+    text: str
+
+
+class DesignPart(_Strict):
+    id: Literal["requirements", "estimates", "api", "data", "design", "deep-dives"]
+    hint: str | None = None  # a nudge shown while writing, design-specific
+    reference: str  # markdown, shown only after submit
+
+
+class Design(_Strict):
+    """content/prep/designs/<id>.yaml: one timed HLD write-up."""
+
+    schema_version: int = Field(alias="schemaVersion")
+    id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
+    title: str
+    minutes: int = Field(default=45, ge=15, le=90)
+    level: str
+    prompt: str
+    parts: list[DesignPart]
+    rubric: list[RubricItem]
+    sources: list[Source] = Field(min_length=1)
+    last_verified: date = Field(alias="lastVerified")
+
+    @model_validator(mode="after")
+    def _shape(self) -> "Design":
+        if [p.id for p in self.parts] != PART_IDS:
+            raise ValueError(f"design {self.id}: parts must be {', '.join(PART_IDS)} in that order")
+        if len(self.rubric) != 12:
+            raise ValueError(f"design {self.id}: the rubric has {len(self.rubric)} items, it must have 12")
+        for part in PART_IDS:
+            if sum(1 for r in self.rubric if r.part == part) != 2:
+                raise ValueError(f"design {self.id}: part {part} needs exactly 2 rubric items")
+        if len({r.id for r in self.rubric}) != 12:
+            raise ValueError(f"design {self.id}: rubric ids must be unique")
+        return self
+
+    def json(self, with_reference: bool) -> dict:
+        meta = {p[0]: p for p in WRITEUP_PARTS}
+        parts = []
+        for p in self.parts:
+            _, title, minutes, ask = meta[p.id]
+            item = {"id": p.id, "title": title, "minutes": minutes, "ask": ask, "hint": p.hint}
+            if with_reference:
+                item["reference"] = p.reference
+            parts.append(item)
+        return {"id": self.id, "title": self.title, "minutes": self.minutes, "level": self.level, "prompt": self.prompt,
+                "parts": parts, "rubric": [r.model_dump() for r in self.rubric],
+                "sources": [s.model_dump() for s in self.sources], "lastVerified": self.last_verified.isoformat()}
+
+
+class Guide:
+    def __init__(self, meta: GuideMeta, body: str) -> None:
+        self.meta = meta
+        self.body = body
+
+    def json(self, with_body: bool = True) -> dict:
+        out = self.meta.model_dump(by_alias=True, mode="json")
+        if with_body:
+            out["body"] = self.body
+        return out
+
+
+def parse_guide(path: Path) -> Guide:
+    text = path.read_text(encoding="utf-8")
+    if not text.startswith("---\n"):
+        raise ValueError(f"{path.name}: must start with --- front matter")
+    head, _, body = text[4:].partition("\n---\n")
+    meta = GuideMeta.model_validate(yaml.safe_load(head))
+    if meta.id != path.stem:
+        raise ValueError(f"{path.name}: id {meta.id} must match the file name")
+    return Guide(meta, body.strip() + "\n")
+
+
 class PrepContent:
-    def __init__(self, plan: PrepPlan, dsa: DsaCatalog) -> None:
+    def __init__(self, plan: PrepPlan, dsa: DsaCatalog, guides: dict[str, Guide] | None = None,
+                 designs: dict[str, Design] | None = None) -> None:
         self.plan = plan
         self.dsa = dsa
+        self.guides = guides or {}
+        self.designs = designs or {}
+        self.design_tasks = {t.design_id: t.id for w in plan.weeks for t in w.tasks if t.design_id}
+        self.primers = {g.meta.pattern_id: gid for gid, g in self.guides.items() if g.meta.pattern_id}
         self.problems = {pr.id: (p, pr) for p in dsa.patterns for pr in p.problems}
         self.tasks = {t.id: (w.week, t) for w in plan.weeks for t in w.tasks}
         self.weeks = {w.week: w for w in plan.weeks}
@@ -126,18 +249,31 @@ class PrepContent:
     def problem_json(self, problem_id: str) -> dict:
         pattern, pr = self.problems[problem_id]
         return {"id": pr.id, "title": pr.title, "difficulty": pr.difficulty, "tier": pr.tier,
-                "patternId": pattern.id, "patternTitle": pattern.title, "url": LEETCODE.format(id=pr.id)}
+                "patternId": pattern.id, "patternTitle": pattern.title, "url": LEETCODE.format(id=pr.id),
+                "primerId": self.primers.get(pattern.id)}
 
     def task_json(self, task_id: str) -> dict:
         week, t = self.tasks[task_id]
         return {"id": t.id, "week": week, "track": t.track, "kind": t.kind, "title": t.title, "minutes": t.minutes,
-                "topicId": t.topic_id, "language": t.language or self.plan.defaults.language, "javaReason": t.java_reason}
+                "topicId": t.topic_id, "guideId": t.guide_id if t.guide_id in self.guides else None,
+                "designId": t.design_id if t.design_id in self.designs else None,
+                "language": t.language or self.plan.defaults.language, "javaReason": t.java_reason}
 
 
 def load_prep(prep_dir: Path = PREP_DIR) -> PrepContent:
     plan = PrepPlan.model_validate(yaml.safe_load((prep_dir / "plan.yaml").read_text(encoding="utf-8")))
     dsa = DsaCatalog.model_validate(yaml.safe_load((prep_dir / "dsa.yaml").read_text(encoding="utf-8")))
-    return PrepContent(plan, dsa)
+    guides = {}
+    for f in sorted((prep_dir / "guides").glob("*.md")) if (prep_dir / "guides").exists() else []:
+        g = parse_guide(f)
+        guides[g.meta.id] = g
+    designs = {}
+    for f in sorted((prep_dir / "designs").glob("*.yaml")) if (prep_dir / "designs").exists() else []:
+        d = Design.model_validate(yaml.safe_load(f.read_text(encoding="utf-8")))
+        if d.id != f.stem:
+            raise ValueError(f"{f.name}: id {d.id} must match the file name")
+        designs[d.id] = d
+    return PrepContent(plan, dsa, guides, designs)
 
 
 def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[str]:
@@ -153,6 +289,36 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
     mixed_target = sum(w.dsa_target for w in content.plan.weeks if w.mixed)
     if mixed_target > stretch:
         errors.append(f"mixed weeks ask for {mixed_target} problems but only {stretch} stretch problems exist")
+    patterns = {p.id for p in content.dsa.patterns}
+    for gid, g in content.guides.items():
+        if g.meta.pattern_id and g.meta.pattern_id not in patterns:
+            errors.append(f"guide {gid}: patternId {g.meta.pattern_id} is not a pattern in dsa.yaml")
+        if g.body.count("```") % 2:
+            errors.append(f"guide {gid}: a code fence is not closed")
+    # A task may name a guide that is still being written (content runs a week ahead),
+    # but only for weeks after the first two.
+    for w in content.plan.weeks:
+        for t in w.tasks:
+            if t.guide_id and t.guide_id not in content.guides and w.week <= 2:
+                errors.append(f"task {t.id}: guideId {t.guide_id} has no file in content/prep/guides")
+    seen_designs: set[str] = set()
+    for w in content.plan.weeks:
+        for t in w.tasks:
+            if not t.design_id:
+                continue
+            if t.design_id in seen_designs:
+                errors.append(f"task {t.id}: designId {t.design_id} is used by another task")
+            seen_designs.add(t.design_id)
+            if t.kind != "design":
+                errors.append(f"task {t.id}: only design tasks may have a designId")
+            if t.design_id not in content.designs and w.week <= 2:
+                errors.append(f"task {t.id}: designId {t.design_id} has no file in content/prep/designs")
+    for did, d in content.designs.items():
+        if did not in content.design_tasks:
+            errors.append(f"design {did}: no task in plan.yaml points to it")
+        for p in d.parts:
+            if p.reference.count("```") % 2:
+                errors.append(f"design {did}: a code fence in part {p.id} is not closed")
     if topic_ids is not None:
         for w in content.plan.weeks:
             for t in w.tasks:

@@ -40,6 +40,15 @@ class TaskIn(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 
 
+class WriteupIn(BaseModel):
+    answers: dict[str, str]
+    seconds: int = Field(ge=0, le=6 * 3600)
+
+
+class GradeIn(BaseModel):
+    ticks: list[str] = Field(max_length=12)
+
+
 def _plan_or_404(user_id: str) -> dict:
     plan = prep.get_plan(user_id)
     if not plan:
@@ -107,8 +116,71 @@ def post_attempt(problem_id: str, payload: AttemptIn, user: dict = Depends(requi
     return prep.log_attempt(user["id"], problem_id, payload.minutes, payload.result, payload.mistake, payload.note)
 
 
+@router.get("/guides")
+def list_guides(user: dict = Depends(require_user)) -> dict:
+    return {"guides": [g.json(with_body=False) for g in get_prep().guides.values()]}
+
+
+@router.get("/guides/{guide_id}")
+def get_guide(guide_id: str, user: dict = Depends(require_user)) -> dict:
+    g = get_prep().guides.get(guide_id)
+    if not g:
+        raise HTTPException(status_code=404, detail="Unknown guide")
+    return g.json()
+
+
 @router.put("/tasks/{task_id}")
 def put_task(task_id: str, payload: TaskIn, user: dict = Depends(require_user)) -> dict:
     if task_id not in get_prep().tasks:
         raise HTTPException(status_code=404, detail="Unknown task")
     return prep.set_task(user["id"], task_id, payload.done, payload.confidence, payload.note)
+
+
+@router.get("/designs/{design_id}")
+def get_design(design_id: str, user: dict = Depends(require_user)) -> dict:
+    """The prompt, parts and rubric. The reference answer stays hidden until a write-up is submitted."""
+    content = get_prep()
+    d = content.designs.get(design_id)
+    if not d:
+        raise HTTPException(status_code=404, detail="Unknown design")
+    task_id = content.design_tasks.get(design_id)
+    return {**d.json(with_reference=False), "task": content.task_json(task_id) if task_id else None,
+            "writeups": prep.writeups(user["id"], design_id)}
+
+
+@router.post("/designs/{design_id}/writeups", status_code=201)
+def post_writeup(design_id: str, payload: WriteupIn, user: dict = Depends(require_user)) -> dict:
+    d = get_prep().designs.get(design_id)
+    if not d:
+        raise HTTPException(status_code=404, detail="Unknown design")
+    parts = {p.id for p in d.parts}
+    if set(payload.answers) - parts:
+        raise HTTPException(status_code=400, detail="Answers must use the design's part ids")
+    if sum(len(v) for v in payload.answers.values()) > prep.WRITEUP_MAX_CHARS:
+        raise HTTPException(status_code=413, detail="Write-up is too long")
+    answers = {p: payload.answers.get(p, "") for p in parts}
+    w = prep.submit_writeup(user["id"], design_id, answers, payload.seconds)
+    return {**w, "design": d.json(with_reference=True)}
+
+
+@router.get("/writeups/{writeup_id}")
+def get_writeup(writeup_id: str, user: dict = Depends(require_user)) -> dict:
+    w = prep.get_writeup(user["id"], writeup_id)
+    if not w:
+        raise HTTPException(status_code=404, detail="Unknown write-up")
+    d = get_prep().designs.get(w["designId"])
+    return {**w, "design": d.json(with_reference=True) if d else None}
+
+
+@router.put("/writeups/{writeup_id}/grade")
+def grade_writeup(writeup_id: str, payload: GradeIn, user: dict = Depends(require_user)) -> dict:
+    content = get_prep()
+    w = prep.get_writeup(user["id"], writeup_id)
+    if not w:
+        raise HTTPException(status_code=404, detail="Unknown write-up")
+    d = content.designs.get(w["designId"])
+    rubric = {r.id for r in d.rubric} if d else set()
+    ticks = list(dict.fromkeys(payload.ticks))
+    if set(ticks) - rubric:
+        raise HTTPException(status_code=400, detail="Unknown rubric item")
+    return prep.grade_writeup(user["id"], writeup_id, ticks, content.design_tasks.get(w["designId"]))  # type: ignore[return-value]

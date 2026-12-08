@@ -175,3 +175,79 @@ def test_tasks_and_validation(client: TestClient) -> None:
     bad = client.post("/api/prep/problems/two-sum/attempts", headers=h, json={"minutes": 5, "result": "clean", "mistake": "typo"})
     assert bad.status_code == 400
     assert client.get("/api/prep/today").status_code == 401
+
+
+def test_guides_load_and_their_code_runs(client: TestClient) -> None:
+    """Every Python block in a guide runs, and the guide's own tests pass, so the study material stays correct."""
+    import re
+    import sys
+    import types
+
+    content = load_prep()
+    assert {"dsa-arrays-hashing", "dsa-two-pointers", "dsa-sliding-window", "dsa-stack", "lld-solid",
+            "lld-problem-template", "lld-vending-machine"} <= set(content.guides)
+    for gid, g in content.guides.items():
+        mod = types.ModuleType(f"guide_{gid.replace('-', '_')}")
+        sys.modules[mod.__name__] = mod  # dataclasses look their module up by name
+        try:
+            for code in re.findall(r"```python\n(.*?)```", g.body, re.S):
+                exec(compile(code, f"<{gid}>", "exec"), mod.__dict__)  # noqa: S102 - our own reviewed content
+        finally:
+            del sys.modules[mod.__name__]
+
+    h, _ = _signup(client, "reader")
+    client.put("/api/prep/plan", headers=h, json={"startDate": _this_monday().isoformat()})
+    g = client.get("/api/prep/guides/dsa-arrays-hashing", headers=h).json()
+    assert g["patternId"] == "arrays-hashing" and "```python" in g["body"] and g["sources"]
+    assert client.get("/api/prep/guides/nope", headers=h).status_code == 404
+    week = client.get("/api/prep/week?n=1", headers=h).json()
+    assert week["dsa"]["patterns"][0]["primerId"] == "dsa-arrays-hashing"
+    assert next(t for t in week["tasks"] if t["id"] == "w1-lld-oop")["guideId"] == "lld-oop-pillars"
+    listing = client.get("/api/prep/guides", headers=h).json()["guides"]
+    assert all("body" not in x for x in listing)
+
+
+def test_timed_writeup_hides_reference_until_submit_and_grading_sets_task_confidence(client: TestClient) -> None:
+    import re
+
+    content = load_prep()
+    d = content.designs["url-shortener"]
+    for p in d.parts:  # the reference answer's code runs
+        for code in re.findall(r"```python\n(.*?)```", p.reference, re.S):
+            exec(compile(code, f"<{d.id}:{p.id}>", "exec"), {})  # noqa: S102 - our own reviewed content
+
+    h, _ = _signup(client, "writer")
+    client.put("/api/prep/plan", headers=h, json={"startDate": _this_monday().isoformat()})
+    week4 = client.get("/api/prep/week?n=4", headers=h).json()
+    assert next(t for t in week4["tasks"] if t["id"] == "w4-hld-url")["designId"] == "url-shortener"
+
+    got = client.get("/api/prep/designs/url-shortener", headers=h).json()
+    assert [p["id"] for p in got["parts"]] == ["requirements", "estimates", "api", "data", "design", "deep-dives"]
+    assert sum(p["minutes"] for p in got["parts"]) == 45 and len(got["rubric"]) == 12
+    assert all("reference" not in p for p in got["parts"]) and got["task"]["id"] == "w4-hld-url"
+    assert got["writeups"] == []
+    assert client.get("/api/prep/designs/nope", headers=h).status_code == 404
+
+    bad = client.post("/api/prep/designs/url-shortener/writeups", headers=h, json={"answers": {"x": "y"}, "seconds": 5})
+    assert bad.status_code == 400
+    res = client.post("/api/prep/designs/url-shortener/writeups", headers=h,
+                      json={"answers": {"requirements": "create, redirect", "api": "POST /links"}, "seconds": 2650})
+    assert res.status_code == 201, res.text
+    w = res.json()
+    assert w["score"] is None and w["answers"]["estimates"] == "" and w["seconds"] == 2650
+    assert all(p["reference"] for p in w["design"]["parts"])
+
+    ids = [r["id"] for r in got["rubric"]]
+    assert client.put(f"/api/prep/writeups/{w['id']}/grade", headers=h, json={"ticks": ["nope"]}).status_code == 400
+    graded = client.put(f"/api/prep/writeups/{w['id']}/grade", headers=h, json={"ticks": ids[:8] + ids[:2]}).json()
+    assert graded["score"] == 8 and graded["confidence"] == "ok" and graded["taskId"] == "w4-hld-url"
+    week4 = client.get("/api/prep/week?n=4", headers=h).json()
+    task = next(t for t in week4["tasks"] if t["id"] == "w4-hld-url")
+    assert task["done"] and task["confidence"] == "ok"
+
+    again = client.get("/api/prep/designs/url-shortener", headers=h).json()["writeups"]
+    assert len(again) == 1 and again[0]["score"] == 8 and "answers" not in again[0]
+    assert client.get(f"/api/prep/writeups/{w['id']}", headers=h).json()["answers"]["requirements"] == "create, redirect"
+    other, _ = _signup(client, "someone_else")
+    assert client.get(f"/api/prep/writeups/{w['id']}", headers=other).status_code == 404
+    assert [prep.writeup_confidence(s) for s in (12, 10, 9, 7, 6, 0)] == ["solid", "solid", "ok", "ok", "shaky", "shaky"]

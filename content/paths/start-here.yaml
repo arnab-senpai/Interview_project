@@ -1,6 +1,6 @@
 id: start-here
 title: Learn system design
-summary: "Twenty chapters in order, from one server to the designs interviewers ask for. Start at chapter 1; your next step is always at the top."
+summary: "Follow one request from the user's browser to the disk and back, one layer at a time, then put the layers together in the designs interviewers ask for. Start at chapter 1; your next step is always at the top."
 stages:
   - id: stage-0
     title: "Stage 0 · On-ramp"
@@ -11,28 +11,48 @@ stages:
       - { number: 2, topic: one-server-to-a-million-users, title: From one server to a million users }
       - { number: 3, topic: numbers-that-matter, title: Numbers that matter }
   - id: stage-1
-    title: "Stage 1 · Building blocks"
-    summary: The parts every design reuses, in the order a learner needs them.
+    title: "Layers 1 to 3 · Edge, entry and service"
+    summary: "Where a request first lands: finding the server, keeping the connection open, spreading load, turning away too much traffic, and surviving a slow dependency."
     stageCheck: true
     chapters:
-      - { number: 4, topic: l7-load-balancer, title: Load balancing }
-      - { number: 5, topic: caching-and-stampede, title: Caching and the stampede }
-      - { number: 6, topic: dns-and-cdn, title: DNS and CDN }
-      - { number: 7, topic: replication-and-consensus, title: Databases and replication }
-      - { number: 8, topic: cap-and-pacelc, title: Consistency and CAP, status: planned }
-      - { number: 9, topic: sharding-and-hot-keys, title: Sharding and consistent hashing }
-      - { number: 10, topic: kafka-event-streaming, title: Queues and streams }
-      - { number: 11, topic: distributed-rate-limiter, title: Rate limiting }
-      - { number: 12, topic: idempotency-and-circuit-breakers, title: "Retries, idempotency and circuit breakers" }
+      - { number: 4, topic: dns-and-cdn, title: "Layer 1 · DNS and CDN" }
+      - { number: 5, topic: realtime-transport-protocols, title: "Layer 1 · HTTP, long polling, SSE and WebSockets" }
+      - { number: 6, topic: l7-load-balancer, title: "Layer 2 · Load balancing" }
+      - { number: 7, topic: distributed-rate-limiter, title: "Layer 2 · API gateway and rate limiting" }
+      - { number: 8, topic: idempotency-and-circuit-breakers, title: "Layer 3 · Retries, idempotency and circuit breakers" }
   - id: stage-2
-    title: "Stage 2 · Guided designs"
-    summary: Classic interview designs, built step by step with the same template.
+    title: "Layers 4 and 5 · Cache and storage"
+    summary: "Where the data lives: what to cache and how it goes stale, how a database keeps a transaction safe, how it copies itself, and how it splits when one machine is not enough."
+    stageCheck: true
     chapters:
-      - { number: 13, topic: url-shortener, title: URL shortener }
-      - { number: 14, topic: rate-limiter-system, title: Rate limiter, status: planned }
-      - { number: 15, topic: unique-id-generator, title: Unique ID generator, status: planned }
-      - { number: 16, topic: distributed-kv-store, title: Key-value store, status: planned }
-      - { number: 17, topic: news-feed, title: News feed }
-      - { number: 18, topic: whatsapp-chat, title: Chat }
-      - { number: 19, topic: notification-system, title: Notification system, status: planned }
-      - { number: 20, topic: video-streaming, title: Video streaming }
+      - { number: 9, topic: caching-and-stampede, title: "Layer 4 · Caching and the stampede" }
+      - { number: 10, topic: sql-acid-and-isolation, title: "Layer 5 · SQL, transactions and isolation" }
+      - { number: 11, topic: btrees-vs-lsm-trees, title: "Layer 5 · Storage engines and indexes" }
+      - { number: 12, topic: replication-and-consensus, title: "Layer 5 · Replication" }
+      - { number: 13, topic: cap-and-pacelc, title: "Layer 5 · Consistency, CAP and PACELC", status: planned }
+      - { number: 14, topic: sharding-and-hot-keys, title: "Layer 5 · Sharding and hot keys" }
+      - { number: 15, topic: consistent-hashing, title: "Layer 5 · Consistent hashing" }
+  - id: stage-3
+    title: "Layers 6 and 7 · Async work and reliability"
+    summary: "Work that happens after the response: queues, streams and keeping a database and a stream in step; then locks, failure and how you know something broke."
+    stageCheck: true
+    chapters:
+      - { number: 16, topic: kafka-event-streaming, title: "Layer 6 · Queues and streams" }
+      - { number: 17, topic: outbox-and-cdc, title: "Layer 6 · Outbox and change data capture" }
+      - { number: 18, topic: distributed-locking-fencing, title: "Layer 7 · Distributed locks and fencing" }
+      - { number: 19, topic: reliability-and-observability, title: "Layer 7 · Reliability and observability", status: planned }
+  - id: stage-4
+    title: "Stage 4 · Guided designs"
+    summary: Classic interview designs, built step by step with the same template. Each one reuses the layers above.
+    chapters:
+      - { number: 20, topic: url-shortener, title: URL shortener }
+      - { number: 21, topic: rate-limiter-system, title: Rate limiter, status: planned }
+      - { number: 22, topic: unique-id-generator, title: Unique ID generator, status: planned }
+      - { number: 23, topic: distributed-kv-store, title: Key-value store, status: planned }
+      - { number: 24, topic: news-feed, title: News feed }
+      - { number: 25, topic: whatsapp-chat, title: Chat }
+      - { number: 26, topic: notification-system, title: Notification system, status: planned }
+      - { number: 27, topic: video-streaming, title: Video streaming }
+      - { number: 28, topic: ticketmaster-flash-sale, title: Ticket booking under a flash sale }
+      - { number: 29, topic: uber-rideshare, title: Ride hailing }
+      - { number: 30, topic: payment-gateway, title: Payment ledger }
