@@ -1,0 +1,192 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence } from "framer-motion";
+import { ArrowRight, BookOpen, Dumbbell, Mic, NotebookPen, RefreshCw } from "lucide-react";
+import type { Route } from "../router";
+import { api } from "../api/client";
+import { prepApi, type DrillStats, type MockSummary, type PrepDsa } from "../api/prep";
+import { ProblemRow, day } from "./PrepParts";
+
+interface PracticeViewProps {
+  onNavigate: (r: Route) => void;
+  onOpenGuide: (id: string) => void;
+}
+
+/** Everything that tests recall, in one place: what is due, quick drills, mocks and the mistakes to fix. */
+export const PracticeView: React.FC<PracticeViewProps> = ({ onNavigate, onOpenGuide }) => {
+  const [dsa, setDsa] = useState<PrepDsa | null>(null);
+  const [reviewDue, setReviewDue] = useState<number | null>(null);
+  const [drills, setDrills] = useState<DrillStats | null>(null);
+  const [mocks, setMocks] = useState<MockSummary[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setDsa(await prepApi.dsa());
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    api.getReviewQueue(1).then((q) => setReviewDue(q.due), () => setReviewDue(0));
+    prepApi.drillStats().then(setDrills, () => setDrills(null));
+    prepApi.mocks().then((m) => setMocks(m.mocks), () => setMocks([]));
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const due = useMemo(
+    () =>
+      (dsa?.patterns ?? [])
+        .flatMap((p) => p.problems)
+        .filter((p) => p.due && !p.retired)
+        .sort((a, b) => (a.dueOn ?? "").localeCompare(b.dueOn ?? "")),
+    [dsa],
+  );
+  const weakest = useMemo(
+    () =>
+      (drills?.patterns ?? [])
+        .filter((p) => p.answered >= 3)
+        .map((p) => ({ ...p, rate: p.right / p.answered }))
+        .sort((a, b) => a.rate - b.rate)
+        .slice(0, 3),
+    [drills],
+  );
+
+  if (error) return <div className="learn-home"><p className="prep-error">{error}</p></div>;
+
+  return (
+    <div className="learn-home practice">
+      <header className="practice-head">
+        <h1 className="today-title">Practice</h1>
+        <p className="today-sub">Recall beats rereading. Clear what is due first, then drill your weakest patterns.</p>
+      </header>
+
+      <section className="card today-block" aria-labelledby="practice-due">
+        <header className="today-block-head">
+          <RefreshCw size={15} aria-hidden className="today-block-icon" />
+          <h2 id="practice-due">Due now</h2>
+          <span className="today-block-min">{due.length + (reviewDue ?? 0) === 0 ? "All clear" : `${due.length + (reviewDue ?? 0)} item${due.length + (reviewDue ?? 0) === 1 ? "" : "s"}`}</span>
+        </header>
+        {due.length === 0 && !reviewDue && <p className="today-empty">Nothing due. Re-solves come back 1, 3, 7 and 14 days after an attempt.</p>}
+        {due.length > 0 && (
+          <ul className="prep-list">
+            <AnimatePresence initial={false}>
+              {due.map((p) => (
+                <ProblemRow key={p.id} p={p} tags={dsa?.mistakeTags ?? []} onLogged={() => void load()} note={`Re-solve · due ${day(p.dueOn)}`} />
+              ))}
+            </AnimatePresence>
+          </ul>
+        )}
+        <div className="today-inline">
+          <BookOpen size={14} aria-hidden />
+          <span>{reviewDue ? `${reviewDue} review card${reviewDue === 1 ? "" : "s"} due from finished chapters` : "Review cards from finished chapters"}</span>
+          <button className="btn-secondary prep-log-btn" onClick={() => onNavigate({ name: "review" })}>
+            {reviewDue ? "Review" : "Open"}
+          </button>
+          <button className="link-btn" onClick={() => onNavigate({ name: "review", all: true })}>
+            All cards and quizzes
+          </button>
+        </div>
+      </section>
+
+      <div className="practice-grid">
+        <section className="card today-block" aria-labelledby="practice-drill">
+          <header className="today-block-head">
+            <Dumbbell size={15} aria-hidden className="today-block-icon" />
+            <h2 id="practice-drill">Pattern drill</h2>
+            <span className="today-block-min">5 min</span>
+          </header>
+          <p className="today-note">Read a problem, name the pattern. Misses come back first next time.</p>
+          {weakest.length > 0 && (
+            <ul className="practice-stats">
+              {weakest.map((p) => (
+                <li key={p.patternId}>
+                  <span>{p.title}</span>
+                  <span className="today-progress" aria-hidden>
+                    <span style={{ width: `${Math.round(p.rate * 100)}%` }} />
+                  </span>
+                  <span className="today-meter-num">{Math.round(p.rate * 100)}%</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button className="btn-primary today-cta" onClick={() => onNavigate({ name: "patternDrill" })}>
+            Start a drill <ArrowRight size={14} aria-hidden />
+          </button>
+        </section>
+
+        <section className="card today-block" aria-labelledby="practice-mistakes">
+          <header className="today-block-head">
+            <NotebookPen size={15} aria-hidden className="today-block-icon" />
+            <h2 id="practice-mistakes">Mistakes to fix</h2>
+          </header>
+          {dsa && dsa.mistakes.length > 0 ? (
+            <ul className="prep-mistakes">
+              {dsa.mistakes.slice(0, 4).map((m) => (
+                <li key={m.id}>
+                  <span>{m.label}</span>
+                  <span className="prep-task-min">{m.count}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="today-note">Tag the main mistake when you log an attempt; patterns show up here.</p>
+          )}
+          <button className="btn-secondary" onClick={() => onNavigate({ name: "mistakes" })}>
+            Open the journal
+          </button>
+        </section>
+      </div>
+
+      <section className="card today-block" aria-labelledby="practice-mocks">
+        <header className="today-block-head">
+          <Mic size={15} aria-hidden className="today-block-icon" />
+          <h2 id="practice-mocks">Mock interviews</h2>
+        </header>
+        <ul className="practice-mocks">
+          {mocks.map((m) => {
+            const last = m.runs[m.runs.length - 1];
+            const score = last?.score?.peer ?? last?.score?.self ?? null;
+            return (
+              <li key={m.id}>
+                <div>
+                  <div className="practice-mock-title">{m.title}</div>
+                  <div className="prep-java-why">
+                    Week {m.week} · {m.minutes} min
+                    {last ? ` · last run ${day(last.startedOn)}${score !== null ? `, scored ${score} of 4` : last.finished ? "" : ", not finished"}` : ""}
+                  </div>
+                </div>
+                <button className="btn-secondary prep-log-btn" onClick={() => onNavigate({ name: "mock", id: m.id })}>
+                  {m.runs.length ? "Open" : "Start"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {drills && drills.misses.length > 0 && (
+        <section className="card today-block" aria-labelledby="practice-misses">
+          <header className="today-block-head">
+            <BookOpen size={15} aria-hidden className="today-block-icon" />
+            <h2 id="practice-misses">Recent drill misses</h2>
+          </header>
+          <ul className="today-next">
+            {drills.misses.slice(0, 4).map((m) => (
+              <li key={`${m.itemId}-${m.answeredOn}`}>
+                <span>{m.prompt}</span>{" "}
+                {m.primerId ? (
+                  <button className="link-btn" onClick={() => onOpenGuide(m.primerId!)}>
+                    {m.pattern} primer
+                  </button>
+                ) : (
+                  <span className="prep-java-why">{m.pattern}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+};

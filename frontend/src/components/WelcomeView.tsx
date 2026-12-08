@@ -103,7 +103,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({ profile, onDone }) => 
           <fieldset className="welcome-q">
             <legend>
               <h1 ref={headRef} tabIndex={-1}>What are you preparing for?</h1>
-              <p>Pick all that apply. This Learn path is system design; the Plan tab covers all three week by week.</p>
+              <p>Pick all that apply. This HLD path is system design; the Plan tab covers all three week by week.</p>
             </legend>
             <div className="welcome-options">
               {GOALS.map((g) => (

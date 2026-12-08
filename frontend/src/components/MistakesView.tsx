@@ -30,7 +30,7 @@ export const MistakesView: React.FC<MistakesViewProps> = ({ onBack, onOpenGuide 
     <div className="learn-home guide">
       <article className="guide-article journal">
         <button className="link-btn guide-back" onClick={onBack}>
-          <ArrowLeft size={14} aria-hidden /> Back to the plan
+          <ArrowLeft size={14} aria-hidden /> Back
         </button>
         <div className="learn-kicker">DSA · Mistake journal</div>
         <h1 className="guide-title">What went wrong, and when it comes back</h1>

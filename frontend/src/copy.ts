@@ -23,17 +23,20 @@ export const LAYER_LABELS: Record<string, string> = {
 };
 
 export const NAV = {
+  today: "Today",
   plan: "Plan",
-  learn: "Learn",
-  review: "Review",
+  practice: "Practice",
   library: "Library",
   notes: "Notes",
   feedback: "Feedback",
 } as const;
 
 export const LIBRARY_TABS = {
-  topics: "Topics",
+  dsa: "DSA patterns",
+  lld: "LLD",
+  hld: "HLD path",
   designs: "Guided designs",
+  topics: "All HLD topics",
   reading: "Reading list",
   playground: "Playground",
 } as const;

@@ -1,13 +1,18 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { BookMarked, Compass, Layers, LibraryBig } from "lucide-react";
+import { BookMarked, Boxes, Code2, Compass, Flag, Layers, LibraryBig } from "lucide-react";
 import { api, type CaseStudyIndexItem, type LessonIndexItem } from "../api/client";
+import { prepApi, type PrepDsa, type PrepGuide } from "../api/prep";
 import type { StudyPathResponse } from "../content/types";
 import { LIBRARY_TABS, levelLabel } from "../copy";
 import type { LibraryTab } from "../router";
 
+export type LibraryShelf = LibraryTab | "hld";
+
 interface LibraryViewProps {
-  tab: LibraryTab;
-  onTab: (tab: LibraryTab) => void;
+  /** "hld" is the HLD path, which lives at /learn and is passed in as children. */
+  tab: LibraryShelf;
+  onTab: (tab: LibraryShelf) => void;
+  onOpenGuide: (id: string) => void;
   lessons: LessonIndexItem[];
   caseStudies: CaseStudyIndexItem[];
   onOpenChapter: (topicId: string) => void;
@@ -16,7 +21,10 @@ interface LibraryViewProps {
   children?: React.ReactNode;
 }
 
-const TAB_ICONS: Record<LibraryTab, typeof Layers> = {
+const TAB_ICONS: Record<LibraryShelf, typeof Layers> = {
+  dsa: Code2,
+  lld: Boxes,
+  hld: Flag,
   topics: LibraryBig,
   designs: Layers,
   reading: BookMarked,
@@ -35,9 +43,16 @@ interface TopicRow {
 }
 
 /** Browse everything once you know your way around. The path on Learn stays the way in for beginners. */
-export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, lessons, caseStudies, onOpenChapter, onOpenDesign, children }) => {
+export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuide, lessons, caseStudies, onOpenChapter, onOpenDesign, children }) => {
   const [path, setPath] = useState<StudyPathResponse | null>(null);
   const [level, setLevel] = useState<Level>("all");
+  const [dsa, setDsa] = useState<PrepDsa | null>(null);
+  const [guides, setGuides] = useState<Array<Omit<PrepGuide, "body">> | null>(null);
+
+  useEffect(() => {
+    if (tab === "dsa" && !dsa) prepApi.dsa().then(setDsa, () => setDsa(null));
+    if ((tab === "lld" || tab === "dsa") && !guides) prepApi.guides().then((g) => setGuides(g.guides), () => setGuides([]));
+  }, [tab, dsa, guides]);
 
   useEffect(() => {
     if (tab !== "topics") return;
@@ -83,7 +98,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, lessons, c
   return (
     <div className="library-shell">
       <div className="library-tabs" role="tablist" aria-label="Library sections">
-        {(Object.keys(LIBRARY_TABS) as LibraryTab[]).map((t) => {
+        {(Object.keys(LIBRARY_TABS) as LibraryShelf[]).map((t) => {
           const Icon = TAB_ICONS[t];
           return (
             <button key={t} role="tab" aria-selected={tab === t} className="chip-btn" data-active={tab === t} onClick={() => onTab(t)}>
@@ -104,9 +119,55 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, lessons, c
         )}
       </div>
 
-      {tab === "topics" ? (
+      {tab === "dsa" ? (
         <div className="library-body">
-          <p className="library-intro">Every topic, for browsing. If you are new, the path on Learn takes you through them in order.</p>
+          <p className="library-intro">Every pattern in the plan, in the order you meet it. Open a primer to read the templates and the problems that use them.</p>
+          <div className="library-grid">
+            {(dsa?.patterns ?? []).map((p) => {
+              const solved = p.problems.filter((x) => x.attempts).length;
+              const primer = p.primerId ?? guides?.find((g) => g.patternId === p.id)?.id ?? null;
+              return (
+                <button key={p.id} className="library-card" onClick={() => primer && onOpenGuide(primer)} disabled={!primer}>
+                  <span className="library-card-title">{p.title}</span>
+                  <span className="library-card-sig">{p.signal}</span>
+                  <span className="library-card-meta">
+                    Week {p.week} · {solved} of {p.problems.length} solved
+                    {!primer && <span className="pill-preview">Primer coming</span>}
+                  </span>
+                </button>
+              );
+            })}
+            {!dsa && <div className="library-empty">Loading patterns…</div>}
+          </div>
+        </div>
+      ) : tab === "lld" ? (
+        <div className="library-body">
+          <p className="library-intro">Object-oriented basics first, then design patterns, then full problems worked with the seven-step template.</p>
+          {(["chapter", "template", "problem"] as const).map((kind) => {
+            const list = (guides ?? []).filter((g) => g.track === "lld" && g.kind === kind);
+            if (list.length === 0) return null;
+            return (
+              <div key={kind} className="library-group">
+                <h2 className="library-group-title">{kind === "chapter" ? "Chapters" : kind === "template" ? "Template" : "Problems"}</h2>
+                <div className="library-grid">
+                  {list.map((g) => (
+                    <button key={g.id} className="library-card" onClick={() => onOpenGuide(g.id)}>
+                      <span className="library-card-title">{g.title}</span>
+                      <span className="library-card-sig">{g.summary}</span>
+                      <span className="library-card-meta">
+                        {g.minutes} min · {g.language === "java" ? "Java" : "Python"}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+          {!guides && <div className="library-empty">Loading…</div>}
+        </div>
+      ) : tab === "topics" ? (
+        <div className="library-body">
+          <p className="library-intro">Every topic, for browsing. If you are new, the HLD path takes you through them in order.</p>
           <div className="library-grid">
             {visible.map((r) => (
               <button key={r.id} className="library-card" onClick={r.open}>

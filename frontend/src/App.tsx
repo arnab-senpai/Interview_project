@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Toaster } from "sonner";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
-  BookOpen,
   Box,
   CalendarCheck,
-  Flag,
+  Dumbbell,
   Keyboard,
   LibraryBig,
   Map,
@@ -14,6 +14,7 @@ import {
   NotebookPen,
   Search,
   Sun,
+  Sunrise,
   User,
   X,
 } from "lucide-react";
@@ -36,7 +37,7 @@ import { AuthPortalModal } from "./components/AuthPortalModal";
 import { CaseStudiesView } from "./components/CaseStudiesView";
 import { ChapterView } from "./components/chapter/ChapterView";
 import { ExplorerWorkspace } from "./components/ExplorerWorkspace";
-import { LibraryView } from "./components/LibraryView";
+import { LibraryView, type LibraryShelf } from "./components/LibraryView";
 import { ModulesView } from "./components/ModulesView";
 import { NotesVaultView } from "./components/NotesVaultView";
 import { PracticeAndDdiaView } from "./components/PracticeAndDdiaView";
@@ -49,24 +50,24 @@ import { PatternDrillView } from "./components/PatternDrillView";
 import { DesignView } from "./components/DesignView";
 import { GuideView } from "./components/GuideView";
 import { PlanView } from "./components/PlanView";
+import { PracticeView } from "./components/PracticeView";
+import { TodayView } from "./components/TodayView";
 import { QuickCheckView } from "./components/QuickCheckView";
 import { ReviewView } from "./components/ReviewView";
 import { WelcomeView } from "./components/WelcomeView";
 import type { HldCaseStudy, HldExplorerLesson, PatternPlaybook } from "./types/hld";
 import { NAV } from "./copy";
-import { navKey, useRoute, type LibraryTab, type Route } from "./router";
-
-type NavKey = "plan" | "learn" | "review" | "library" | "notes" | "feedback";
+import { navKey, useRoute, type NavKey, type Route } from "./router";
 
 /** Chapter 3 holds what the Capacity Lab used to: the estimator inputs and the reference tables. */
 const NUMBERS_CHAPTER = "numbers-that-matter";
 const FIRST_CHAPTER = "how-to-approach-a-design-question";
 
 const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: typeof Map; route: Route }> = [
+  { key: "today", label: NAV.today, icon: Sunrise, route: { name: "today" } },
   { key: "plan", label: NAV.plan, icon: CalendarCheck, route: { name: "plan" } },
-  { key: "learn", label: NAV.learn, icon: Flag, route: { name: "learn" } },
-  { key: "review", label: NAV.review, icon: BookOpen, route: { name: "review" } },
-  { key: "library", label: NAV.library, icon: LibraryBig, route: { name: "library", tab: "topics" } },
+  { key: "practice", label: NAV.practice, icon: Dumbbell, route: { name: "practice" } },
+  { key: "library", label: NAV.library, icon: LibraryBig, route: { name: "library", tab: "dsa" } },
   { key: "notes", label: NAV.notes, icon: NotebookPen, route: { name: "notes" } },
 ];
 
@@ -157,7 +158,21 @@ export function App() {
 
   const setActiveLessonId = (id: string) => navigate({ name: "library", tab: "playground", id });
   const setActiveCaseId = (id: string) => navigate({ name: "library", tab: "designs", id });
-  const goLibrary = (tab: LibraryTab) => navigate({ name: "library", tab });
+  const goLibrary = (tab: LibraryShelf) => navigate(tab === "hld" ? { name: "learn" } : { name: "library", tab });
+
+  /** Back buttons on guides, drills, mocks and write-ups return to where you came from (Today, Practice, Plan or Library). */
+  const prevRoute = useRef<Route | null>(null);
+  const shownRoute = useRef<Route>(route);
+  useEffect(() => {
+    if (shownRoute.current !== route) {
+      prevRoute.current = shownRoute.current;
+      shownRoute.current = route;
+    }
+  }, [route]);
+  const goBack = (fallback: Route) => {
+    const prev = prevRoute.current;
+    navigate(prev && prev.name !== route.name ? prev : fallback);
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -386,7 +401,7 @@ export function App() {
         {/* Studio 1 Frosted Glass Command Top Bar */}
         <header className="top-bar">
           <div className="top-bar-left" style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <button className="brand-block" onClick={() => navigate({ name: "plan" })} title="Back to your plan" aria-label="SystemCraft, back to your plan">
+            <button className="brand-block" onClick={() => navigate({ name: "today" })} title="Today" aria-label="SystemCraft, back to today">
               <span className="brand-reticle">
                 <Box size={18} strokeWidth={1.9} />
               </span>
@@ -507,7 +522,19 @@ export function App() {
               transition={{ duration: 0.16, ease: "easeOut" }}
               style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}
             >
-              {route.name === "plan" ? (
+              {route.name === "today" ? (
+                <TodayView
+                  onOpenTopic={(id) => {
+                    setChapterInputs(null);
+                    navigate({ name: "chapter", topicId: id });
+                  }}
+                  onOpenGuide={(id) => navigate({ name: "guide", id })}
+                  onOpenDesign={(id) => navigate({ name: "design", id })}
+                  onNavigate={(r) => navigate(r)}
+                />
+              ) : route.name === "practice" ? (
+                <PracticeView onNavigate={(r) => navigate(r)} onOpenGuide={(id) => navigate({ name: "guide", id })} />
+              ) : route.name === "plan" ? (
                 <PlanView
                   onOpenTopic={(id) => {
                     setChapterInputs(null);
@@ -521,23 +548,32 @@ export function App() {
                 <PatternDrillView
                   key={route.taskId ?? "free"}
                   taskId={route.taskId}
-                  onBack={() => navigate({ name: "plan" })}
+                  onBack={() => goBack({ name: "practice" })}
                   onOpenGuide={(id) => navigate({ name: "guide", id })}
                 />
               ) : route.name === "mistakes" ? (
-                <MistakesView onBack={() => navigate({ name: "plan" })} onOpenGuide={(id) => navigate({ name: "guide", id })} />
+                <MistakesView onBack={() => goBack({ name: "practice" })} onOpenGuide={(id) => navigate({ name: "guide", id })} />
               ) : route.name === "mock" ? (
-                <MockView key={route.id} mockId={route.id} onBack={() => navigate({ name: "plan" })} />
+                <MockView key={route.id} mockId={route.id} onBack={() => goBack({ name: "practice" })} />
               ) : route.name === "design" ? (
-                <DesignView key={route.id} designId={route.id} onBack={() => navigate({ name: "plan" })} />
+                <DesignView key={route.id} designId={route.id} onBack={() => goBack({ name: "today" })} />
               ) : route.name === "guide" ? (
                 <GuideView
                   key={route.id}
                   guideId={route.id}
-                  onBack={() => navigate({ name: "plan" })}
+                  onBack={() => goBack({ name: "today" })}
                   onOpenGuide={(id) => navigate({ name: "guide", id })}
                 />
               ) : route.name === "learn" ? (
+                <LibraryView
+                  tab="hld"
+                  onTab={goLibrary}
+                  onOpenGuide={(id) => navigate({ name: "guide", id })}
+                  lessons={overview.lessons}
+                  caseStudies={overview.caseStudies}
+                  onOpenChapter={openTopic}
+                  onOpenDesign={setActiveCaseId}
+                >
                 <LearnHome
                   refreshKey={pathRefresh}
                   isGuest={Boolean(currentUser?.isGuest)}
@@ -552,6 +588,7 @@ export function App() {
                   onTestOut={(stageId) => navigate({ name: "check", stageId })}
                   onDrill={(topicId) => navigate({ name: "drill", topicId })}
                 />
+                </LibraryView>
               ) : route.name === "check" || route.name === "drill" ? (
                 <QuickCheckView
                   key={route.name === "check" ? `check:${route.stageId}` : `drill:${route.topicId}`}
@@ -601,6 +638,7 @@ export function App() {
                 <LibraryView
                   tab={route.tab}
                   onTab={goLibrary}
+                  onOpenGuide={(id) => navigate({ name: "guide", id })}
                   lessons={overview.lessons}
                   caseStudies={overview.caseStudies}
                   onOpenChapter={openTopic}
@@ -756,6 +794,7 @@ export function App() {
           onLogout={handleLogoutSession}
         />
       </div>
+      <Toaster position="bottom-right" theme={theme} closeButton toastOptions={{ className: "sc-toast" }} />
       </MotionConfig>
     </>
   );

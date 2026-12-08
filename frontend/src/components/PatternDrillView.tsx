@@ -77,7 +77,7 @@ export const PatternDrillView: React.FC<PatternDrillViewProps> = ({ taskId, onBa
     <div className="learn-home guide">
       <article className="guide-article drill">
         <button className="link-btn guide-back" onClick={onBack}>
-          <ArrowLeft size={14} aria-hidden /> Back to the plan
+          <ArrowLeft size={14} aria-hidden /> Back
         </button>
         <div className="learn-kicker">
           DSA · Recognition drill
@@ -176,7 +176,7 @@ export const PatternDrillView: React.FC<PatternDrillViewProps> = ({ taskId, onBa
             )}
             <div className="mock-save">
               <button className="btn-primary" onClick={() => void begin()}>Another drill</button>
-              <button className="link-btn" onClick={onBack}>Back to the plan</button>
+              <button className="link-btn" onClick={onBack}>Back</button>
             </div>
           </section>
         )}

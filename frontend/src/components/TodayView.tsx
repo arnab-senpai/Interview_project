@@ -1,0 +1,471 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowRight, BookOpen, CalendarDays, CheckCircle2, Clock, Dumbbell, NotebookPen, RefreshCw, Sunrise, Target } from "lucide-react";
+import { api, type StreakSummary } from "../api/client";
+import { prepApi, type MistakeTag, type PrepPlanResponse, type PrepProblem, type PrepTask, type PrepToday, type PrepWeek } from "../api/prep";
+import { LogAttemptButton, PRACTICE_KINDS, ProblemRow, TaskRow, day, type TaskActions } from "./PrepParts";
+import { readLastRead, type LastRead } from "../utils/lastRead";
+
+interface TodayViewProps extends TaskActions {}
+
+type BlockId = "warm" | "learn" | "practise" | "wrap";
+type TodayTask = PrepTask & { why?: string | null };
+
+const BLOCK_LABEL: Record<BlockId, string> = { warm: "Warm up", learn: "Learn", practise: "Practise", wrap: "Wrap up" };
+const BLOCK_ICON: Record<BlockId, typeof Sunrise> = { warm: Sunrise, learn: BookOpen, practise: Target, wrap: NotebookPen };
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEKDAYS_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+function scrollToBlock(id: BlockId) {
+  document.getElementById(`block-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/** The one next thing to do, so a visit starts in five seconds instead of a scan of the page. */
+function ContinueCard({
+  today,
+  lastRead,
+  warmProblems,
+  reviewDue,
+  learn,
+  newProblems,
+  practiceTasks,
+  tags,
+  refresh,
+  actions,
+}: {
+  today: PrepToday;
+  lastRead: LastRead | null;
+  warmProblems: PrepProblem[];
+  reviewDue: number;
+  learn: TodayTask[];
+  newProblems: PrepProblem[];
+  practiceTasks: TodayTask[];
+  tags: MistakeTag[];
+  refresh: () => void;
+  actions: TaskActions;
+}) {
+  const reading = lastRead ? learn.find((t) => t.guideId === lastRead.guideId) : undefined;
+  let kicker = "";
+  let title = "";
+  let sub = "";
+  let progress: number | null = null;
+  let primary: React.ReactNode = null;
+  let secondary: React.ReactNode = null;
+
+  if (reading && lastRead) {
+    kicker = "Pick up where you left off";
+    title = `Continue: ${reading.title}`;
+    sub = lastRead.section ? `You stopped at "${lastRead.section}", section ${lastRead.index + 1} of ${lastRead.count}.` : "You opened this earlier today.";
+    progress = lastRead.count ? Math.round(((lastRead.index + 1) / lastRead.count) * 100) : null;
+    primary = (
+      <button className="btn-primary today-cta" onClick={() => actions.onOpenGuide(lastRead.guideId)}>
+        Continue reading <ArrowRight size={14} aria-hidden />
+      </button>
+    );
+  } else if (warmProblems.length > 0) {
+    const p = warmProblems[0];
+    kicker = "Warm up first";
+    title = `Re-solve ${p.title}`;
+    sub = "From a blank editor, before anything new. Recall now makes it stick for weeks.";
+    primary = (
+      <a className="btn-primary today-cta" href={p.url} target="_blank" rel="noreferrer">
+        Open on LeetCode <ArrowRight size={14} aria-hidden />
+      </a>
+    );
+    secondary = <LogAttemptButton p={p} tags={tags} onLogged={refresh} label="Log it" />;
+  } else if (reviewDue > 0) {
+    kicker = "Warm up first";
+    title = `${reviewDue} review card${reviewDue === 1 ? "" : "s"} due`;
+    sub = "Five minutes of recall from chapters you finished.";
+    primary = (
+      <button className="btn-primary today-cta" onClick={() => actions.onNavigate({ name: "review" })}>
+        Start review <ArrowRight size={14} aria-hidden />
+      </button>
+    );
+  } else if (learn.length > 0) {
+    const t = learn[0];
+    kicker = "Learn";
+    title = t.title;
+    sub = `${t.minutes} min of reading, then the problems that use it.`;
+    primary = (
+      <button
+        className="btn-primary today-cta"
+        onClick={() => (t.guideId ? actions.onOpenGuide(t.guideId) : t.topicId ? actions.onOpenTopic(t.topicId) : scrollToBlock("learn"))}
+      >
+        Start reading <ArrowRight size={14} aria-hidden />
+      </button>
+    );
+  } else if (newProblems.length > 0) {
+    const p = newProblems[0];
+    kicker = "Practise";
+    title = `Solve ${p.title}`;
+    sub = `${p.patternTitle} · ${p.difficulty}. Set a 25 minute timer.`;
+    primary = (
+      <a className="btn-primary today-cta" href={p.url} target="_blank" rel="noreferrer">
+        Open on LeetCode <ArrowRight size={14} aria-hidden />
+      </a>
+    );
+    secondary = <LogAttemptButton p={p} tags={tags} onLogged={refresh} label="Log it" />;
+  } else if (practiceTasks.length > 0) {
+    const t = practiceTasks[0];
+    kicker = "Practise";
+    title = t.title;
+    sub = `${t.minutes} min, timed.`;
+    primary = (
+      <button className="btn-primary today-cta" onClick={() => scrollToBlock("practise")}>
+        Go to practice <ArrowRight size={14} aria-hidden />
+      </button>
+    );
+  } else {
+    kicker = "Session done";
+    title = "Today's plan is done";
+    sub = "Wrap up: write down what went wrong, so the next mock doesn't repeat it.";
+    primary = (
+      <button className="btn-primary today-cta" onClick={() => actions.onNavigate({ name: "mistakes" })}>
+        Open the mistake journal <ArrowRight size={14} aria-hidden />
+      </button>
+    );
+  }
+
+  return (
+    <section className="card today-continue" aria-labelledby="today-continue-title">
+      <div className="today-kicker">
+        {kicker}
+        <span className="today-meta">
+          {day(today.date)} · Week {today.week} · <Clock size={12} aria-hidden /> {today.minutes} min today
+          {today.isBuffer ? " · catch-up day" : ""}
+        </span>
+      </div>
+      <h1 id="today-continue-title" className="today-title">
+        {title}
+      </h1>
+      <p className="today-sub">{sub}</p>
+      {progress !== null && (
+        <div className="today-progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Reading progress">
+          <span style={{ width: `${progress}%` }} />
+        </div>
+      )}
+      <div className="today-actions">
+        {primary}
+        {secondary}
+      </div>
+    </section>
+  );
+}
+
+function BlockSection({ id, minutes, done, children, empty }: { id: BlockId; minutes: number; done: boolean; children?: React.ReactNode; empty: string }) {
+  const Icon = BLOCK_ICON[id];
+  return (
+    <motion.section layout="position" id={`block-${id}`} className="card today-block" data-done={done} aria-labelledby={`block-${id}-title`}>
+      <header className="today-block-head">
+        <Icon size={15} aria-hidden className="today-block-icon" />
+        <h2 id={`block-${id}-title`}>{BLOCK_LABEL[id]}</h2>
+        <span className="today-block-min">{done ? "Done" : minutes ? `${minutes} min` : ""}</span>
+      </header>
+      {done ? <p className="today-empty">{empty}</p> : children}
+    </motion.section>
+  );
+}
+
+function Rows({ children }: { children: React.ReactNode }) {
+  return (
+    <ul className="prep-list">
+      <AnimatePresence initial={false}>{children}</AnimatePresence>
+    </ul>
+  );
+}
+
+/** Home: today's study session in the order a visit runs. Warm up, learn, practise, wrap up. */
+export const TodayView: React.FC<TodayViewProps> = (actions) => {
+  const [plan, setPlan] = useState<PrepPlanResponse | null>(null);
+  const [today, setToday] = useState<PrepToday | null>(null);
+  const [week, setWeek] = useState<PrepWeek | null>(null);
+  const [tags, setTags] = useState<MistakeTag[]>([]);
+  const [reviewDue, setReviewDue] = useState(0);
+  const [streak, setStreak] = useState<StreakSummary | null>(null);
+  const [lastRead, setLastRead] = useState<LastRead | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const p = await prepApi.plan();
+      setPlan(p);
+      setLastRead(readLastRead());
+      if (!p.plan) return;
+      const [t, d] = await Promise.all([prepApi.today(), prepApi.dsa()]);
+      setToday(t);
+      setTags(d.mistakeTags);
+      if (t.state === "active") prepApi.week(t.week).then(setWeek, () => setWeek(null));
+      api.getReviewQueue(1).then((q) => setReviewDue(q.due), () => setReviewDue(0));
+      api.getStreak().then(setStreak, () => setStreak(null));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const refresh = useCallback(() => void load(), [load]);
+
+  const parts = useMemo(() => {
+    const cards = today?.cards ?? [];
+    const warmProblems = cards.find((c) => c.kind === "resolve")?.problems ?? [];
+    const newProblems = cards.find((c) => c.kind === "dsa")?.problems ?? [];
+    const newReason = cards.find((c) => c.kind === "dsa")?.reason ?? "";
+    const tasks = (cards.find((c) => c.kind === "tasks")?.tasks ?? []) as TodayTask[];
+    const learn = tasks.filter((t) => !PRACTICE_KINDS.has(t.kind));
+    const practiceTasks = tasks.filter((t) => PRACTICE_KINDS.has(t.kind));
+    const ids = new Set(tasks.map((t) => t.id));
+    const upNext = (week?.tasks ?? []).filter((t) => !t.done && !ids.has(t.id)).slice(0, 3);
+    return { warmProblems, newProblems, newReason, learn, practiceTasks, upNext };
+  }, [today, week]);
+
+  if (error) return <div className="learn-home"><p className="prep-error">{error}</p></div>;
+  if (!plan) return <div className="learn-home"><div className="learn-loading">Loading today…</div></div>;
+
+  if (!plan.plan) {
+    return (
+      <div className="learn-home today">
+        <section className="card today-continue">
+          <div className="today-kicker">Welcome</div>
+          <h1 className="today-title">Set up your 12-week plan first</h1>
+          <p className="today-sub">Pick a start date and your hours a week. Today's session is built from it.</p>
+          <div className="today-actions">
+            <button className="btn-primary today-cta" onClick={() => actions.onNavigate({ name: "plan" })}>
+              Set up the plan <ArrowRight size={14} aria-hidden />
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
+  if (!today) return <div className="learn-home"><div className="learn-loading">Loading today…</div></div>;
+
+  const { warmProblems, newProblems, newReason, learn, practiceTasks, upNext } = parts;
+  const warmMin = warmProblems.length * 20 + (reviewDue > 0 ? 10 : 0);
+  const learnMin = learn.reduce((s, t) => s + t.minutes, 0);
+  const practiseMin = newProblems.length * 25 + practiceTasks.reduce((s, t) => s + t.minutes, 0);
+  const blocks: Array<{ id: BlockId; minutes: number; done: boolean }> = [
+    { id: "warm", minutes: warmMin, done: warmProblems.length === 0 && reviewDue === 0 },
+    { id: "learn", minutes: learnMin, done: learn.length === 0 },
+    { id: "practise", minutes: practiseMin, done: newProblems.length === 0 && practiceTasks.length === 0 },
+    { id: "wrap", minutes: 10, done: false },
+  ];
+  const now = blocks.find((b) => !b.done)?.id ?? "wrap";
+  const r = today.readiness;
+  const wp = today.weekProgress;
+  const todayIdx = (new Date(`${today.date}T12:00:00`).getDay() + 6) % 7;
+  const bufferIdx = ((plan.defaults.bufferWeekday ?? 4) + 7) % 7;
+
+  return (
+    <div className="learn-home today">
+      <div className="today-grid">
+        <div className="today-main">
+          {today.state === "active" ? (
+            <ContinueCard
+              today={today}
+              lastRead={lastRead}
+              warmProblems={warmProblems}
+              reviewDue={reviewDue}
+              learn={learn}
+              newProblems={newProblems}
+              practiceTasks={practiceTasks}
+              tags={tags}
+              refresh={refresh}
+              actions={actions}
+            />
+          ) : (
+            <section className="card today-continue">
+              <div className="today-kicker">{today.state === "not_started" ? "Coming up" : "Plan finished"}</div>
+              <h1 className="today-title">{today.state === "not_started" ? `Your plan starts ${day(today.startsOn)}` : "All twelve weeks are done"}</h1>
+              <p className="today-sub">
+                {today.state === "not_started" ? "Look over week 1 on the Plan tab, or read a primer early." : "Keep re-solving what comes due, and run a last mock before the real loop."}
+              </p>
+              <div className="today-actions">
+                <button className="btn-primary today-cta" onClick={() => actions.onNavigate(today.state === "not_started" ? { name: "plan" } : { name: "practice" })}>
+                  {today.state === "not_started" ? "See week 1" : "Go to practice"} <ArrowRight size={14} aria-hidden />
+                </button>
+              </div>
+            </section>
+          )}
+
+          {today.state === "active" && (
+            <>
+              <nav className="today-blocks" aria-label="Session blocks">
+                {blocks.map((b) => {
+                  const Icon = BLOCK_ICON[b.id];
+                  return (
+                    <button key={b.id} className="today-blk" data-done={b.done} data-now={b.id === now} onClick={() => scrollToBlock(b.id)}>
+                      <span className="today-blk-name">
+                        {b.done ? <CheckCircle2 size={14} aria-hidden /> : <Icon size={14} aria-hidden />} {BLOCK_LABEL[b.id]}
+                      </span>
+                      <span className="today-blk-sub">{b.done ? "Done" : b.id === now ? `${b.minutes} min · now` : `${b.minutes} min`}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <BlockSection id="warm" minutes={warmMin} done={blocks[0].done} empty="Nothing due. Your earlier work is holding.">
+                <Rows>
+                  {warmProblems.map((p) => (
+                    <ProblemRow key={p.id} p={p} tags={tags} onLogged={refresh} note="Re-solve from a blank editor" />
+                  ))}
+                </Rows>
+                {reviewDue > 0 && (
+                  <div className="today-inline">
+                    <RefreshCw size={14} aria-hidden />
+                    <span>
+                      {reviewDue} review card{reviewDue === 1 ? "" : "s"} due from finished chapters
+                    </span>
+                    <button className="btn-secondary prep-log-btn" onClick={() => actions.onNavigate({ name: "review" })}>
+                      Review
+                    </button>
+                  </div>
+                )}
+              </BlockSection>
+
+              <BlockSection id="learn" minutes={learnMin} done={blocks[1].done} empty="Reading for today is done.">
+                <Rows>
+                  {learn.map((t) => (
+                    <TaskRow key={t.id} t={t} onChanged={refresh} actions={actions} />
+                  ))}
+                </Rows>
+              </BlockSection>
+
+              <BlockSection id="practise" minutes={practiseMin} done={blocks[2].done} empty="Practice for today is done.">
+                {newProblems.length > 0 && <p className="today-note">{newReason}</p>}
+                <Rows>
+                  {newProblems.map((p) => (
+                    <ProblemRow key={p.id} p={p} tags={tags} onLogged={refresh} />
+                  ))}
+                  {practiceTasks.map((t) => (
+                    <TaskRow key={t.id} t={t} onChanged={refresh} actions={actions} />
+                  ))}
+                </Rows>
+                {newProblems.some((p) => p.primerId) && (
+                  <p className="today-note">
+                    Stuck on the idea?{" "}
+                    <button className="link-btn" onClick={() => actions.onOpenGuide(newProblems.find((p) => p.primerId)!.primerId!)}>
+                      Read the {newProblems.find((p) => p.primerId)!.patternTitle} primer
+                    </button>
+                  </p>
+                )}
+              </BlockSection>
+
+              <BlockSection id="wrap" minutes={10} done={false} empty="">
+                <ul className="today-wrap">
+                  <li>
+                    <span>Write down the main mistake from any attempt that went wrong.</span>
+                    <button className="btn-secondary prep-log-btn" onClick={() => actions.onNavigate({ name: "mistakes" })}>
+                      Journal
+                    </button>
+                  </li>
+                  <li>
+                    <span>One line in your notes: what you would tell yourself tomorrow.</span>
+                    <button className="btn-secondary prep-log-btn" onClick={() => actions.onNavigate({ name: "notes" })}>
+                      Notes
+                    </button>
+                  </li>
+                  <li>
+                    <span>Five-minute pattern drill, if you have energy left.</span>
+                    <button className="btn-secondary prep-log-btn" onClick={() => actions.onNavigate({ name: "patternDrill" })}>
+                      <Dumbbell size={13} aria-hidden /> Drill
+                    </button>
+                  </li>
+                </ul>
+              </BlockSection>
+            </>
+          )}
+        </div>
+
+        <aside className="today-rail" aria-label="This week at a glance">
+          <section className="card today-side">
+            <div className="today-side-head">
+              <span>
+                <CalendarDays size={13} aria-hidden /> Week {Math.min(12, Math.max(1, today.week))} of 12
+              </span>
+              <button className="link-btn" onClick={() => actions.onNavigate({ name: "plan" })}>
+                Plan
+              </button>
+            </div>
+            <div className="today-week" aria-hidden>
+              {WEEKDAYS.map((d, i) => (
+                <span
+                  key={d}
+                  data-past={today.state === "active" && i < todayIdx}
+                  data-today={today.state === "active" && i === todayIdx}
+                  data-buffer={i === bufferIdx}
+                >
+                  {d[0]}
+                  <i />
+                </span>
+              ))}
+            </div>
+            {wp && (
+              <p className="today-side-line">
+                {wp.tasksDone} of {wp.tasksTotal} tasks · {wp.dsaDone} of {wp.dsaTarget} new problems
+              </p>
+            )}
+            <p className="today-side-line">{WEEKDAYS_LONG[bufferIdx]} is a catch-up day (dashed).</p>
+          </section>
+
+          <section className="card today-side">
+            <div className="today-side-head">
+              <span>Readiness</span>
+            </div>
+            {(["dsa", "lld", "hld"] as const).map((k) => (
+              <div key={k} className="today-meter">
+                <span>{k.toUpperCase()}</span>
+                <div className="today-progress" aria-hidden>
+                  <span style={{ width: `${Math.min(100, r[k].readiness)}%` }} />
+                </div>
+                <span className="today-meter-num">{r[k].readiness}%</span>
+              </div>
+            ))}
+            {(["dsa", "lld", "hld"] as const).some((k) => r[k].behind > 0) && (
+              <p className="today-side-line">
+                Behind:{" "}
+                {(["dsa", "lld", "hld"] as const)
+                  .filter((k) => r[k].behind > 0)
+                  .map((k) => `${k.toUpperCase()} ${r[k].behind}`)
+                  .join(", ")}
+              </p>
+            )}
+          </section>
+
+          {streak && (
+            <section className="card today-side">
+              <div className="today-side-head">
+                <span>Streak</span>
+                <span className="today-side-dim">best {streak.longestStreak}</span>
+              </div>
+              <div className="today-streak">
+                {streak.currentStreak > 0 ? `${streak.currentStreak} day${streak.currentStreak === 1 ? "" : "s"} running` : "Start one today"}
+              </div>
+            </section>
+          )}
+
+          {upNext.length > 0 && (
+            <section className="card today-side">
+              <div className="today-side-head">
+                <span>Later this week</span>
+              </div>
+              <ul className="today-next">
+                {upNext.map((t) => (
+                  <li key={t.id}>
+                    <span className="prep-task-track" data-track={t.track}>
+                      {t.track.toUpperCase()}
+                    </span>
+                    {t.title}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+};

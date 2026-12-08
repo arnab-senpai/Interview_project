@@ -12,7 +12,19 @@ function renderInlineFormatting(line: string): React.ReactNode {
   });
 }
 
-export function renderMarkdown(md: string): React.ReactNode {
+export interface MarkdownOptions {
+  /** Render fenced code with this instead of the plain block (guides use syntax colour). */
+  code?: (code: string, lang: string, key: string) => React.ReactNode;
+  /** Give "## " headings an id from headingId(), so an outline can link and track them. */
+  headingIds?: boolean;
+}
+
+/** The id a "## " heading gets with headingIds; the guide outline uses the same function. */
+export function headingId(text: string): string {
+  return `sec-${text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
+}
+
+export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.ReactNode {
   if (!md.trim()) {
     return (
       <div className="mono" style={{ fontSize: 12, color: "var(--ink-muted)" }}>
@@ -38,6 +50,10 @@ export function renderMarkdown(md: string): React.ReactNode {
         i++;
       }
       i++; // consume closing fence
+      if (opts.code) {
+        blocks.push(<React.Fragment key={`code-${i}`}>{opts.code(codeLines.join("\n"), lang, `code-${i}`)}</React.Fragment>);
+        continue;
+      }
       blocks.push(
         <div
           key={`code-${i}`}
@@ -93,7 +109,7 @@ export function renderMarkdown(md: string): React.ReactNode {
     }
     if (line.startsWith("## ")) {
       blocks.push(
-        <h3 key={`h2-${i}`} className="mono" style={{ margin: "14px 0 6px", fontSize: 14.5, color: "var(--ink-primary)" }}>
+        <h3 key={`h2-${i}`} id={opts.headingIds ? headingId(line.slice(3)) : undefined} className="mono" style={{ margin: "14px 0 6px", fontSize: 14.5, color: "var(--ink-primary)" }}>
           {renderInlineFormatting(line.slice(3))}
         </h3>
       );

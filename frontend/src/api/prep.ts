@@ -127,7 +127,7 @@ export interface MistakeTag {
 }
 
 export interface PrepDsa {
-  patterns: Array<{ id: string; title: string; week: number; signal: string; problems: PrepProblem[] }>;
+  patterns: Array<{ id: string; title: string; week: number; signal: string; primerId?: string | null; problems: PrepProblem[] }>;
   mistakeTags: MistakeTag[];
   mistakes: Array<MistakeTag & { count: number }>;
 }
@@ -276,6 +276,15 @@ export interface MockOverview {
   runs: Array<{ id: string; startedOn: string; finished: boolean; score: NonNullable<MockRun["score"]> }>;
 }
 
+export interface MockSummary {
+  id: string;
+  title: string;
+  summary: string;
+  week: number;
+  minutes: number;
+  runs: MockOverview["runs"];
+}
+
 const j = (body: unknown) => JSON.stringify(body);
 
 export const prepApi = {
@@ -303,6 +312,8 @@ export const prepApi = {
   writeup: (id: string) => fetchJson<Writeup>(`/api/prep/writeups/${encodeURIComponent(id)}`),
   gradeWriteup: (id: string, ticks: string[]) =>
     fetchJson<Writeup>(`/api/prep/writeups/${encodeURIComponent(id)}/grade`, { method: "PUT", body: JSON.stringify({ ticks }) }),
+  guides: () => fetchJson<{ guides: Array<Omit<PrepGuide, "body">> }>("/api/prep/guides"),
+  mocks: () => fetchJson<{ mocks: MockSummary[] }>("/api/prep/mocks"),
   guide: (id: string) => fetchJson<PrepGuide>(`/api/prep/guides/${encodeURIComponent(id)}`),
   plan: () => fetchJson<PrepPlanResponse>("/api/prep/plan"),
   savePlan: (body: Partial<Pick<PrepPlan, "startDate" | "hoursPerWeek" | "level" | "language">>) =>
