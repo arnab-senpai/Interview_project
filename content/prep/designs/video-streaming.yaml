@@ -1,0 +1,139 @@
+schemaVersion: 1
+id: video-streaming
+title: Video streaming (upload and playback)
+minutes: 45
+level: sde2-senior
+lastVerified: 2026-12-08
+prompt: |
+  Design a video platform: creators upload videos, the platform processes them, and viewers watch them on phones, laptops and TVs with smooth playback on any network.
+
+  The interviewer adds, when asked: 50 million daily viewers watching about an hour a day; 100,000 uploads a day averaging 10 minutes; playback should start within 2 seconds and rarely pause to buffer; viewers are worldwide; an uploaded video should be watchable within about 15 minutes. Recommendations, comments and live streaming are out of scope for this round.
+
+  Write your answer in the six parts below. Keep to the clock.
+sources:
+  - title: "RFC 8216, HTTP Live Streaming"
+    url: https://www.rfc-editor.org/rfc/rfc8216.html
+  - title: "Netflix, Open Connect overview (PDF)"
+    url: https://openconnect.netflix.com/Open-Connect-Overview.pdf
+  - title: "Netflix, How Netflix works with ISPs around the globe to deliver a great viewing experience"
+    url: https://about.netflix.com/en/news/how-netflix-works-with-isps-around-the-globe-to-deliver-a-great-viewing-experience
+  - title: "Alex Xu, System Design Interview: An Insider's Guide, Volume 1, chapter 14: Design YouTube"
+parts:
+  - id: requirements
+    hint: "Upload, processing and playback: what each must guarantee, and which numbers matter most."
+    reference: |
+      ## In scope
+      - Upload large files reliably (resume after a dropped connection).
+      - Process: transcode into several resolutions and bitrates, make thumbnails, check content.
+      - Playback on any device with adaptive quality, seeking, and resume where you left off.
+
+      ## Out of scope, said out loud
+      - Recommendations, comments, live streaming, monetisation, DRM key details (mention that segments would be encrypted and keys served by a licence service).
+
+      ## Non-functional goals
+      - Start within 2 seconds, very few rebuffers: playback is the hot path and is almost all bandwidth.
+      - Watchable within 15 minutes of upload.
+      - Durable: an uploaded original is never lost.
+      - Cost: bandwidth dominates the bill, so the design should push bytes to caches close to viewers.
+  - id: estimates
+    hint: "Concurrent viewers, egress bandwidth, upload volume and storage per day."
+    reference: |
+      ## Playback
+      - 50 M viewers x 60 minutes / 1,440 minutes in a day = about 2 M watching at any moment on average; peak evening about 3x, 6 M.
+      - At an average of 3 Mbit/s, peak egress is 6 M x 3 Mbit/s = 18 Tbit/s. No single data centre serves that: it must come from a CDN with caches inside or near ISPs.
+
+      ## Upload and storage
+      - 100,000 uploads x 10 minutes = 1 M minutes of video a day. An original at about 1 GB per 10 minutes is 100 TB a day of originals.
+      - The transcoded ladder (say 240p to 1080p, two codecs) adds about the same again: about 200 TB a day in total, about 70 PB a year before replication. Old, rarely watched renditions move to cheaper storage tiers.
+
+      ## Processing
+      - 1 M minutes a day, split into segments transcoded in parallel: thousands of transcoding cores at peak. Bursty, so a queue and an autoscaling worker pool.
+  - id: api
+    hint: "A resumable upload, a call to get the playback manifest, and progress reporting."
+    reference: |
+      ## Upload
+      - `POST /v1/uploads { filename, size, content_type } -> { upload_id, part_size, part_urls[] }`: pre-signed URLs to object storage, one per part (say 8 MB).
+      - The client uploads parts directly to storage (not through our servers), in parallel, retrying failed parts; then `POST /v1/uploads/{id}/complete { parts[] }`.
+      - `GET /v1/videos/{id}` -> processing status (uploaded, processing 60%, ready, failed).
+
+      ## Playback
+      - `GET /v1/videos/{id}/play` -> `{ manifest_url, resume_position }`. The manifest (HLS or DASH) lists the renditions and their segment URLs on the CDN.
+      - `POST /v1/videos/{id}/progress { position }` every 30 s, for resume and view counts.
+  - id: data
+    hint: "Metadata versus video bytes, and how a video is stored for streaming."
+    reference: |
+      ## Video bytes
+      - Object storage (S3-class), keys like `originals/{video_id}` and `renditions/{video_id}/{codec}/{height}p/seg_{n}.m4s`. Segments of 2 to 6 seconds; manifests next to them.
+      - Originals kept forever with cross-region replication; renditions can be regenerated, so they can be stored with less redundancy or tiered by popularity.
+
+      ## Metadata
+      - Video table: id, owner, title, duration, status, rendition list, created time. Relational is fine (millions of rows a year, read through a cache).
+      - Watch progress: (user_id, video_id) -> position, a key-value store with heavy writes.
+
+      ## Adaptive bitrate in one function
+      The player, not the server, picks the quality for each next segment from measured throughput and how much is buffered.
+
+      ```python
+      LADDER = [(240, 400), (360, 800), (480, 1_400), (720, 2_800), (1080, 5_000)]   # (height, kbit/s)
+
+      def next_rendition(throughput_kbps: float, buffer_s: float, current: int) -> int:
+          """Pick the highest rendition that fits 80% of measured throughput.
+          With a thin buffer, be cautious; with a full buffer, allow one step up at a time."""
+          budget = throughput_kbps * (0.5 if buffer_s < 5 else 0.8)
+          fit = max((h for h, kbps in LADDER if kbps <= budget), default=LADDER[0][0])
+          if fit < current:
+              return fit                                                        # step down at once
+          if fit > current and buffer_s >= 5:
+              heights = [h for h, _ in LADDER]
+              return heights[heights.index(current) + 1]                        # step up one rung
+          return current
+
+      assert next_rendition(10_000, buffer_s=20, current=720) == 1080
+      assert next_rendition(10_000, buffer_s=20, current=360) == 480     # one step at a time
+      assert next_rendition(1_200, buffer_s=20, current=720) == 360      # network dropped: step down now
+      assert next_rendition(4_000, buffer_s=2, current=720) == 480       # thin buffer: be cautious
+      ```
+  - id: design
+    hint: "The upload-to-ready pipeline and the playback path from the player to the nearest cache."
+    reference: |
+      ## Upload and processing
+      Client -> upload service (issues pre-signed URLs) -> parts go straight to object storage -> on complete, an event "video uploaded" goes to a queue ->
+      a workflow: validate and probe the file -> split into segments (for example 10-second chunks) -> transcode each chunk into every rendition in parallel on a worker pool -> package into HLS/DASH segments and manifests -> thumbnails and content checks in parallel -> mark ready and notify the creator.
+      Chunk-level parallelism is what makes "ready in 15 minutes" possible for a long video.
+
+      ## Playback
+      Player -> API (`/play`, auth, entitlement, resume point) -> manifest from the CDN -> segments from the nearest CDN cache (inside the viewer's ISP where possible) -> on a cache miss, the CDN fills from a regional cache, then from object storage (the origin).
+      The API servers never carry video bytes.
+
+      ## Warming the edge
+      - Popular titles are pushed to edge caches overnight, before demand (Netflix's Open Connect fills appliances off-peak). The long tail is fetched on demand and cached for a while.
+  - id: deep-dives
+    hint: "Start time, rebuffering, the long tail, processing failures, and cost."
+    reference: |
+      ## Fast start
+      - Start at a modest rendition with a short first segment, prefetch the manifest with the page, and let the ABR logic step up after a few seconds. 2-second start is mostly about the first segment coming from a nearby cache.
+
+      ## Few rebuffers
+      - Buffer-aware ABR (above), short segments for quick switches, and multiple CDN providers with client-side failover when one is slow.
+
+      ## Popular versus long tail
+      - A small share of videos gets most views: they live on every edge. Long-tail videos are served from regional caches or the origin; a little slower first start, much cheaper storage. Say the cache hit ratio you aim for (90%+ of bytes from the edge).
+
+      ## Processing reliability
+      - The workflow is idempotent per chunk and rendition (output path named by video, rendition and chunk), so a crashed worker's chunk is simply redone. A video is "ready" only when every required rendition exists; lower renditions can be published first so it is watchable sooner.
+
+      ## Cost
+      - Bandwidth is the bill: better codecs (AV1, HEVC) cut bytes for the same quality on devices that support them; encode popular titles with more effort (per-title or per-shot encoding) since the saving repeats on every view.
+rubric:
+  - { id: req-flows, part: requirements, text: "Covered resumable upload, processing into multiple renditions, and adaptive playback with resume." }
+  - { id: req-nfr, part: requirements, text: "Named start time, rebuffering, time-to-ready, durability of originals, and bandwidth cost as the goals." }
+  - { id: est-egress, part: estimates, text: "Computed concurrent viewers and peak egress bandwidth, and concluded a CDN near users is required." }
+  - { id: est-storage, part: estimates, text: "Estimated daily upload volume and storage including renditions, and the processing load." }
+  - { id: api-upload, part: api, text: "Used multipart uploads with pre-signed URLs straight to object storage, plus a status call." }
+  - { id: api-play, part: api, text: "Returned a manifest URL for HLS or DASH and recorded watch progress." }
+  - { id: data-bytes, part: data, text: "Stored originals and segmented renditions in object storage, separate from metadata." }
+  - { id: data-abr, part: data, text: "Explained adaptive bitrate: the player picks each segment's rendition from throughput and buffer." }
+  - { id: hld-pipeline, part: design, text: "Described the processing pipeline with chunk-level parallel transcoding through a queue and workers." }
+  - { id: hld-cdn, part: design, text: "Served playback from edge caches with origin fill, keeping video bytes off the API servers." }
+  - { id: dd-tail, part: deep-dives, text: "Handled popular versus long-tail content (pre-warming, tiers, hit ratio) or fast start and rebuffering in depth." }
+  - { id: dd-other, part: deep-dives, text: "Covered processing failures with idempotent chunk retries, or bandwidth cost through codecs and encoding effort." }
