@@ -89,10 +89,10 @@ weeks:
     focus: Backtracking and tries; LLD problems; partitioning and consistency
     dsaTarget: 10
     tasks:
-      - { id: w6-lld-elevator, track: lld, kind: problem, title: "Elevator system", minutes: 90 }
-      - { id: w6-lld-splitwise, track: lld, kind: problem, title: "Splitwise", minutes: 90 }
+      - { id: w6-lld-elevator, track: lld, kind: problem, guideId: lld-elevator, title: "Elevator system", minutes: 90 }
+      - { id: w6-lld-splitwise, track: lld, kind: problem, guideId: lld-splitwise, title: "Splitwise", minutes: 90 }
       - { id: w6-hld-sharding, track: hld, kind: study, title: "Layer 5: sharding and consistent hashing", minutes: 60, topicId: sharding-and-hot-keys }
-      - { id: w6-hld-cap, track: hld, kind: study, title: "Layer 5: consistency, CAP and PACELC", minutes: 45 }
+      - { id: w6-hld-cap, track: hld, kind: study, guideId: hld-cap-pacelc, title: "Layer 5: consistency, CAP and PACELC", minutes: 45 }
       - { id: w6-hld-id, track: hld, kind: design, title: "Timed design: unique ID generator, 45 minutes", minutes: 60, designId: unique-id-generator }
       - { id: w6-mock1, track: practice, kind: mock, title: "Mock 1: one DSA round and one HLD round, 45 minutes each", minutes: 120, mockId: mock-1 }
   - week: 7

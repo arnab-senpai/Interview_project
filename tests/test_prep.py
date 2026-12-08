@@ -187,7 +187,8 @@ def test_guides_load_and_their_code_runs(client: TestClient) -> None:
     content = load_prep()
     assert {"dsa-arrays-hashing", "dsa-two-pointers", "dsa-sliding-window", "dsa-stack", "lld-solid",
             "lld-problem-template", "lld-vending-machine", "dsa-trees", "dsa-bst", "lld-lru-cache",
-            "dsa-heap", "dsa-intervals", "dsa-greedy", "lld-concurrency", "lld-thread-safe-rate-limiter"} <= set(content.guides)
+            "dsa-heap", "dsa-intervals", "dsa-greedy", "lld-concurrency", "lld-thread-safe-rate-limiter",
+            "dsa-backtracking", "dsa-trie", "lld-elevator", "lld-splitwise", "hld-cap-pacelc"} <= set(content.guides)
     for gid, g in content.guides.items():
         mod = types.ModuleType(f"guide_{gid.replace('-', '_')}")
         sys.modules[mod.__name__] = mod  # dataclasses look their module up by name
@@ -233,7 +234,7 @@ def test_timed_writeup_hides_reference_until_submit_and_grading_sets_task_confid
     import re
 
     content = load_prep()
-    assert {"url-shortener", "rate-limiter"} <= set(content.designs)
+    assert {"url-shortener", "rate-limiter", "unique-id-generator"} <= set(content.designs)
     for d in content.designs.values():  # every reference answer's code runs
         for p in d.parts:
             for code in re.findall(r"```python\n(.*?)```", p.reference, re.S):
