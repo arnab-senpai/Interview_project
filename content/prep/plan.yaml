@@ -100,7 +100,7 @@ weeks:
     focus: Graphs and union-find; booking under contention; asynchronous work
     dsaTarget: 12
     tasks:
-      - { id: w7-lld-booking, track: lld, kind: problem, title: "Movie ticket booking with seat holds", minutes: 90, language: java, javaReason: "Two people booking the same seat is a locking question; Java's locks and ConcurrentHashMap let you show it precisely." }
+      - { id: w7-lld-booking, track: lld, kind: problem, guideId: lld-movie-booking, title: "Movie ticket booking with seat holds", minutes: 90, language: java, javaReason: "Two people booking the same seat is a locking question; Java's locks and ConcurrentHashMap let you show it precisely." }
       - { id: w7-hld-queues, track: hld, kind: study, title: "Layer 6: queues and streams", minutes: 60, topicId: kafka-event-streaming }
       - { id: w7-hld-outbox, track: hld, kind: study, title: "Layer 6: outbox and change data capture", minutes: 45, topicId: outbox-and-cdc }
       - { id: w7-hld-kv, track: hld, kind: design, title: "Timed design: key-value store, 45 minutes", minutes: 60, designId: key-value-store, topicId: consistent-hashing }
