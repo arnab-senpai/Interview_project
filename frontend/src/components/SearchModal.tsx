@@ -8,7 +8,7 @@ import { prepApi } from "../api/prep";
 const KIND_LABEL: Record<SearchHit["kind"], string> = {
   chapter: "Chapter",
   lesson: "Topic",
-  case_study: "Guided design",
+  case_study: "Worked example",
   pattern: "Pattern",
   ddia: "Reading notes",
   guide: "Primer",

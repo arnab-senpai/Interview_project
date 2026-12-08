@@ -12,13 +12,11 @@ import { useCallback, useEffect, useState } from "react";
  *   /plan/drill[/:taskId]          a pattern recognition drill (for a plan task, or up to this week)
  *   /plan/mistakes                 the mistake journal
  *   /plan/mock/:id                 a mock interview
- *   /learn                         the HLD path (shown under Library)
+ *   /learn                         the plan's HLD topics, layer by layer (shown under Library)
  *   /learn/:topicId[/:stepKey]     a chapter, optionally at one step
- *   /welcome                       the three onboarding questions
- *   /check/:stageId                "I already know this": the stage test-out
- *   /drill/:topicId                a five-minute refresher on one chapter
+ *   /welcome, /check/*, /drill/*   the retired guided flow: they open Plan or Practice
  *   /review[/all]                  due cards, or every card and quiz (?topic= filters to one chapter)
- *   /library[/:tab]                dsa | lld | topics | designs | reading | playground (hld goes to /learn)
+ *   /library[/:tab]                dsa | lld | designs, plus extras topics | reading | playground (hld goes to /learn)
  *   /library/designs/:id           one guided design (case study)
  *   /library/playground/:lessonId  the simulator on one lesson
  *   /notes, /feedback
@@ -36,9 +34,6 @@ export type Route =
   | { name: "mock"; id: string }
   | { name: "learn" }
   | { name: "chapter"; topicId: string; stepKey?: string }
-  | { name: "welcome" }
-  | { name: "check"; stageId: string }
-  | { name: "drill"; topicId: string }
   | { name: "review"; topicId?: string; all?: boolean }
   | { name: "library"; tab: LibraryTab; id?: string }
   | { name: "notes" }
@@ -74,11 +69,10 @@ export function parseRoute(pathname: string, search = ""): Route {
       return { name: "library", tab, id: b };
     }
     case "welcome":
-      return { name: "welcome" };
+      return { name: "plan" };
     case "check":
-      return a ? { name: "check", stageId: a } : { name: "learn" };
     case "drill":
-      return a ? { name: "drill", topicId: a } : { name: "learn" };
+      return { name: "practice" };
     case "notes":
       return { name: "notes" };
     case "feedback":
@@ -113,12 +107,6 @@ export function routeToPath(r: Route): string {
       return `/learn/${enc(r.topicId)}${r.stepKey ? `/${enc(r.stepKey)}` : ""}`;
     case "review":
       return `/review${r.all ? "/all" : ""}${r.topicId ? `?topic=${enc(r.topicId)}` : ""}`;
-    case "welcome":
-      return "/welcome";
-    case "check":
-      return `/check/${enc(r.stageId)}`;
-    case "drill":
-      return `/drill/${enc(r.topicId)}`;
     case "library":
       return `/library/${r.tab}${r.id ? `/${enc(r.id)}` : ""}`;
     case "notes":
@@ -137,7 +125,6 @@ export function navKey(r: Route): NavKey {
     case "guide":
       return "today";
     case "plan":
-    case "welcome":
       return "plan";
     case "practice":
     case "review":
@@ -145,8 +132,6 @@ export function navKey(r: Route): NavKey {
     case "mistakes":
     case "mock":
     case "design":
-    case "check":
-    case "drill":
       return "practice";
     case "learn":
     case "chapter":

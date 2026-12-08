@@ -31,11 +31,14 @@ export const NAV = {
   feedback: "Feedback",
 } as const;
 
+/** The first four are the plan's shelves; the rest are older material, shown under "Extras". */
+export const LIBRARY_EXTRAS = ["topics", "reading", "playground"] as const;
+
 export const LIBRARY_TABS = {
   dsa: "DSA patterns",
   lld: "LLD",
-  hld: "HLD path",
-  designs: "Guided designs",
+  hld: "HLD",
+  designs: "Designs",
   topics: "All HLD topics",
   reading: "Reading list",
   playground: "Playground",

@@ -3,7 +3,7 @@ import { BookMarked, Boxes, Code2, Compass, Flag, Layers, LibraryBig } from "luc
 import { api, type CaseStudyIndexItem, type LessonIndexItem } from "../api/client";
 import { prepApi, type PrepDsa, type PrepGuide, type PrepTask } from "../api/prep";
 import type { StudyPathResponse } from "../content/types";
-import { LIBRARY_TABS, levelLabel } from "../copy";
+import { LIBRARY_EXTRAS, LIBRARY_TABS, levelLabel } from "../copy";
 import type { LibraryTab } from "../router";
 
 export type LibraryShelf = LibraryTab | "hld";
@@ -71,7 +71,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
   const [hld, setHld] = useState<PrepTask[] | null>(null);
 
   useEffect(() => {
-    if (tab === "hld" && !hld) prepApi.tasks("hld").then((r) => setHld(r.tasks), () => setHld([]));
+    if ((tab === "hld" || tab === "designs") && !hld) prepApi.tasks("hld").then((r) => setHld(r.tasks), () => setHld([]));
   }, [tab, hld]);
 
   useEffect(() => {
@@ -123,12 +123,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
   return (
     <div className="library-shell">
       <div className="library-tabs" role="tablist" aria-label="Library sections">
-        {(Object.keys(LIBRARY_TABS) as LibraryShelf[]).map((t) => {
+        {(Object.keys(LIBRARY_TABS) as LibraryShelf[]).map((t, i, all) => {
           const Icon = TAB_ICONS[t];
+          const firstExtra = (LIBRARY_EXTRAS as readonly string[]).includes(t) && !(LIBRARY_EXTRAS as readonly string[]).includes(all[i - 1]);
           return (
-            <button key={t} role="tab" aria-selected={tab === t} className="chip-btn" data-active={tab === t} onClick={() => onTab(t)}>
-              <Icon size={12} /> {LIBRARY_TABS[t]}
-            </button>
+            <React.Fragment key={t}>
+              {firstExtra && <span className="library-filter" aria-hidden>Extras</span>}
+              <button role="tab" aria-selected={tab === t} className="chip-btn" data-active={tab === t} onClick={() => onTab(t)}>
+                <Icon size={12} /> {LIBRARY_TABS[t]}
+              </button>
+            </React.Fragment>
           );
         })}
         {tab === "topics" && (
@@ -239,13 +243,32 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
         </div>
       ) : tab === "designs" && !children ? (
         <div className="library-body">
-          <p className="library-intro">Classic interview designs, worked through step by step.</p>
+          <p className="library-intro">The plan's timed designs: write your answer against the clock, then compare with a reference and grade it.</p>
+          <div className="library-group">
+            <h2 className="library-group-title">Timed designs</h2>
+            <div className="library-grid">
+              {(hld ?? [])
+                .filter((t) => t.kind === "design")
+                .map((t) => (
+                  <button key={t.id} className="library-card" onClick={() => t.designId && onOpenPlanDesign(t.designId)} disabled={!t.designId}>
+                    <span className="library-card-title">{cap(t.title.replace(/^Timed design: /, "").replace(/, 45 minutes?$/, ""))}</span>
+                    <span className="library-card-meta">
+                      Week {t.week} · {t.minutes} min{t.done ? " · Done" : ""}
+                      {!t.designId && <span className="pill-preview">Coming soon</span>}
+                    </span>
+                  </button>
+                ))}
+              {!hld && <div className="library-empty">Loading…</div>}
+            </div>
+          </div>
+          <h2 className="library-group-title">Worked examples</h2>
+          <p className="library-intro">Older step-by-step walkthroughs of classic designs, for reading after you've tried one yourself.</p>
           <div className="library-grid">
             {designs.map((c) => (
               <button key={c.id} className="library-card" onClick={() => onOpenDesign(c.id)}>
                 <span className="library-card-title">{c.title.replace(/^Design (a |an )?/i, "")}</span>
                 <span className="library-card-meta">
-                  Guided design · {levelLabel(c.levelTag)} <span className="pill-preview">Preview</span>
+                  Worked example · {levelLabel(c.levelTag)} <span className="pill-preview">Preview</span>
                 </span>
               </button>
             ))}
