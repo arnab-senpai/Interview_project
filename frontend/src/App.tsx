@@ -24,7 +24,6 @@ import {
   authStorage,
   type AuthSessionResponse,
   type HldModuleItem,
-  type LearnerProfile,
   type OverviewResponse,
   type ProgressSummary,
   type SearchHit,
@@ -51,9 +50,7 @@ import { GuideView } from "./components/GuideView";
 import { PlanView } from "./components/PlanView";
 import { PracticeView } from "./components/PracticeView";
 import { TodayView } from "./components/TodayView";
-import { QuickCheckView } from "./components/QuickCheckView";
 import { ReviewView } from "./components/ReviewView";
-import { WelcomeView } from "./components/WelcomeView";
 import type { HldCaseStudy, HldExplorerLesson, PatternPlaybook } from "./types/hld";
 import { NAV } from "./copy";
 import { clearLastRead } from "./utils/lastRead";
@@ -105,7 +102,6 @@ export function App() {
   const [signedIn, setSignedIn] = useState<boolean>(() => authStorage.hasSession());
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
-  const [profile, setProfile] = useState<LearnerProfile | null>(null);
   const [accountModalOpen, setAccountModalOpen] = useState<boolean>(false);
   const [patterns, setPatterns] = useState<PatternPlaybook[]>([]);
   const [foundations, setFoundations] = useState<any>(null);
@@ -141,7 +137,7 @@ export function App() {
     const titles: Record<string, string> = {
       today: "Today", plan: "Plan", practice: "Practice", guide: "Reading", design: "Timed design",
       patternDrill: "Pattern drill", mistakes: "Mistake journal", mock: "Mock interview",
-      learn: "HLD", chapter: "Chapter", welcome: "Your plan", check: "Test out", drill: "Refresher",
+      learn: "HLD", chapter: "Chapter",
       review: "Review", library: "Library", notes: "Notes", feedback: "Feedback",
     };
     document.title = `${titles[route.name] ?? "SystemCraft"} · SystemCraft`;
@@ -232,7 +228,6 @@ export function App() {
       setCurrentUser(null);
       setOverview(null);
       setSummary(null);
-      setProfile(null);
     };
     window.addEventListener(SIGNED_OUT_EVENT, onSignedOut);
     return () => window.removeEventListener(SIGNED_OUT_EVENT, onSignedOut);
@@ -254,10 +249,6 @@ export function App() {
     api.getPatterns().then((pats) => setPatterns(pats.patterns), () => undefined);
     api.getFoundations().then(setFoundations, () => undefined);
     api
-      .getProfile()
-      .then(setProfile)
-      .catch(() => setProfile(null));
-    api
       .getPath("start-here")
       .then((p) => setV2TopicIds(new Set(p.stages.flatMap((st) => st.chapters.filter((c) => c.format === "v2").map((c) => c.topicId)))))
       .catch(() => undefined);
@@ -269,7 +260,6 @@ export function App() {
     setAuthModalOpen(false);
     if (signedIn) {
       await refreshSummary();
-      api.getProfile().then(setProfile).catch(() => undefined);
     } else {
       setSignedIn(true);
     }
@@ -566,24 +556,6 @@ export function App() {
                   onOpenDesign={setActiveCaseId}
                   onOpenPlanTopic={openPlanTopic}
                   onOpenPlanDesign={(id) => navigate({ name: "design", id })}
-                />
-              ) : route.name === "check" || route.name === "drill" ? (
-                <QuickCheckView
-                  key={route.name === "check" ? `check:${route.stageId}` : `drill:${route.topicId}`}
-                  mode={route.name === "check" ? { kind: "check", pathId: "start-here", stageId: route.stageId } : { kind: "drill", topicId: route.topicId }}
-                  onDone={() => goBack({ name: "practice" })}
-                  onOpenChapter={(id) => navigate({ name: "chapter", topicId: id })}
-                />
-              ) : route.name === "welcome" ? (
-                <WelcomeView
-                  key={profile?.onboarded ? "edit" : "new"}
-                  profile={profile}
-                  onDone={(saved, start) => {
-                    if (saved) setProfile(saved);
-                    else setProfile((p) => (p ? { ...p, onboarded: true } : p));
-                    void start;
-                    navigate({ name: "plan" });
-                  }}
                 />
               ) : route.name === "chapter" ? (
                 <ChapterView
