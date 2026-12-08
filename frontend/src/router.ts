@@ -123,9 +123,10 @@ export type NavKey = "today" | "plan" | "practice" | "library" | "notes" | "feed
 export function navKey(r: Route): NavKey {
   switch (r.name) {
     case "today":
-    case "guide":
       return "today";
+    // A primer or LLD page opened by URL belongs to the plan; opened from a tab, that tab stays highlighted (App).
     case "plan":
+    case "guide":
       return "plan";
     case "practice":
     case "review":
