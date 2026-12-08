@@ -11,6 +11,8 @@ export interface PrepPlan {
   hoursPerWeek: number;
   level: "sde1" | "sde2-senior" | "staff";
   language: "python" | "java";
+  /** The day a break started; null while the plan runs. */
+  pausedOn?: string | null;
 }
 
 export interface TrackReadiness {
@@ -75,8 +77,9 @@ export interface PrepToday {
   minutes: number;
   plan: PrepPlan;
   readiness: Readiness;
-  state: "not_started" | "active" | "finished";
+  state: "not_started" | "active" | "finished" | "paused";
   startsOn?: string;
+  pausedOn?: string;
   isBuffer: boolean;
   cards: PrepCard[];
   minutesLeft?: number;
@@ -318,6 +321,9 @@ export const prepApi = {
   plan: () => fetchJson<PrepPlanResponse>("/api/prep/plan"),
   savePlan: (body: Partial<Pick<PrepPlan, "startDate" | "hoursPerWeek" | "level" | "language">>) =>
     fetchJson<PrepPlan>("/api/prep/plan", { method: "PUT", body: JSON.stringify(body) }),
+  pause: () => fetchJson<PrepPlan>("/api/prep/plan/pause", { method: "POST" }),
+  resume: () => fetchJson<PrepPlan>("/api/prep/plan/resume", { method: "POST" }),
+  replan: () => fetchJson<{ plan: PrepPlan; movedWeeks: number; week: number }>("/api/prep/plan/replan", { method: "POST" }),
   today: () => fetchJson<PrepToday>("/api/prep/today"),
   week: (n?: number) => fetchJson<PrepWeek>(`/api/prep/week${n ? `?n=${n}` : ""}`),
   dsa: () => fetchJson<PrepDsa>("/api/prep/dsa"),

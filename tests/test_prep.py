@@ -428,3 +428,32 @@ def test_all_tasks_by_track(client: TestClient) -> None:
     assert tasks and all(t["track"] == "hld" for t in tasks)
     assert [t["week"] for t in tasks] == sorted(t["week"] for t in tasks)
     assert not any(t["done"] for t in tasks)
+
+
+def test_pause_freezes_the_week_and_resume_slides_the_dates(client: TestClient) -> None:
+    h, uid = _signup(client, "pauser")
+    monday = _this_monday() - timedelta(weeks=2)  # in week 3
+    prep.save_plan(uid, monday, None, None, None)
+    prep.pause_plan(uid, now=_at(monday + timedelta(weeks=2, days=1)))
+    # Two weeks into the break the learner is still in week 3, and Today plans nothing.
+    later = _at(monday + timedelta(weeks=4, days=2))
+    plan = prep.get_plan(uid, now=later)
+    assert plan["pausedOn"] and prep.week_number(plan, later.date()) == 3
+    assert prep.plan_today(uid, plan, now=later)["state"] == "paused"
+    resumed = prep.resume_plan(uid, now=later)
+    assert resumed["pausedOn"] is None
+    assert resumed["startDate"] == (monday + timedelta(weeks=2)).isoformat()
+    assert client.post("/api/prep/plan/pause", headers=h).json()["pausedOn"]
+    assert client.post("/api/prep/plan/replan", headers=h).status_code == 409
+    assert client.post("/api/prep/plan/resume", headers=h).json()["pausedOn"] is None
+
+
+def test_replan_moves_the_first_unfinished_week_to_this_week(client: TestClient) -> None:
+    h, uid = _signup(client, "replanner")
+    client.put("/api/prep/plan", headers=h, json={"startDate": (_this_monday() - timedelta(weeks=3)).isoformat()})
+    assert client.get("/api/prep/plan", headers=h).json()["currentWeek"] == 4
+    out = client.post("/api/prep/plan/replan", headers=h).json()
+    assert out["movedWeeks"] == 3 and out["week"] == 1
+    assert client.get("/api/prep/plan", headers=h).json()["currentWeek"] == 1
+    again = client.post("/api/prep/plan/replan", headers=h).json()
+    assert again["movedWeeks"] == 0
