@@ -34,8 +34,8 @@ weeks:
     focus: Arrays, hashing and two pointers; OOP from basics; how a design round works
     dsaTarget: 8
     tasks:
-      - { id: w1-baseline-code, track: practice, kind: check, title: "Baseline: one timed medium, 30 minutes, no hints", minutes: 30 }
-      - { id: w1-baseline-design, track: practice, kind: check, title: "Baseline: design a URL shortener cold, 30 minutes", minutes: 30 }
+      - { id: w1-baseline-code, track: practice, kind: check, title: "Baseline: one timed medium, 30 minutes, no hints", minutes: 30, link: practice }
+      - { id: w1-baseline-design, track: practice, kind: check, title: "Baseline: design a URL shortener cold, 30 minutes", minutes: 30, link: practice }
       - { id: w1-lld-oop, track: lld, kind: study, title: "OOP pillars: encapsulation, abstraction, inheritance, polymorphism", minutes: 60, guideId: lld-oop-pillars }
       - { id: w1-lld-interfaces, track: lld, kind: study, title: "Interfaces and composition over inheritance (abc.ABC, Protocol, dataclass)", minutes: 45, guideId: lld-interfaces-composition }
       - { id: w1-lld-uml, track: lld, kind: study, title: "UML class diagrams: classes, associations, multiplicity", minutes: 45, guideId: lld-uml-class-diagrams }
@@ -116,7 +116,7 @@ weeks:
       - { id: w8-hld-patterns-rw, track: hld, kind: study, guideId: hld-scaling-reads-writes, title: "Patterns: scaling reads, scaling writes", minutes: 60 }
       - { id: w8-hld-chat, track: hld, kind: design, title: "Timed design: chat, 45 minutes", minutes: 60, designId: chat, topicId: whatsapp-chat }
       - { id: w8-hld-notify, track: hld, kind: design, title: "Timed design: notification system, 45 minutes", minutes: 60, designId: notification-system }
-      - { id: w8-behavioral, track: practice, kind: study, title: "Behavioral: write 3 stories (conflict, failure, impact)", minutes: 30 }
+      - { id: w8-behavioral, track: practice, kind: study, title: "Behavioral: write 3 stories (conflict, failure, impact)", minutes: 30, link: notes }
   - week: 9
     phase: Depth
     focus: 2-D DP and bits; the last LLD problems; real-time and contention patterns
@@ -127,14 +127,14 @@ weeks:
       - { id: w9-hld-patterns-rt, track: hld, kind: study, guideId: hld-realtime-contention-jobs, title: "Patterns: real-time updates, contention, long-running jobs", minutes: 90 }
       - { id: w9-hld-typeahead, track: hld, kind: design, title: "Timed design: typeahead, 45 minutes", minutes: 60, designId: typeahead }
       - { id: w9-mock2, track: practice, kind: mock, title: "Mock 2: one LLD round (60 minutes) and one HLD round (45 minutes)", minutes: 120, mockId: mock-2 }
-      - { id: w9-behavioral, track: practice, kind: study, title: "Behavioral: 3 more stories, said out loud", minutes: 30 }
+      - { id: w9-behavioral, track: practice, kind: study, title: "Behavioral: 3 more stories, said out loud", minutes: 30, link: notes }
   - week: 10
     phase: Interview mode
     focus: Mixed timed sets; redo the weakest LLD; case studies
     dsaTarget: 12
     mixed: true
     tasks:
-      - { id: w10-lld-redo, track: lld, kind: problem, title: "Redo your 2 weakest LLD problems, timed", minutes: 150 }
+      - { id: w10-lld-redo, track: lld, kind: problem, title: "Redo your 2 weakest LLD problems, timed", minutes: 150, link: library-lld }
       - { id: w10-hld-video, track: hld, kind: design, title: "Timed design: video streaming", minutes: 60, designId: video-streaming, topicId: video-streaming }
       - { id: w10-hld-dropbox, track: hld, kind: design, title: "Timed design: file sync (Dropbox)", minutes: 60, designId: file-sync }
       - { id: w10-hld-tickets, track: hld, kind: design, title: "Timed design: ticket booking under a flash sale", minutes: 60, designId: ticket-booking, topicId: ticketmaster-flash-sale }
@@ -144,7 +144,7 @@ weeks:
     dsaTarget: 10
     mixed: true
     tasks:
-      - { id: w11-lld-redo, track: lld, kind: problem, title: "Redo 1 weak LLD problem, timed", minutes: 90 }
+      - { id: w11-lld-redo, track: lld, kind: problem, title: "Redo 1 weak LLD problem, timed", minutes: 90, link: library-lld }
       - { id: w11-hld-ride, track: hld, kind: design, title: "Timed design: ride hailing", minutes: 60, designId: ride-hailing, topicId: uber-rideshare }
       - { id: w11-hld-payments, track: hld, kind: design, title: "Timed design: payment ledger", minutes: 60, designId: payment-ledger, topicId: payment-gateway }
       - { id: w11-hld-crawler, track: hld, kind: design, title: "Timed design: web crawler", minutes: 60, designId: web-crawler }
@@ -155,7 +155,7 @@ weeks:
     dsaTarget: 4
     mixed: true
     tasks:
-      - { id: w12-lld-notes, track: lld, kind: study, title: "Review your LLD notes and class diagrams", minutes: 60 }
+      - { id: w12-lld-notes, track: lld, kind: study, title: "Review your LLD notes and class diagrams", minutes: 60, link: notes }
       - { id: w12-hld-sheets, track: hld, kind: study, title: "Cheat sheets: numbers, components, trade-offs", minutes: 60, topicId: numbers-that-matter }
       - { id: w12-drill, track: practice, kind: drill, title: "Recognition drill: all patterns", minutes: 20, drillUpToWeek: 9 }
       - { id: w12-mock4, track: practice, kind: mock, title: "Mock 4: final full loop", minutes: 180, mockId: mock-4 }

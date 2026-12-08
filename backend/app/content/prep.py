@@ -71,6 +71,8 @@ class Task(_Strict):
     design_id: str | None = Field(default=None, alias="designId")
     drill_up_to_week: int | None = Field(default=None, alias="drillUpToWeek", ge=1, le=12)
     mock_id: str | None = Field(default=None, alias="mockId")
+    # For a task with no page of its own: the screen where it is done.
+    link: Literal["practice", "notes", "library-dsa", "library-lld"] | None = None
     language: Language | None = None
     java_reason: str | None = Field(default=None, alias="javaReason")
 
@@ -331,7 +333,7 @@ class PrepContent:
                 "topicId": t.topic_id, "guideId": t.guide_id if t.guide_id in self.guides else None,
                 "designId": t.design_id if t.design_id in self.designs else None,
                 "drillUpToWeek": t.drill_up_to_week if self.drills else None,
-                "mockId": t.mock_id if t.mock_id in self.mocks else None,
+                "mockId": t.mock_id if t.mock_id in self.mocks else None, "link": t.link,
                 "language": t.language or self.plan.defaults.language, "javaReason": t.java_reason}
 
 
@@ -423,6 +425,10 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
             errors.append(f"mock {mid}: no task in plan.yaml points to it")
         elif content.tasks[content.mock_tasks[mid]][0] != m.week:
             errors.append(f"mock {mid}: week {m.week} differs from its task's week")
+    for w in content.plan.weeks:
+        for t in w.tasks:
+            if not any((t.topic_id, t.guide_id, t.design_id, t.drill_up_to_week, t.mock_id, t.link)):
+                errors.append(f"task {t.id}: nothing to open; give it a guideId, topicId, designId or link")
     if topic_ids is not None:
         for w in content.plan.weeks:
             for t in w.tasks:

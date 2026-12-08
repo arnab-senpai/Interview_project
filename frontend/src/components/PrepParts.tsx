@@ -196,6 +196,14 @@ export function ProblemRow({ p, tags, onLogged, note }: { p: PrepProblem; tags: 
   );
 }
 
+/** Where a task without a page of its own is done. */
+const TASK_LINK: Record<NonNullable<PrepTask["link"]>, { label: string; route: Route }> = {
+  practice: { label: "Practice", route: { name: "practice" } },
+  notes: { label: "Notes", route: { name: "notes" } },
+  "library-dsa": { label: "Problems", route: { name: "library", tab: "dsa" } },
+  "library-lld": { label: "LLD library", route: { name: "library", tab: "lld" } },
+};
+
 export function TaskRow({ t, onChanged, actions }: { t: PrepTask & { why?: string | null }; onChanged: () => void; actions: TaskActions }) {
   const [asking, setAsking] = useState(false);
   const set = async (done: boolean, confidence: PrepConfidence | null = null) => {
@@ -242,13 +250,15 @@ export function TaskRow({ t, onChanged, actions }: { t: PrepTask & { why?: strin
           <button className="btn-primary prep-log-btn" onClick={() => onOpenDesign(t.designId!)}>
             {t.done ? "Again" : "Start"}
           </button>
-        ) : (
-          (t.guideId || t.topicId) && (
-            <button className="btn-secondary prep-log-btn" onClick={() => (t.guideId ? onOpenGuide(t.guideId) : onOpenTopic(t.topicId!))}>
-              {t.guideId ? "Read" : "Open"}
-            </button>
-          )
-        )}
+        ) : t.guideId || t.topicId ? (
+          <button className="btn-secondary prep-log-btn" onClick={() => (t.guideId ? onOpenGuide(t.guideId) : onOpenTopic(t.topicId!))}>
+            {t.guideId ? "Read" : "Open"}
+          </button>
+        ) : t.link ? (
+          <button className="btn-secondary prep-log-btn" onClick={() => onNavigate(TASK_LINK[t.link!].route)}>
+            {TASK_LINK[t.link].label}
+          </button>
+        ) : null}
       </div>
       {t.language === "java" && t.javaReason && <p className="prep-java-why">Why Java: {t.javaReason}</p>}
       {t.done && t.confidence && <p className="prep-java-why">Felt {t.confidence}</p>}
