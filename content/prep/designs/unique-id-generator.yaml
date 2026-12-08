@@ -1,0 +1,219 @@
+schemaVersion: 1
+id: unique-id-generator
+title: Unique ID generator
+minutes: 45
+level: sde2-senior
+lastVerified: 2026-12-08
+prompt: |
+  Design a way to generate unique IDs for records (posts, messages, orders) in a large distributed system. Many services on many machines create records at the same time, and each record needs an ID the moment it is created.
+
+  The interviewer adds, when asked: IDs must fit in a 64-bit signed integer (existing BIGINT columns), should sort roughly by creation time so newer records have larger IDs, peak load is about 100,000 IDs a second across about 2,000 application servers in two regions, there must be no single point of failure, and the scheme must last at least 30 years.
+
+  Write your answer in the six parts below. Keep to the clock.
+sources:
+  - title: "Twitter engineering blog, Announcing Snowflake (2010)"
+    url: https://blog.x.com/engineering/en_us/a/2010/announcing-snowflake
+  - title: "Instagram engineering, Sharding and IDs at Instagram (2012)"
+    url: https://instagram-engineering.com/sharding-ids-at-instagram-1cf5a71e5a5c
+  - title: "RFC 9562, Universally Unique IDentifiers (UUIDs), section 5.7: UUID version 7"
+    url: https://www.rfc-editor.org/rfc/rfc9562.html
+  - title: "Alex Xu, System Design Interview: An Insider's Guide, Volume 1, chapter 7: Design a unique ID generator in distributed systems"
+parts:
+  - id: requirements
+    hint: "Unique for sure, or almost sure? How big, how ordered, how fast, and what may never happen even when a machine or a clock misbehaves?"
+    reference: |
+      ## In scope
+      - Every ID is unique across all services, machines and regions, with no exceptions (not "almost surely").
+      - 64-bit signed integer, positive.
+      - Roughly time-ordered: an ID made a second later is larger. Exact ordering across machines within the same millisecond is not needed (k-sorted is fine).
+      - Generated on the request path, so a few microseconds, not a network round trip per ID.
+
+      ## Out of scope, said out loud
+      - Unguessable IDs for security (password reset tokens, share links): those need random tokens, not these.
+      - Gap-free sequences (invoice numbers that must be consecutive by law): that needs a single counter and is a different problem.
+
+      ## Non-functional goals
+      - About 100,000 IDs a second at peak, with room to grow 10x.
+      - No single point of failure: losing any one machine or the coordinator for a while does not stop ID creation.
+      - Lasts 30+ years before the format runs out.
+  - id: estimates
+    hint: "Turn 64 bits into a timestamp, a machine number and a counter, and check each part against the numbers you were given."
+    reference: |
+      ## Bit budget (Snowflake-style layout)
+      - 1 sign bit, always 0, so IDs stay positive in a signed 64-bit column.
+      - 41 bits of milliseconds since a custom epoch: 2^41 ms is about 69.7 years. Choose the epoch as the launch date, not 1970, to get those years.
+      - 10 bits of worker id: 1,024 generators. With about 2,000 app servers that is not enough if every server is a worker: either run the generator in fewer processes, or take 1 bit for region and give each region 512 workers assigned only to processes that create records.
+      - 12 bits of sequence: 4,096 IDs per millisecond per worker, about 4 million a second per worker.
+
+      ## Against the load
+      - 100,000 IDs a second is 100 per millisecond across the whole fleet. One worker could carry it alone; we have many workers for availability and locality, not throughput.
+      - At 10x growth (1 M a second) the busiest worker still sits far below 4,096 per millisecond.
+
+      ## Storage
+      - 8 bytes per ID versus 16 for a UUID. On a table of a few billion rows, with the ID in the primary key and in every secondary index, that difference is tens of gigabytes.
+  - id: api
+    hint: "A library call or a network service? What does a caller get, and what does it do when it cannot get an ID?"
+    reference: |
+      ## Preferred: a library inside each service
+      `next_id() -> int`
+      - No network hop per ID. The only coordination is at start-up, when the process leases a worker id.
+      - Raises an error (and the request fails fast) if the process has lost its worker lease or the clock has gone backwards by more than a small bound.
+
+      ## Helper: decode for debugging
+      `decode(id) -> { created_at, region, worker, sequence }`
+      - Lets an engineer see when and where a record was created from its ID alone.
+
+      ## Alternative: an ID service
+      `POST /ids?count=100 -> [ids]`
+      - For callers that cannot embed the library (other languages, scripts). Batch requests so the network cost is shared over many IDs.
+  - id: data
+    hint: "Compare the main options (UUID, database sequence, ticket server, ranges, Snowflake), then say what little state your choice needs."
+    reference: |
+      ## Options, and why we pick one
+
+      | Option | Size | Time-ordered | Coordination | Problem |
+      |---|---|---|---|---|
+      | UUID v4 (random) | 128 bits | No | None | Too big for BIGINT; random inserts scatter across the B-tree index |
+      | UUID v7 (RFC 9562) | 128 bits | Yes, by millisecond | None | Still 128 bits; good when the 64-bit rule is not there |
+      | One database auto-increment | 64 bits | Yes | Every ID is a write to one database | Single point of failure and a bottleneck |
+      | Several databases, step N, offset k (Flickr ticket servers) | 64 bits | Only roughly | A few ticket databases | Adding a server changes the step; IDs from different servers interleave badly |
+      | Range leasing (take 1,000 IDs at a time from a counter) | 64 bits | Roughly | One counter write per 1,000 IDs | Ranges lost on restart; ordering only per range |
+      | Snowflake-style (time, worker, sequence) | 64 bits | Yes, k-sorted | Only to assign worker ids | Depends on clocks; worker ids must never be shared |
+
+      Pick Snowflake-style: it meets all the given rules. Name UUID v7 as the answer if 128 bits were allowed, because it needs no coordination at all.
+
+      ## State we keep
+      - A worker lease table (in etcd, ZooKeeper or a small strongly consistent SQL table): `worker_id`, `holder` (host and process), `lease_expires_at`. A process takes a free id at start-up and renews the lease every few seconds.
+      - Inside each process: the last timestamp used and the current sequence. Nothing per ID is stored anywhere.
+  - id: design
+    hint: "How does a process get its worker id safely, and what exactly does next_id do in the same millisecond, the next millisecond, and when the clock goes back?"
+    reference: |
+      ## Start-up
+      A service process starts -> leases a free worker id (with its region bit) from the coordinator -> starts generating. It renews the lease in the background. If renewal fails until the lease expires, it stops generating, because another process may now hold that id.
+
+      ## next_id, inside one process (under a lock, or one generator per thread with its own worker id)
+      - Read the clock in milliseconds since our epoch.
+      - Same millisecond as the last ID: increment the sequence; if it overflows 4,095, wait for the next millisecond.
+      - A later millisecond: reset the sequence to 0.
+      - An earlier millisecond (the clock went backwards, say after an NTP correction): if it is a few milliseconds, wait until the clock passes the last timestamp; if more, refuse and alert, because issuing IDs would risk duplicates.
+      - Shift and combine: `(ms << 22) | (worker << 12) | sequence`.
+
+      ```python
+      import threading
+
+      EPOCH_MS = 1_767_225_600_000              # 2026-01-01T00:00:00Z: our launch date
+      WORKER_BITS, SEQ_BITS = 10, 12
+      MAX_WORKER, MAX_SEQ = (1 << WORKER_BITS) - 1, (1 << SEQ_BITS) - 1
+
+      class ClockWentBackwards(Exception):
+          pass
+
+      class Snowflake:
+          def __init__(self, worker: int, clock_ms, max_backward_ms: int = 5) -> None:
+              if not 0 <= worker <= MAX_WORKER:
+                  raise ValueError("worker id out of range")
+              self.worker, self.clock_ms, self.max_back = worker, clock_ms, max_backward_ms
+              self.last_ms, self.seq = -1, 0
+              self.lock = threading.Lock()
+
+          def _now(self) -> int:
+              return self.clock_ms() - EPOCH_MS
+
+          def next_id(self) -> int:
+              with self.lock:
+                  now = self._now()
+                  if now < self.last_ms:
+                      if self.last_ms - now > self.max_back:
+                          raise ClockWentBackwards(f"{self.last_ms - now} ms")
+                      while now < self.last_ms:          # small step back: wait it out
+                          now = self._now()
+                  if now == self.last_ms:
+                      self.seq = (self.seq + 1) & MAX_SEQ
+                      if self.seq == 0:                  # 4,096 used this millisecond
+                          while now <= self.last_ms:
+                              now = self._now()
+                  else:
+                      self.seq = 0
+                  self.last_ms = now
+                  return (now << (WORKER_BITS + SEQ_BITS)) | (self.worker << SEQ_BITS) | self.seq
+
+      def decode(i: int) -> dict:
+          return {"ms": (i >> (WORKER_BITS + SEQ_BITS)) + EPOCH_MS,
+                  "worker": (i >> SEQ_BITS) & MAX_WORKER, "seq": i & MAX_SEQ}
+
+      class FakeClock:
+          def __init__(self, ms: int) -> None:
+              self.ms, self.reads = ms, 0
+          def __call__(self) -> int:
+              self.reads += 1
+              return self.ms
+
+      t0 = EPOCH_MS + 1_000_000
+      clock = FakeClock(t0)
+      a, b = Snowflake(1, clock), Snowflake(2, clock)
+      ids = [a.next_id() for _ in range(3)] + [b.next_id() for _ in range(3)]
+      assert len(set(ids)) == 6                               # same millisecond, two workers, no clash
+      assert decode(ids[2]) == {"ms": t0, "worker": 1, "seq": 2}
+      clock.ms += 1
+      later = a.next_id()
+      assert later > max(ids) and decode(later)["seq"] == 0    # a later millisecond sorts after
+
+      # Sequence overflow waits for the next millisecond instead of repeating an id.
+      class TickingClock(FakeClock):
+          def __call__(self) -> int:
+              self.reads += 1
+              if self.reads % 5000 == 0:
+                  self.ms += 1                                 # time moves on while we spin
+              return self.ms
+      c = Snowflake(3, TickingClock(t0))
+      burst = [c.next_id() for _ in range(5000)]
+      assert len(set(burst)) == 5000 and burst == sorted(burst)
+
+      # The clock jumping back far is refused, not papered over.
+      clock.ms -= 1_000
+      try:
+          a.next_id()
+          raise AssertionError("should refuse")
+      except ClockWentBackwards:
+          pass
+      assert (1 << 41) / (365.25 * 24 * 3600 * 1000) > 69    # years of timestamp in 41 bits
+      ```
+
+      ## Where generators run
+      - In every service that creates records, as the library. Worker ids are leased per process, so a deploy that starts new processes takes new ids and releases old ones.
+      - If there are more processes than 512 per region, run a small ID service per region (a few replicas, each with its own worker id) and let the rest call it in batches.
+  - id: deep-dives
+    hint: "Clocks, worker-id safety, what the ID leaks, and what ordering you really promise."
+    reference: |
+      ## Clocks
+      - Run NTP in a mode that slews (speeds up or slows the clock) rather than steps, so time rarely jumps back. Keep the last timestamp in memory; refuse or wait on a backward jump, as in the code. Alert on refusals.
+      - After a crash and fast restart, the new process gets a fresh lease, so a clock that went back across the restart cannot repeat an old process's IDs with the same worker id. If ids can be reused soon after release, keep a cool-down on released ids longer than the worst clock error you accept.
+
+      ## Worker ids must never be shared
+      - Two live processes with the same worker id can produce the same ID. Leases with expiry, plus "stop generating when the lease is not renewed", close this. The lease store must be strongly consistent (etcd, ZooKeeper, a SQL row with compare-and-set), because an eventually consistent store could hand one id to two processes during a partition.
+      - Static ids from config (worker = host number) are simpler but break with autoscaling and container restarts. Say why you did not choose them.
+
+      ## Ordering you actually promise
+      - Within one worker: strictly increasing. Across workers: ordered to within the clock skew between machines (a few milliseconds). Good for "newest first" feeds and cursor pagination; not for "which of two payments came first" across servers.
+
+      ## What the ID leaks
+      - Anyone can decode creation time and roughly how many IDs a worker makes per millisecond, so outsiders can estimate volume. Do not use these IDs as secrets; if business volume is sensitive, expose a different, opaque ID in public URLs.
+
+      ## Running out and changing the format
+      - 41 bits from a 2026 epoch last until about 2095. Region and worker bits can be re-split later (for example 2 region bits and 8 worker bits) as long as the timestamp keeps its place, so new IDs still sort after old ones.
+
+      ## UUID v7 as the fallback
+      - If a team cannot use the lease service (a script, an offline job), UUID v7 gives time-ordered, collision-safe IDs with no coordination, at 128 bits. Put those in a separate column type rather than forcing them into BIGINT.
+rubric:
+  - { id: req-unique, part: requirements, text: "Stated uniqueness as absolute, the 64-bit positive integer limit, and rough time ordering (k-sorted) rather than exact." }
+  - { id: req-scope, part: requirements, text: "Excluded unguessable tokens and gap-free sequences, and named the no-single-point-of-failure and 30-year goals." }
+  - { id: est-bits, part: estimates, text: "Split 64 bits into sign, timestamp, worker and sequence, and computed the timestamp lifetime (about 69 years for 41 ms bits) with a custom epoch." }
+  - { id: est-capacity, part: estimates, text: "Checked worker count and per-millisecond sequence against 2,000 servers and 100,000 IDs a second, and handled the worker-count shortfall." }
+  - { id: api-library, part: api, text: "Chose an in-process next_id (no network hop per ID) or a batched service, and justified the choice." }
+  - { id: api-failure, part: api, text: "Said what next_id does when it cannot safely make an ID (lost lease, clock went back): fail fast, not guess." }
+  - { id: data-options, part: data, text: "Compared at least three options (UUID v4 or v7, database sequence, ticket servers or ranges, Snowflake) with their main flaw." }
+  - { id: data-lease, part: data, text: "Named the only shared state: a worker lease in a strongly consistent store, with expiry and renewal." }
+  - { id: hld-nextid, part: design, text: "Explained next_id step by step: same millisecond, new millisecond, sequence overflow, and the bit shifts." }
+  - { id: hld-startup, part: design, text: "Explained how a process gets and keeps its worker id and stops generating when the lease is lost." }
+  - { id: dd-clock, part: deep-dives, text: "Handled clocks going backwards (wait for small, refuse and alert for large, NTP slewing) and explained the duplicate risk." }
+  - { id: dd-tradeoffs, part: deep-dives, text: "Covered one more trade-off in depth: cross-worker ordering limits, what IDs leak, worker-id reuse, or format changes." }
