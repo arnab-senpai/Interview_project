@@ -17,6 +17,51 @@ export interface MarkdownOptions {
   code?: (code: string, lang: string, key: string) => React.ReactNode;
   /** Give "## " headings an id from headingId(), so an outline can link and track them. */
   headingIds?: boolean;
+  /**
+   * Replace a figure (fenced code or a pipe table) with something else, such as a chip that points at a
+   * side pane. n counts figures in document order, the same order extractFigures() returns them in.
+   * Return null to render the figure as usual.
+   */
+  figure?: (n: number, key: string) => React.ReactNode | null;
+}
+
+export interface Figure {
+  n: number;
+  kind: "code" | "table";
+  /** Index of the "## " section the figure sits in (-1 before the first heading). */
+  section: number;
+  lang: string;
+  /** The code, or the table's Markdown lines. */
+  text: string;
+}
+
+/** Every fenced code block and pipe table, in order, with the "## " section it belongs to. */
+export function extractFigures(md: string): Figure[] {
+  const lines = md.replace(/\r\n/g, "\n").split("\n");
+  const out: Figure[] = [];
+  let section = -1;
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.trim().startsWith("```")) {
+      const lang = line.trim().slice(3).trim();
+      const body: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith("```")) body.push(lines[i++]);
+      i++;
+      out.push({ n: out.length, kind: "code", section, lang, text: body.join("\n") });
+      continue;
+    }
+    if (line.trim().startsWith("|") && lines[i + 1]?.trim().startsWith("|")) {
+      const body: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) body.push(lines[i++]);
+      out.push({ n: out.length, kind: "table", section, lang: "", text: body.join("\n") });
+      continue;
+    }
+    if (line.startsWith("## ")) section++;
+    i++;
+  }
+  return out;
 }
 
 /** The id a "## " heading gets with headingIds; the guide outline uses the same function. */
@@ -36,6 +81,7 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
   const lines = md.replace(/\r\n/g, "\n").split("\n");
   const blocks: React.ReactNode[] = [];
   let i = 0;
+  let figureN = 0;
 
   while (i < lines.length) {
     const line = lines[i];
@@ -50,6 +96,11 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
         i++;
       }
       i++; // consume closing fence
+      const asFigure = opts.figure?.(figureN++, `fig-${i}`);
+      if (asFigure != null) {
+        blocks.push(<React.Fragment key={`fig-${i}`}>{asFigure}</React.Fragment>);
+        continue;
+      }
       if (opts.code) {
         blocks.push(<React.Fragment key={`code-${i}`}>{opts.code(codeLines.join("\n"), lang, `code-${i}`)}</React.Fragment>);
         continue;
@@ -191,6 +242,11 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
           .replace(/\|$/, "")
           .split("|")
           .map((c) => c.trim());
+      const tableFigure = opts.figure?.(figureN++, `fig-${i}`);
+      if (tableFigure != null) {
+        blocks.push(<React.Fragment key={`fig-${i}`}>{tableFigure}</React.Fragment>);
+        continue;
+      }
       const headers = parseRow(tableLines[0]);
       const dataRows = tableLines.slice(2).map(parseRow);
       blocks.push(

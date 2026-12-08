@@ -164,85 +164,53 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
 
   const tags = dsa?.mistakeTags ?? [];
   const r = plan.readiness;
-  const summary = plan.weeks.find((w) => w.week === Math.min(12, Math.max(1, cur)));
   const actions = { onOpenTopic, onOpenGuide, onOpenDesign, onNavigate };
 
-  return (
-    <div className="learn-home prep">
-      <section className="card prep-hero">
-        <div className="learn-kicker">
-          {cur === 0 ? `Starts ${day(plan.plan.startDate)}` : cur > 12 ? "Plan finished" : `Week ${cur} of 12 · ${summary?.phase}`}
-          <span className="prep-dates">
-            {day(plan.plan.startDate)} to {day(plan.plan.endDate)} · {plan.plan.hoursPerWeek} h a week · {plan.plan.language === "python" ? "Python" : "Java"}
-          </span>
-        </div>
-        <h1 className="learn-next-title">{summary?.focus ?? plan.title}</h1>
-        {r && (
-          <div className="prep-ready" role="list" aria-label="Readiness by track">
-            {(["dsa", "lld", "hld"] as const).map((k) => (
-              <div key={k} className="prep-ready-tile" role="listitem">
-                <div className="prep-ready-head">{TRACK_LABEL[k]}</div>
-                <div className="prep-ready-num">{r[k].readiness}%</div>
-                <div className="prep-ready-bar" aria-hidden>
-                  <span style={{ width: `${Math.min(100, r[k].readiness)}%` }} />
-                </div>
-                <div className="prep-ready-sub">
-                  {r[k].done} of {r[k].total} {k === "dsa" ? "problems" : "tasks"}
-                  {r[k].behind > 0 ? ` · ${r[k].behind} behind` : ""}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        <p className="prep-note">Readiness is how much of the plan you have covered, times how well recent work went.</p>
-        <div className="learn-next-actions">
-          {cur === 0 && (
-            <button className="btn-primary" onClick={() => void startNow()}>
-              Start this week instead
-            </button>
-          )}
-          <button className="btn-secondary" onClick={() => setEditing(true)}>
-            Edit plan
-          </button>
-        </div>
-      </section>
+  const shownSummary = plan.weeks.find((w) => w.week === shown);
+  const shownDates = week && week.week === shown ? `${day(week.startDate)} to ${day(week.endDate)}` : "";
 
-      <section aria-labelledby="plan-map-title">
-        <h2 id="plan-map-title" className="prep-h2">
-          Twelve weeks
-        </h2>
-        <ol className="plan-map">
+  return (
+    <div className="plan-panes">
+      <nav className="plan-rail" aria-label="Twelve weeks">
+        <div className="plan-rail-head">
+          12 weeks · {day(plan.plan.startDate)} to {day(plan.plan.endDate)}
+        </div>
+        <ol className="plan-rail-list">
           {plan.weeks.map((w) => (
             <li key={w.week}>
               <button
-                className="plan-map-week"
+                className="plan-rail-week"
                 data-current={w.week === cur}
                 data-past={w.week < cur}
                 aria-current={w.week === shown ? "true" : undefined}
                 onClick={() => setWeekN(w.week)}
               >
-                <span className="plan-map-n">
-                  Week {w.week}
-                  {w.week === cur ? " · now" : ""}
+                <span className="plan-rail-n">{w.week}</span>
+                <span className="plan-rail-text">
+                  <span className="plan-rail-focus">{w.focus}</span>
+                  <span className="plan-rail-meta">
+                    {w.phase}
+                    {w.week === cur ? " · this week" : ""}
+                  </span>
                 </span>
-                <span className="plan-map-phase">{w.phase}</span>
-                <span className="plan-map-focus">{w.focus}</span>
               </button>
             </li>
           ))}
         </ol>
-      </section>
+      </nav>
 
-      {week && (
-        <>
-          <div className="prep-week-head">
-            <h2 className="prep-h2">
-              Week {week.week} · {week.phase}
-            </h2>
-            <span className="prep-dates">
-              {day(week.startDate)} to {day(week.endDate)}
-            </span>
-            <div className="prep-week-nav">
+      <main className="plan-detail" aria-labelledby="plan-week-title">
+        <header className="plan-detail-head">
+          <div className="plan-detail-kicker">
+            Week {shown} of 12 · {shownSummary?.phase}
+            {shownDates && ` · ${shownDates}`}
+            {shown === cur && <span className="plan-now">This week</span>}
+          </div>
+          <div className="plan-detail-titlerow">
+            <h1 id="plan-week-title" className="plan-detail-title">
+              {week?.focus ?? shownSummary?.focus}
+            </h1>
+            <div className="prep-week-nav plan-narrow-nav">
               <button className="icon-btn" onClick={() => setWeekN(Math.max(1, shown - 1))} disabled={shown <= 1} aria-label="Previous week">
                 <ChevronLeft size={16} />
               </button>
@@ -251,50 +219,104 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
               </button>
             </div>
           </div>
-          <p className="prep-focus">{week.focus}</p>
-          <section className="card prep-section">
-            <h3>Study and practice</h3>
-            <ul className="prep-list">
-              {week.tasks.map((t) => (
-                <TaskRow key={t.id} t={t} onChanged={refresh} actions={actions} />
+          {week && (
+            <p className="plan-detail-sub">
+              {week.tasks.filter((t) => t.done).length} of {week.tasks.length} tasks done · {week.dsa.done} of {week.dsa.target} new problems
+            </p>
+          )}
+        </header>
+
+        {week && week.week === shown ? (
+          <div className="plan-detail-grid">
+            <section className="card prep-section" aria-labelledby="plan-study-title">
+              <h2 id="plan-study-title">Study and practice</h2>
+              <ul className="prep-list">
+                {week.tasks.map((t) => (
+                  <TaskRow key={t.id} t={t} onChanged={refresh} actions={actions} />
+                ))}
+              </ul>
+            </section>
+            <section className="card prep-section" aria-labelledby="plan-dsa-title">
+              <h2 id="plan-dsa-title">
+                DSA problems · {week.dsa.done} of {week.dsa.target}
+              </h2>
+              {week.dsa.patterns.map((p) => (
+                <div key={p.id} className="prep-pattern">
+                  <div className="prep-pattern-title">
+                    {p.title}
+                    {p.primerId && (
+                      <button className="link-btn prep-primer-btn" onClick={() => onOpenGuide(p.primerId!)}>
+                        Read the primer
+                      </button>
+                    )}
+                  </div>
+                  <p className="prep-pattern-signal">{p.signal}</p>
+                  <ul className="prep-list">
+                    {p.problems.map((pr) => (
+                      <ProblemRow key={pr.id} p={pr} tags={tags} onLogged={refresh} />
+                    ))}
+                  </ul>
+                </div>
+              ))}
+              {week.mixed && (
+                <>
+                  <p className="prep-pattern-signal">Mixed week: unseen problems from every pattern. Time each one; 25 minutes for a medium.</p>
+                  <ul className="prep-list">
+                    {week.dsa.pool.slice(0, 16).map((pr) => (
+                      <ProblemRow key={pr.id} p={pr} tags={tags} onLogged={refresh} />
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
+          </div>
+        ) : (
+          <div className="learn-loading">Loading week {shown}…</div>
+        )}
+      </main>
+
+      <aside className="plan-side" aria-label="Readiness and plan">
+        {r && (
+          <section className="plan-side-block" aria-labelledby="plan-ready-title">
+            <h2 id="plan-ready-title">Readiness</h2>
+            <ul className="plan-ready">
+              {(["dsa", "lld", "hld"] as const).map((k) => (
+                <li key={k}>
+                  <div className="plan-ready-line">
+                    <span>{TRACK_LABEL[k]}</span>
+                    <strong>{r[k].readiness}%</strong>
+                  </div>
+                  <div className="prep-ready-bar" aria-hidden>
+                    <span style={{ width: `${Math.min(100, r[k].readiness)}%` }} />
+                  </div>
+                  <div className="plan-ready-sub">
+                    {r[k].done} of {r[k].total} {k === "dsa" ? "problems" : "tasks"}
+                    {r[k].behind > 0 ? ` · ${r[k].behind} behind` : ""}
+                  </div>
+                </li>
               ))}
             </ul>
+            <p className="prep-note">How much of the plan you have covered, times how well recent work went.</p>
           </section>
-          <section className="card prep-section">
-            <h3>
-              DSA · {week.dsa.done} of {week.dsa.target} new problems
-            </h3>
-            {week.dsa.patterns.map((p) => (
-              <div key={p.id} className="prep-pattern">
-                <div className="prep-pattern-title">
-                  {p.title}
-                  {p.primerId && (
-                    <button className="link-btn prep-primer-btn" onClick={() => onOpenGuide(p.primerId!)}>
-                      Read the primer
-                    </button>
-                  )}
-                </div>
-                <p className="prep-pattern-signal">{p.signal}</p>
-                <ul className="prep-list">
-                  {p.problems.map((pr) => (
-                    <ProblemRow key={pr.id} p={pr} tags={tags} onLogged={refresh} />
-                  ))}
-                </ul>
-              </div>
-            ))}
-            {week.mixed && (
-              <>
-                <p className="prep-pattern-signal">Mixed week: unseen problems from every pattern. Time each one; 25 minutes for a medium.</p>
-                <ul className="prep-list">
-                  {week.dsa.pool.slice(0, 16).map((pr) => (
-                    <ProblemRow key={pr.id} p={pr} tags={tags} onLogged={refresh} />
-                  ))}
-                </ul>
-              </>
+        )}
+        <section className="plan-side-block" aria-labelledby="plan-settings-title">
+          <h2 id="plan-settings-title">Your plan</h2>
+          <p className="plan-side-text">
+            {cur === 0 ? `Starts ${day(plan.plan.startDate)}` : cur > 12 ? "Finished" : `Week ${cur} of 12`} · {plan.plan.hoursPerWeek} h a week ·{" "}
+            {plan.plan.language === "python" ? "Python" : "Java"}
+          </p>
+          <div className="plan-side-actions">
+            {cur === 0 && (
+              <button className="btn-primary" onClick={() => void startNow()}>
+                Start this week instead
+              </button>
             )}
-          </section>
-        </>
-      )}
+            <button className="btn-secondary" onClick={() => setEditing(true)}>
+              Edit plan
+            </button>
+          </div>
+        </section>
+      </aside>
     </div>
   );
 };
