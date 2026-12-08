@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, BookOpen, CalendarDays, CheckCircle2, Clock, Dumbbell, NotebookPen, RefreshCw, Sunrise, Target } from "lucide-react";
 import { api, type StreakSummary } from "../api/client";
 import { prepApi, type MistakeTag, type PrepPlanResponse, type PrepProblem, type PrepTask, type PrepToday, type PrepWeek } from "../api/prep";
-import { LogAttemptButton, PRACTICE_KINDS, ProblemRow, TaskRow, day, type TaskActions } from "./PrepParts";
+import { LogAttemptButton, PRACTICE_KINDS, ProblemRow, TaskRow, day, thisMonday, type TaskActions } from "./PrepParts";
 import { readLastRead, type LastRead } from "../utils/lastRead";
 
 interface TodayViewProps extends TaskActions {}
@@ -195,7 +195,8 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
       const [t, d] = await Promise.all([prepApi.today(), prepApi.dsa()]);
       setToday(t);
       setTags(d.mistakeTags);
-      if (t.state === "active") prepApi.week(t.week).then(setWeek, () => setWeek(null));
+      // Before the start date, week 1 doubles as a warm-up list.
+      if (t.state === "active" || t.state === "not_started") prepApi.week(t.state === "active" ? t.week : 1).then(setWeek, () => setWeek(null));
       api.getReviewQueue(1).then((q) => setReviewDue(q.due), () => setReviewDue(0));
       api.getStreak().then(setStreak, () => setStreak(null));
     } catch (e) {
@@ -284,10 +285,38 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                 {today.state === "not_started" ? "Look over week 1 on the Plan tab, or read a primer early." : "Keep re-solving what comes due, and run a last mock before the real loop."}
               </p>
               <div className="today-actions">
-                <button className="btn-primary today-cta" onClick={() => actions.onNavigate(today.state === "not_started" ? { name: "plan" } : { name: "practice" })}>
+                {today.state === "not_started" && (
+                  <button
+                    className="btn-primary today-cta"
+                    onClick={() => void prepApi.savePlan({ startDate: thisMonday() }).then(refresh, () => undefined)}
+                  >
+                    Start this week instead <ArrowRight size={14} aria-hidden />
+                  </button>
+                )}
+                <button
+                  className={today.state === "not_started" ? "btn-secondary today-cta" : "btn-primary today-cta"}
+                  onClick={() => actions.onNavigate(today.state === "not_started" ? { name: "plan" } : { name: "practice" })}
+                >
                   {today.state === "not_started" ? "See week 1" : "Go to practice"} <ArrowRight size={14} aria-hidden />
                 </button>
               </div>
+            </section>
+          )}
+
+          {today.state === "not_started" && week && (
+            <section className="today-block" aria-labelledby="warmup-title">
+              <h2 id="warmup-title" className="prep-h2">
+                Warm up before the start
+              </h2>
+              <p className="today-note">Week 1's reading and baseline checks. Anything you finish now counts when the plan starts.</p>
+              <Rows>
+                {week.tasks
+                  .filter((t) => !t.done)
+                  .slice(0, 6)
+                  .map((t) => (
+                    <TaskRow key={t.id} t={t} onChanged={refresh} actions={actions} />
+                  ))}
+              </Rows>
             </section>
           )}
 

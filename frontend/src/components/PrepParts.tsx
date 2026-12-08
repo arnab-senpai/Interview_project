@@ -265,3 +265,11 @@ export function TaskRow({ t, onChanged, actions }: { t: PrepTask & { why?: strin
     </motion.li>
   );
 }
+
+/** This week's Monday, as a local YYYY-MM-DD: "start this week" moves the plan here. */
+export function thisMonday(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}

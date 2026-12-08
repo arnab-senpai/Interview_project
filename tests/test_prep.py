@@ -389,3 +389,39 @@ def test_mock_list_is_in_plan_order_with_runs(client: TestClient) -> None:
     assert [m["id"] for m in mocks] == ["mock-1", "mock-2", "mock-3", "mock-4"]
     assert [m["week"] for m in mocks] == sorted(m["week"] for m in mocks)
     assert mocks[0]["runs"] == [] and len(mocks[1]["runs"]) == 1 and mocks[1]["minutes"] > 0
+
+
+def test_plan_setup_counts_as_onboarding_and_plan_work_feeds_the_streak(client: TestClient) -> None:
+    h, _ = _signup(client, "streaker")
+    assert client.get("/api/me/profile", headers=h).json()["onboarded"] is False
+    assert client.put("/api/prep/plan", json={"startDate": _this_monday().isoformat()}, headers=h).status_code == 200
+    assert client.get("/api/me/profile", headers=h).json()["onboarded"] is True
+
+    assert client.get("/api/progress/streak", headers=h).json()["currentStreak"] == 0
+    pid = load_prep().dsa.patterns[0].problems[0].id
+    res = client.post(f"/api/prep/problems/{pid}/attempts", json={"minutes": 20, "result": "clean"}, headers=h)
+    assert res.status_code == 201, res.text
+    streak = client.get("/api/progress/streak", headers=h).json()
+    assert streak["currentStreak"] == 1 and streak["todayActions"] == 1
+
+    task = load_prep().plan.weeks[0].tasks[2].id
+    client.put(f"/api/prep/tasks/{task}", json={"done": True}, headers=h)
+    assert client.get("/api/progress/streak", headers=h).json()["todayActions"] == 2
+    client.put(f"/api/prep/tasks/{task}", json={"done": False}, headers=h)  # undoing is not study
+    assert client.get("/api/progress/streak", headers=h).json()["todayActions"] == 2
+
+
+def test_blank_note_does_not_count_as_study(client: TestClient) -> None:
+    h, _ = _signup(client, "notetaker")
+    client.put("/api/notes/scratch-1", json={"title": "Untitled", "contentMd": "", "tags": [], "pinned": False}, headers=h)
+    assert client.get("/api/progress/streak", headers=h).json()["todayActions"] == 0
+    client.put("/api/notes/scratch-1", json={"title": "Untitled", "contentMd": "two pointers", "tags": [], "pinned": False}, headers=h)
+    assert client.get("/api/progress/streak", headers=h).json()["todayActions"] == 1
+
+
+def test_all_tasks_by_track(client: TestClient) -> None:
+    h, _ = _signup(client, "browser")
+    tasks = client.get("/api/prep/tasks?track=hld", headers=h).json()["tasks"]
+    assert tasks and all(t["track"] == "hld" for t in tasks)
+    assert [t["week"] for t in tasks] == sorted(t["week"] for t in tasks)
+    assert not any(t["done"] for t in tasks)

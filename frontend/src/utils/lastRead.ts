@@ -34,3 +34,12 @@ export function saveLastRead(v: Omit<LastRead, "on">): void {
     /* private mode or full storage: Continue falls back to the plan order */
   }
 }
+
+/** Forget the place on sign-out, so the next person on this browser does not get someone else's "Continue". */
+export function clearLastRead(): void {
+  try {
+    window.localStorage.removeItem(KEY);
+  } catch {
+    /* nothing stored */
+  }
+}
