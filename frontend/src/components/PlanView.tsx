@@ -2,7 +2,7 @@ import type { Route } from "../router";
 import React, { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { prepApi, type PrepDsa, type PrepPlan, type PrepPlanResponse, type PrepWeek } from "../api/prep";
-import { ProblemRow, TRACK_LABEL, TaskRow, day } from "./PrepParts";
+import { ProblemRow, TRACK_LABEL, TaskRow, day, thisMonday } from "./PrepParts";
 
 interface PlanViewProps {
   /** Open a chapter or design of this app that a task points at. */
@@ -21,11 +21,12 @@ function nextMonday(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-function SetupCard({ defaults, onSaved }: { defaults: PrepPlanResponse["defaults"]; onSaved: () => void }) {
-  const [start, setStart] = useState(nextMonday());
-  const [hours, setHours] = useState(defaults.hoursPerWeek);
-  const [level, setLevel] = useState<PrepPlan["level"]>("sde2-senior");
-  const [language, setLanguage] = useState<PrepPlan["language"]>("python");
+/** Set up the plan, or change it later (current is the saved plan). Progress is kept when the plan changes. */
+function SetupCard({ defaults, current, onSaved, onCancel }: { defaults: PrepPlanResponse["defaults"]; current?: PrepPlan; onSaved: () => void; onCancel?: () => void }) {
+  const [start, setStart] = useState(current?.startDate ?? nextMonday());
+  const [hours, setHours] = useState(current?.hoursPerWeek ?? defaults.hoursPerWeek);
+  const [level, setLevel] = useState<PrepPlan["level"]>(current?.level ?? "sde2-senior");
+  const [language, setLanguage] = useState<PrepPlan["language"]>(current?.language ?? "python");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,7 +46,7 @@ function SetupCard({ defaults, onSaved }: { defaults: PrepPlanResponse["defaults
   return (
     <section className="card prep-setup" aria-labelledby="prep-setup-title">
       <div className="learn-kicker">12-week plan</div>
-      <h1 id="prep-setup-title" className="learn-next-title">Set up your path to interview ready</h1>
+      <h1 id="prep-setup-title" className="learn-next-title">{current ? "Change your plan" : "Set up your path to interview ready"}</h1>
       <p className="learn-next-reason">
         Twelve weeks of DSA patterns, LLD from basics and HLD layer by layer, with re-solves and four mocks. Weeks run Monday to
         Sunday; Friday is a catch-up evening.
@@ -79,8 +80,13 @@ function SetupCard({ defaults, onSaved }: { defaults: PrepPlanResponse["defaults
       {error && <p className="prep-error">{error}</p>}
       <div className="learn-next-actions">
         <button className="btn-primary learn-next-btn" onClick={save} disabled={busy}>
-          Start the plan
+          {current ? "Save changes" : "Start the plan"}
         </button>
+        {onCancel && (
+          <button className="btn-secondary" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+        )}
       </div>
     </section>
   );
@@ -93,6 +99,7 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
   const [weekN, setWeekN] = useState<number | null>(null);
   const [dsa, setDsa] = useState<PrepDsa | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -129,6 +136,32 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
   if (!plan) return <div className="learn-home"><div className="learn-loading">Loading your plan…</div></div>;
   if (!plan.plan) return <div className="learn-home prep"><SetupCard defaults={plan.defaults} onSaved={() => refresh()} /></div>;
 
+  if (editing)
+    return (
+      <div className="learn-home prep">
+        <SetupCard
+          defaults={plan.defaults}
+          current={plan.plan}
+          onSaved={() => {
+            setEditing(false);
+            setWeekN(null);
+            refresh();
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      </div>
+    );
+
+  const startNow = async () => {
+    try {
+      await prepApi.savePlan({ startDate: thisMonday() });
+      setWeekN(null);
+      refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
   const tags = dsa?.mistakeTags ?? [];
   const r = plan.readiness;
   const summary = plan.weeks.find((w) => w.week === Math.min(12, Math.max(1, cur)));
@@ -162,6 +195,16 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
           </div>
         )}
         <p className="prep-note">Readiness is how much of the plan you have covered, times how well recent work went.</p>
+        <div className="learn-next-actions">
+          {cur === 0 && (
+            <button className="btn-primary" onClick={() => void startNow()}>
+              Start this week instead
+            </button>
+          )}
+          <button className="btn-secondary" onClick={() => setEditing(true)}>
+            Edit plan
+          </button>
+        </div>
       </section>
 
       <section aria-labelledby="plan-map-title">
