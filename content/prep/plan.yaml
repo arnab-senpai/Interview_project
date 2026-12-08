@@ -8,6 +8,7 @@
 # language: python unless a task says java; javaReason says why (see "Language choice" in the proposal).
 # topicId: an existing chapter or design in this app, when there is one.
 # guideId: a page in content/prep/guides (primer, LLD chapter or problem). Weeks 1-2 must exist; later weeks may be written ahead.
+# designId: a timed write-up in content/prep/designs (45 minutes, 6 parts, 12-point rubric, reference answer).
 schemaVersion: 1
 id: twelve-week
 title: 12 weeks to interview ready
@@ -69,7 +70,7 @@ weeks:
       - { id: w4-lld-lru, track: lld, kind: problem, title: "LRU cache", minutes: 60 }
       - { id: w4-hld-service, track: hld, kind: study, title: "Layer 3: stateless services, retries, idempotency, circuit breakers", minutes: 60, topicId: idempotency-and-circuit-breakers }
       - { id: w4-hld-cache, track: hld, kind: study, title: "Layer 4: caching and the stampede", minutes: 60, topicId: caching-and-stampede }
-      - { id: w4-hld-url, track: hld, kind: design, title: "Timed design: URL shortener, 45 minutes", minutes: 60, topicId: url-shortener }
+      - { id: w4-hld-url, track: hld, kind: design, title: "Timed design: URL shortener, 45 minutes", minutes: 60, designId: url-shortener, topicId: url-shortener }
   - week: 5
     phase: Core
     focus: Heaps, intervals and greedy; concurrency; storage
@@ -80,7 +81,7 @@ weeks:
       - { id: w5-hld-sql, track: hld, kind: study, title: "Layer 5: SQL, transactions and isolation", minutes: 60, topicId: sql-acid-and-isolation }
       - { id: w5-hld-storage, track: hld, kind: study, title: "Layer 5: storage engines and indexes", minutes: 45, topicId: btrees-vs-lsm-trees }
       - { id: w5-hld-replication, track: hld, kind: study, title: "Layer 5: replication", minutes: 60, topicId: replication-and-consensus }
-      - { id: w5-hld-ratelimiter, track: hld, kind: design, title: "Timed design: rate limiter, 45 minutes", minutes: 60, topicId: distributed-rate-limiter }
+      - { id: w5-hld-ratelimiter, track: hld, kind: design, title: "Timed design: rate limiter, 45 minutes", minutes: 60, designId: rate-limiter, topicId: distributed-rate-limiter }
   - week: 6
     phase: Core
     focus: Backtracking and tries; LLD problems; partitioning and consistency
@@ -90,7 +91,7 @@ weeks:
       - { id: w6-lld-splitwise, track: lld, kind: problem, title: "Splitwise", minutes: 90 }
       - { id: w6-hld-sharding, track: hld, kind: study, title: "Layer 5: sharding and consistent hashing", minutes: 60, topicId: sharding-and-hot-keys }
       - { id: w6-hld-cap, track: hld, kind: study, title: "Layer 5: consistency, CAP and PACELC", minutes: 45 }
-      - { id: w6-hld-id, track: hld, kind: design, title: "Timed design: unique ID generator, 45 minutes", minutes: 60 }
+      - { id: w6-hld-id, track: hld, kind: design, title: "Timed design: unique ID generator, 45 minutes", minutes: 60, designId: unique-id-generator }
       - { id: w6-mock1, track: practice, kind: mock, title: "Mock 1: one DSA round and one HLD round, 45 minutes each", minutes: 120 }
   - week: 7
     phase: Depth
@@ -100,8 +101,8 @@ weeks:
       - { id: w7-lld-booking, track: lld, kind: problem, title: "Movie ticket booking with seat holds", minutes: 90, language: java, javaReason: "Two people booking the same seat is a locking question; Java's locks and ConcurrentHashMap let you show it precisely." }
       - { id: w7-hld-queues, track: hld, kind: study, title: "Layer 6: queues and streams", minutes: 60, topicId: kafka-event-streaming }
       - { id: w7-hld-outbox, track: hld, kind: study, title: "Layer 6: outbox and change data capture", minutes: 45, topicId: outbox-and-cdc }
-      - { id: w7-hld-kv, track: hld, kind: design, title: "Timed design: key-value store, 45 minutes", minutes: 60, topicId: consistent-hashing }
-      - { id: w7-hld-feed, track: hld, kind: design, title: "Timed design: news feed, 45 minutes", minutes: 60, topicId: news-feed }
+      - { id: w7-hld-kv, track: hld, kind: design, title: "Timed design: key-value store, 45 minutes", minutes: 60, designId: key-value-store, topicId: consistent-hashing }
+      - { id: w7-hld-feed, track: hld, kind: design, title: "Timed design: news feed, 45 minutes", minutes: 60, designId: news-feed, topicId: news-feed }
   - week: 8
     phase: Depth
     focus: Shortest paths and 1-D DP; reliability; scaling patterns
@@ -111,8 +112,8 @@ weeks:
       - { id: w8-lld-snake, track: lld, kind: problem, title: "Snake and ladder", minutes: 60 }
       - { id: w8-hld-reliability, track: hld, kind: study, title: "Layer 7: reliability and observability", minutes: 60 }
       - { id: w8-hld-patterns-rw, track: hld, kind: study, title: "Patterns: scaling reads, scaling writes", minutes: 60 }
-      - { id: w8-hld-chat, track: hld, kind: design, title: "Timed design: chat, 45 minutes", minutes: 60, topicId: whatsapp-chat }
-      - { id: w8-hld-notify, track: hld, kind: design, title: "Timed design: notification system, 45 minutes", minutes: 60 }
+      - { id: w8-hld-chat, track: hld, kind: design, title: "Timed design: chat, 45 minutes", minutes: 60, designId: chat, topicId: whatsapp-chat }
+      - { id: w8-hld-notify, track: hld, kind: design, title: "Timed design: notification system, 45 minutes", minutes: 60, designId: notification-system }
       - { id: w8-behavioral, track: practice, kind: study, title: "Behavioral: write 3 stories (conflict, failure, impact)", minutes: 30 }
   - week: 9
     phase: Depth
@@ -122,7 +123,7 @@ weeks:
       - { id: w9-lld-library, track: lld, kind: problem, title: "Library management or ATM", minutes: 75 }
       - { id: w9-lld-food, track: lld, kind: problem, title: "Food delivery", minutes: 90 }
       - { id: w9-hld-patterns-rt, track: hld, kind: study, title: "Patterns: real-time updates, contention, long-running jobs", minutes: 90 }
-      - { id: w9-hld-typeahead, track: hld, kind: design, title: "Timed design: typeahead, 45 minutes", minutes: 60 }
+      - { id: w9-hld-typeahead, track: hld, kind: design, title: "Timed design: typeahead, 45 minutes", minutes: 60, designId: typeahead }
       - { id: w9-mock2, track: practice, kind: mock, title: "Mock 2: one LLD round (60 minutes) and one HLD round (45 minutes)", minutes: 120 }
       - { id: w9-behavioral, track: practice, kind: study, title: "Behavioral: 3 more stories, said out loud", minutes: 30 }
   - week: 10
@@ -132,9 +133,9 @@ weeks:
     mixed: true
     tasks:
       - { id: w10-lld-redo, track: lld, kind: problem, title: "Redo your 2 weakest LLD problems, timed", minutes: 150 }
-      - { id: w10-hld-video, track: hld, kind: design, title: "Timed design: video streaming", minutes: 60, topicId: video-streaming }
-      - { id: w10-hld-dropbox, track: hld, kind: design, title: "Timed design: file sync (Dropbox)", minutes: 60 }
-      - { id: w10-hld-tickets, track: hld, kind: design, title: "Timed design: ticket booking under a flash sale", minutes: 60, topicId: ticketmaster-flash-sale }
+      - { id: w10-hld-video, track: hld, kind: design, title: "Timed design: video streaming", minutes: 60, designId: video-streaming, topicId: video-streaming }
+      - { id: w10-hld-dropbox, track: hld, kind: design, title: "Timed design: file sync (Dropbox)", minutes: 60, designId: file-sync }
+      - { id: w10-hld-tickets, track: hld, kind: design, title: "Timed design: ticket booking under a flash sale", minutes: 60, designId: ticket-booking, topicId: ticketmaster-flash-sale }
   - week: 11
     phase: Interview mode
     focus: Mixed timed sets; case studies; full loop with a colleague
@@ -142,9 +143,9 @@ weeks:
     mixed: true
     tasks:
       - { id: w11-lld-redo, track: lld, kind: problem, title: "Redo 1 weak LLD problem, timed", minutes: 90 }
-      - { id: w11-hld-ride, track: hld, kind: design, title: "Timed design: ride hailing", minutes: 60, topicId: uber-rideshare }
-      - { id: w11-hld-payments, track: hld, kind: design, title: "Timed design: payment ledger", minutes: 60, topicId: payment-gateway }
-      - { id: w11-hld-crawler, track: hld, kind: design, title: "Timed design: web crawler", minutes: 60 }
+      - { id: w11-hld-ride, track: hld, kind: design, title: "Timed design: ride hailing", minutes: 60, designId: ride-hailing, topicId: uber-rideshare }
+      - { id: w11-hld-payments, track: hld, kind: design, title: "Timed design: payment ledger", minutes: 60, designId: payment-ledger, topicId: payment-gateway }
+      - { id: w11-hld-crawler, track: hld, kind: design, title: "Timed design: web crawler", minutes: 60, designId: web-crawler }
       - { id: w11-mock3, track: practice, kind: mock, title: "Mock 3: full loop with a colleague (DSA, LLD, HLD)", minutes: 180 }
   - week: 12
     phase: Interview mode

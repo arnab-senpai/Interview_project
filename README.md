@@ -127,7 +127,10 @@ The Plan tab is the home page: a dated 12-week path across DSA, LLD and HLD.
 - `content/prep/dsa.yaml`: 19 patterns in study order with LeetCode problems (ids are LeetCode slugs). `core` problems are each week's target; `stretch` problems feed the mixed weeks 10 to 12.
 - API under `/api/prep`: `PUT /plan`, `GET /today`, `GET /week?n=`, `GET /dsa`, `POST /problems/{id}/attempts`, `PUT /tasks/{id}`.
 - Re-solves: failed or read the solution comes back in 1 day, a hint in 3, a clean first solve in 14, a clean re-solve in 7; two clean in a row retires the problem.
-- The content lint checks that each week's `dsaTarget` matches its core problems and that every `topicId` exists.
+- `content/prep/guides/*.md`: pattern primers, LLD chapters and LLD problems, with front matter (`id`, `track`, `kind`, `minutes`, `summary`, `sources`, `lastVerified`). Every Python block runs in the tests. Tasks link to them with `guideId`.
+- `content/prep/designs/*.yaml`: timed HLD write-ups (45 minutes, six parts, a 12-point rubric with two points per part, and a reference answer per part). Tasks link to them with `designId`. The reference stays hidden until the write-up is submitted; the self-graded score (10+ solid, 7-9 ok, below 7 shaky) marks the task done and feeds HLD readiness. API: `GET /designs/{id}`, `POST /designs/{id}/writeups`, `PUT /writeups/{id}/grade`.
+- The content lint checks that each week's `dsaTarget` matches its core problems, that every `topicId` exists, that weeks 1 and 2 have their guides, and that each design has exactly one task.
+- The Learn path (`content/paths/start-here.yaml`) follows one request layer by layer: on-ramp, edge and entry and service (layers 1-3), cache and storage (4-5), async and reliability (6-7), then guided designs.
 
 ## Writing chapters (content model v2)
 

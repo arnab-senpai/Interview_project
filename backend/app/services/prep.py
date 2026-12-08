@@ -12,6 +12,7 @@ Re-solve rule (prep_resolves):
 
 from __future__ import annotations
 
+import json
 import math
 import uuid
 from datetime import date, datetime, timedelta
@@ -391,3 +392,68 @@ def mistakes(user_id: str) -> list[dict[str, Any]]:
     labels = {m.id: m.label for m in content.plan.mistake_tags}
     return [{"id": k, "label": labels.get(k, k), "count": v} for k, v in sorted(counts.items(), key=lambda kv: -kv[1])]
 
+
+
+# ---------- timed design write-ups ----------
+
+WRITEUP_MAX_CHARS = 20_000
+
+
+def writeup_confidence(score: int) -> Confidence:
+    """12-point rubric to the plan's confidence: 10+ solid, 7-9 ok, below 7 shaky."""
+    return "solid" if score >= 10 else "ok" if score >= 7 else "shaky"
+
+
+def _writeup_json(row: dict[str, Any], with_answers: bool) -> dict[str, Any]:
+    out = {"id": row["id"], "designId": row["design_id"], "writtenOn": row["written_on"], "seconds": row["seconds"],
+           "score": row["score"], "ticks": json.loads(row["ticks"]) if row["ticks"] else None,
+           "confidence": writeup_confidence(row["score"]) if row["score"] is not None else None}
+    if with_answers:
+        out["answers"] = json.loads(row["answers"])
+    return out
+
+
+def writeups(user_id: str, design_id: str) -> list[dict[str, Any]]:
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM prep_writeups WHERE user_id = ? AND design_id = ? ORDER BY created_at DESC", (user_id, design_id)
+        ).fetchall()
+    return [_writeup_json(dict(r), with_answers=False) for r in rows]
+
+
+def get_writeup(user_id: str, writeup_id: str) -> dict[str, Any] | None:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM prep_writeups WHERE id = ? AND user_id = ?", (writeup_id, user_id)).fetchone()
+    return _writeup_json(dict(row), with_answers=True) if row else None
+
+
+def submit_writeup(user_id: str, design_id: str, answers: dict[str, str], seconds: int,
+                   now: datetime | None = None) -> dict[str, Any]:
+    stamp = utc_now_iso()
+    wid = uuid.uuid4().hex
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO prep_writeups (id, user_id, design_id, written_on, seconds, answers, ticks, score, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)",
+            (wid, user_id, design_id, user_today(user_id, now).isoformat(), seconds, json.dumps(answers), stamp, stamp),
+        )
+    return get_writeup(user_id, wid)  # type: ignore[return-value]
+
+
+def grade_writeup(user_id: str, writeup_id: str, ticks: list[str], task_id: str | None,
+                  now: datetime | None = None) -> dict[str, Any] | None:
+    """Store the self-graded rubric and mark the design's plan task done with a confidence from the score."""
+    score = len(ticks)
+    with get_conn() as conn:
+        cur = conn.execute(
+            "UPDATE prep_writeups SET ticks = ?, score = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+            (json.dumps(ticks), score, utc_now_iso(), writeup_id, user_id),
+        )
+        if cur.rowcount == 0:
+            return None
+    if task_id:
+        set_task(user_id, task_id, True, writeup_confidence(score), f"Timed write-up: {score}/12", now)
+    out = get_writeup(user_id, writeup_id)
+    if out is not None:
+        out["taskId"] = task_id
+    return out

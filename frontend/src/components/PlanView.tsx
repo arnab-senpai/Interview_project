@@ -20,6 +20,7 @@ interface PlanViewProps {
   onOpenTopic: (topicId: string) => void;
   /** Open a primer, LLD chapter or LLD problem page. */
   onOpenGuide: (guideId: string) => void;
+  onOpenDesign: (designId: string) => void;
 }
 
 const RESULT_LABEL: Record<PrepResult, string> = {
@@ -212,11 +213,12 @@ function ProblemRow({ p, tags, onLogged }: { p: PrepProblem; tags: MistakeTag[];
   );
 }
 
-function TaskRow({ t, onChanged, onOpenTopic, onOpenGuide }: {
+function TaskRow({ t, onChanged, onOpenTopic, onOpenGuide, onOpenDesign }: {
   t: PrepTask;
   onChanged: () => void;
   onOpenTopic: (id: string) => void;
   onOpenGuide: (id: string) => void;
+  onOpenDesign: (id: string) => void;
 }) {
   const [asking, setAsking] = useState(false);
   const set = async (done: boolean, confidence: PrepConfidence | null = null) => {
@@ -245,7 +247,11 @@ function TaskRow({ t, onChanged, onOpenTopic, onOpenGuide }: {
           </span>
         )}
         <span className="prep-task-min">{t.minutes} min</span>
-        {(t.guideId || t.topicId) && (
+        {t.designId ? (
+          <button className="btn-primary prep-log-btn" onClick={() => onOpenDesign(t.designId!)}>
+            {t.done ? "Again" : "Start"}
+          </button>
+        ) : (t.guideId || t.topicId) && (
           <button className="btn-secondary prep-log-btn" onClick={() => (t.guideId ? onOpenGuide(t.guideId) : onOpenTopic(t.topicId!))}>
             {t.guideId ? "Read" : "Open"}
           </button>
@@ -267,13 +273,14 @@ function TaskRow({ t, onChanged, onOpenTopic, onOpenGuide }: {
   );
 }
 
-function TodayCard({ c, tags, onLogged, onChanged, onOpenTopic, onOpenGuide }: {
+function TodayCard({ c, tags, onLogged, onChanged, onOpenTopic, onOpenGuide, onOpenDesign }: {
   c: PrepCard;
   tags: MistakeTag[];
   onLogged: (msg: string) => void;
   onChanged: () => void;
   onOpenTopic: (id: string) => void;
   onOpenGuide: (id: string) => void;
+  onOpenDesign: (id: string) => void;
 }) {
   const primers = Array.from(new Set((c.problems ?? []).map((p) => p.primerId).filter((x): x is string => Boolean(x))));
   return (
@@ -309,7 +316,7 @@ function TodayCard({ c, tags, onLogged, onChanged, onOpenTopic, onOpenGuide }: {
       {c.tasks && (
         <ul className="prep-list">
           {c.tasks.map((t) => (
-            <TaskRow key={t.id} t={t} onChanged={onChanged} onOpenTopic={onOpenTopic} onOpenGuide={onOpenGuide} />
+            <TaskRow key={t.id} t={t} onChanged={onChanged} onOpenTopic={onOpenTopic} onOpenGuide={onOpenGuide} onOpenDesign={onOpenDesign} />
           ))}
         </ul>
       )}
@@ -317,7 +324,7 @@ function TodayCard({ c, tags, onLogged, onChanged, onOpenTopic, onOpenGuide }: {
   );
 }
 
-export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide }) => {
+export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, onOpenDesign }) => {
   const [plan, setPlan] = useState<PrepPlanResponse | null>(null);
   const [today, setToday] = useState<PrepToday | null>(null);
   const [week, setWeek] = useState<PrepWeek | null>(null);
@@ -412,7 +419,7 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide }) 
       {today?.state === "active" && today.cards.length === 0 && <p className="prep-empty">Nothing left for today. The rest of the week is below.</p>}
       <div className="prep-cards">
         {today?.cards.map((c, i) => (
-          <TodayCard key={`${c.kind}-${i}`} c={c} tags={tags} onLogged={refresh} onChanged={() => refresh()} onOpenTopic={onOpenTopic} onOpenGuide={onOpenGuide} />
+          <TodayCard key={`${c.kind}-${i}`} c={c} tags={tags} onLogged={refresh} onChanged={() => refresh()} onOpenTopic={onOpenTopic} onOpenGuide={onOpenGuide} onOpenDesign={onOpenDesign} />
         ))}
       </div>
 
@@ -439,7 +446,7 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide }) 
             <h3>Study and practice</h3>
             <ul className="prep-list">
               {week.tasks.map((t) => (
-                <TaskRow key={t.id} t={t} onChanged={() => refresh()} onOpenTopic={onOpenTopic} onOpenGuide={onOpenGuide} />
+                <TaskRow key={t.id} t={t} onChanged={() => refresh()} onOpenTopic={onOpenTopic} onOpenGuide={onOpenGuide} onOpenDesign={onOpenDesign} />
               ))}
             </ul>
           </section>

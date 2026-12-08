@@ -1,0 +1,150 @@
+schemaVersion: 1
+id: url-shortener
+title: URL shortener
+minutes: 45
+level: sde2-senior
+lastVerified: 2026-12-08
+prompt: |
+  Design a service like bit.ly. A user pastes a long URL and gets back a short link such as sho.rt/aZ3kP9q. Anyone who opens the short link is sent to the long URL.
+
+  The interviewer adds, when asked: about 100 million new links a day, links are opened far more often than they are created, a link may have an expiry date, and logged-in users may pick a custom alias. Analytics (click counts) are nice to have.
+
+  Write your answer in the six parts below. Keep to the clock: when a part's time is up, move on and come back if you have time left.
+sources:
+  - title: "Alex Xu, System Design Interview: An Insider's Guide, Volume 1, chapter 8: Design a URL shortener"
+  - title: "RFC 9110, HTTP Semantics, section 15.4: redirection status codes (301, 302, 307, 308)"
+    url: https://www.rfc-editor.org/rfc/rfc9110#section-15.4
+parts:
+  - id: requirements
+    hint: "Ask about custom aliases, expiry, analytics and whether the same long URL should always get the same code. Say which way the traffic leans."
+    reference: |
+      ## In scope
+      - Create: given a long URL, return a short code. Optional custom alias (logged-in users) and optional expiry.
+      - Redirect: GET on the short link sends the browser to the long URL.
+      - Click counts per link, eventually consistent (a few minutes behind is fine).
+
+      ## Out of scope, said out loud
+      - Editing where a link points after creation, link previews, user dashboards, spam scanning beyond a blocklist check.
+
+      ## Non-functional goals
+      - Reads dominate: redirects run about 100 to 1 against creates, so the redirect path gets the most care.
+      - Redirect latency: p99 under about 50 ms at the server, because every click waits on it.
+      - Availability over consistency on the read path: a redirect that works is worth more than one that is perfectly fresh.
+      - A code, once issued, never points somewhere else, and two links never share a code.
+      - Codes should not be guessable in order, so nobody can walk every link.
+  - id: estimates
+    hint: "Turn 100 million a day into writes a second, pick a read ratio, then size storage over ten years and the code length."
+    reference: |
+      ## Traffic
+      - Writes: 100 M a day / 86,400 s is about 1,200 a second; plan for 2 to 3 times that at peak, about 3,000 a second.
+      - Reads at 100 to 1: about 120,000 redirects a second on average, about 300,000 at peak.
+
+      ## Storage
+      - Ten years: 100 M x 365 x 10 is about 365 billion links.
+      - About 500 bytes a row (long URL averages a few hundred bytes, plus code, owner, timestamps): about 180 TB. That is more than one machine, so the store must be partitioned from day one.
+
+      ## Code length
+      - Base62 (a-z, A-Z, 0-9). 62^6 is about 57 billion, too few. 62^7 is about 3.5 trillion, enough for 365 billion with room to spare. So 7 characters.
+
+      ## What the numbers force
+      - 300,000 reads a second will not all hit the database: a cache in front is required.
+      - Hot set: if 20% of a day's links get most clicks, that is 20 M x 500 B, about 10 GB. It fits in memory on a small cache cluster.
+  - id: api
+    hint: "Two calls. Decide 301 or 302 and say why. Name the error cases."
+    reference: |
+      ## Create
+      `POST /api/v1/links` with body `{ "url": "...", "alias": "optional", "expiresAt": "optional ISO time" }`
+      - 201 with `{ "code": "aZ3kP9q", "shortUrl": "https://sho.rt/aZ3kP9q", "expiresAt": ... }`
+      - 400 when the URL is not http or https, or is on the blocklist.
+      - 409 when the custom alias is taken.
+      - 429 when the caller is over its create limit (per API key or per IP for anonymous users).
+
+      ## Redirect
+      `GET /{code}`
+      - 302 Found (or 307) with a `Location` header. A 301 is permanent and cacheable by default, and browsers keep it, often for a long time, so repeat clicks may never reach us: cheaper, but click counts become wrong and an expired link can keep working in that browser. Because analytics and expiry are in scope, use 302 and let the CDN cache it briefly instead.
+      - 404 when the code does not exist, 410 Gone when it has expired.
+  - id: data
+    hint: "What is the key? What query does every redirect run? Does that query need joins?"
+    reference: |
+      ## Records
+      - `links`: code (primary key, 7 chars), long_url, owner_id (nullable), created_at, expires_at (nullable).
+      - `clicks` (analytics, separate store): code, minute bucket, count.
+
+      ## Access patterns
+      - Redirect: get one row by code. No joins, no range scans.
+      - Create: insert one row if the code is not taken.
+      - "My links" for a user: by owner_id, rare and allowed to be slower (a secondary index or a separate table).
+
+      ## Which store
+      - A key-value or wide-column store partitioned by code (DynamoDB, Cassandra) fits: single-key reads, simple horizontal scaling to 180 TB. Sharded Postgres or MySQL by hash of code also works and gives you conditional inserts with a unique key; say which you know how to run.
+      - Do not deduplicate identical long URLs by default: two users shortening the same URL may want separate expiry and separate counts. If asked, a hash of long_url per owner can find a reuse.
+  - id: design
+    hint: "Draw the write path and the read path separately. The core problem is making unique, short, non-guessable codes without a single bottleneck."
+    reference: |
+      ## Read path (the hot one)
+      Browser -> CDN or edge -> load balancer -> stateless redirect service -> cache (Redis) -> links store on a miss.
+      - Cache-aside: look up the code in Redis; on a miss read the store, fill the cache with a TTL (for example a day, capped at the link's expiry), return 302.
+      - Click events go onto a queue (Kafka) from the redirect service, fire and forget, so analytics never slows a redirect.
+
+      ## Write path
+      Client -> load balancer -> create service -> ID allocator -> links store.
+
+      ## Making codes
+      - Each create-service instance leases a block of IDs (say 1 million at a time) from a small, strongly consistent counter (one row updated in a transaction, or etcd). Inside the block it hands out numbers with no coordination.
+      - The number goes through a fixed, reversible scramble (for example multiply by a large constant that is coprime to 62^7, modulo 62^7) and is base62-encoded to 7 characters. Same uniqueness as the counter, but consecutive links do not get neighbouring codes.
+      - A crash loses the rest of a block: a gap, never a duplicate. 3.5 trillion codes can afford gaps.
+      - Custom aliases skip the allocator and use a conditional insert ("insert if code does not exist"); a clash returns 409. Reserve the 7-character space for generated codes by requiring aliases to be a different length or to contain a hyphen, so an alias never steals a future generated code.
+
+      ```python
+      ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+      SPACE = 62 ** 7
+      MULT = 1_580_030_173  # odd and not divisible by 31, so coprime to 62^7 = 2^7 * 31^7
+
+      def encode(n: int) -> str:
+          n = (n * MULT) % SPACE  # a bijection on [0, 62^7)
+          out = []
+          for _ in range(7):
+              n, r = divmod(n, 62)
+              out.append(ALPHABET[r])
+          return "".join(reversed(out))
+
+      codes = [encode(i) for i in range(1, 1001)]
+      assert len(set(codes)) == 1000 and all(len(c) == 7 for c in codes)
+      assert encode(1)[:4] != encode(2)[:4]  # neighbours do not look alike
+      ```
+
+      ## Alternatives you should be able to compare
+      - Random 7 characters plus conditional insert: no allocator, but every insert may collide and retry; the retry rate grows as the space fills (about 10% after ten years here).
+      - Hash of the long URL (MD5, first 7 chars): the same URL always maps to the same code, which fights per-user expiry, and collisions still need a retry path.
+  - id: deep-dives
+    hint: "Pick the hardest parts: a viral link, the allocator failing, partitioning 180 TB, expiry. Say what you give up each time."
+    reference: |
+      ## A viral link
+      - One code getting 50,000 clicks a second lands on one Redis shard. Let the CDN cache the 302 for a short time (for example 60 seconds with `Cache-Control: max-age=60`); most clicks never reach us. Trade-off: clicks served by the CDN are counted from CDN logs, not from our queue, and an expiry takes up to a minute to bite.
+      - On a cache miss for a hot code, many requests can hit the store at once. Use a per-key lock or request coalescing so one request refills the cache and the others wait briefly.
+
+      ## The allocator
+      - If the counter is down, creates stop when instances run out of leased IDs. With 1-million-ID blocks and about 3,000 creates a second across the fleet, each instance holds minutes of headroom. Run the counter on a small replicated store (three-node etcd or a primary with a synchronous replica). Redirects do not depend on it at all.
+
+      ## Partitioning and growth
+      - Partition the links store by hash of code. Every redirect is a single-partition read; no hot partitions from sequential IDs because codes are scrambled.
+      - Replicate each partition three ways. Reads can go to replicas: a just-created link read from a lagging replica is the one case to handle, so the create call warms the cache with the new code before it returns.
+
+      ## Expiry
+      - Check expires_at on every redirect (cheap, already in the row) and return 410. A background job deletes expired rows later, or the store's TTL feature does it. Do not reissue expired codes: an old printed link would start pointing somewhere new.
+
+      ## Abuse
+      - Rate limit creates per key and per IP, check new URLs against a malware blocklist, and let an operator disable a code (a tombstone row that the cache respects).
+rubric:
+  - { id: req-scope, part: requirements, text: "Named create and redirect, plus where custom alias, expiry and analytics stand; said at least one thing out of scope." }
+  - { id: req-nfr, part: requirements, text: "Stated the read-heavy ratio and a latency or availability goal for redirects, and that codes are unique and never repointed." }
+  - { id: est-qps, part: estimates, text: "Converted 100 M a day to about 1,200 writes a second and derived reads a second from a stated ratio, with a peak factor." }
+  - { id: est-storage, part: estimates, text: "Sized storage over years (hundreds of billions of rows, around 100+ TB) and derived 7 base62 characters from it." }
+  - { id: api-calls, part: api, text: "Gave the create call with its inputs and output, and the redirect call with a chosen status code." }
+  - { id: api-301-302, part: api, text: "Explained 301 versus 302 in terms of browser caching, analytics and expiry, and named at least two error responses (409, 410, 429, 404)." }
+  - { id: data-model, part: data, text: "Defined the links record keyed by code with long URL, owner and expiry, and kept clicks separate." }
+  - { id: data-store, part: data, text: "Chose a store from the access pattern (single-key reads, horizontal scale) and justified it, with partitioning by code." }
+  - { id: hld-paths, part: design, text: "Drew separate read and write paths, with a cache in front of the store on the read path and analytics off the request path." }
+  - { id: hld-codes, part: design, text: "Gave a code scheme that guarantees uniqueness without a per-request bottleneck (leased ID blocks, scrambled), and compared it with random or hash codes." }
+  - { id: dd-hot, part: deep-dives, text: "Handled a hot link: CDN or edge caching and stampede protection on cache misses, with the trade-off on counts or expiry." }
+  - { id: dd-failure, part: deep-dives, text: "Covered at least one failure or growth case (allocator down, replica lag after create, partitioning, expiry cleanup) with what is given up." }
