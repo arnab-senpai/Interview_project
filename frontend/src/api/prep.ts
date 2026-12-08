@@ -32,6 +32,7 @@ export interface PrepProblem {
   patternId: string;
   patternTitle: string;
   url: string;
+  primerId?: string | null;
   attempts?: number;
   lastResult?: PrepResult;
   lastOn?: string;
@@ -48,6 +49,7 @@ export interface PrepTask {
   title: string;
   minutes: number;
   topicId: string | null;
+  guideId: string | null;
   language: "python" | "java";
   javaReason: string | null;
   done?: boolean;
@@ -110,7 +112,7 @@ export interface PrepWeek {
   dsa: {
     target: number;
     done: number;
-    patterns: Array<{ id: string; title: string; signal: string; problems: PrepProblem[] }>;
+    patterns: Array<{ id: string; title: string; signal: string; primerId: string | null; problems: PrepProblem[] }>;
     pool: PrepProblem[];
   };
   tasks: PrepTask[];
@@ -135,7 +137,23 @@ export interface AttemptLogged {
   retired: boolean;
 }
 
+export interface PrepGuide {
+  id: string;
+  title: string;
+  track: "dsa" | "lld" | "hld";
+  kind: "primer" | "chapter" | "problem" | "template";
+  minutes: number;
+  summary: string;
+  language: "python" | "java";
+  javaReason: string | null;
+  patternId: string | null;
+  sources: Array<{ title: string; url: string | null }>;
+  lastVerified: string;
+  body: string;
+}
+
 export const prepApi = {
+  guide: (id: string) => fetchJson<PrepGuide>(`/api/prep/guides/${encodeURIComponent(id)}`),
   plan: () => fetchJson<PrepPlanResponse>("/api/prep/plan"),
   savePlan: (body: Partial<Pick<PrepPlan, "startDate" | "hoursPerWeek" | "level" | "language">>) =>
     fetchJson<PrepPlan>("/api/prep/plan", { method: "PUT", body: JSON.stringify(body) }),

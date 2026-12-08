@@ -175,3 +175,33 @@ def test_tasks_and_validation(client: TestClient) -> None:
     bad = client.post("/api/prep/problems/two-sum/attempts", headers=h, json={"minutes": 5, "result": "clean", "mistake": "typo"})
     assert bad.status_code == 400
     assert client.get("/api/prep/today").status_code == 401
+
+
+def test_guides_load_and_their_code_runs(client: TestClient) -> None:
+    """Every Python block in a guide runs, and the guide's own tests pass, so the study material stays correct."""
+    import re
+    import sys
+    import types
+
+    content = load_prep()
+    assert {"dsa-arrays-hashing", "dsa-two-pointers", "dsa-sliding-window", "dsa-stack", "lld-solid",
+            "lld-problem-template", "lld-vending-machine"} <= set(content.guides)
+    for gid, g in content.guides.items():
+        mod = types.ModuleType(f"guide_{gid.replace('-', '_')}")
+        sys.modules[mod.__name__] = mod  # dataclasses look their module up by name
+        try:
+            for code in re.findall(r"```python\n(.*?)```", g.body, re.S):
+                exec(compile(code, f"<{gid}>", "exec"), mod.__dict__)  # noqa: S102 - our own reviewed content
+        finally:
+            del sys.modules[mod.__name__]
+
+    h, _ = _signup(client, "reader")
+    client.put("/api/prep/plan", headers=h, json={"startDate": _this_monday().isoformat()})
+    g = client.get("/api/prep/guides/dsa-arrays-hashing", headers=h).json()
+    assert g["patternId"] == "arrays-hashing" and "```python" in g["body"] and g["sources"]
+    assert client.get("/api/prep/guides/nope", headers=h).status_code == 404
+    week = client.get("/api/prep/week?n=1", headers=h).json()
+    assert week["dsa"]["patterns"][0]["primerId"] == "dsa-arrays-hashing"
+    assert next(t for t in week["tasks"] if t["id"] == "w1-lld-oop")["guideId"] == "lld-oop-pillars"
+    listing = client.get("/api/prep/guides", headers=h).json()["guides"]
+    assert all("body" not in x for x in listing)

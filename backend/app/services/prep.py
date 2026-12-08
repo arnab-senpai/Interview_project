@@ -257,7 +257,7 @@ def week_view(user_id: str, plan: dict[str, Any], n: int, now: datetime | None =
     for p in content.dsa.patterns:
         if p.week != n:
             continue
-        patterns.append({"id": p.id, "title": p.title, "signal": p.signal,
+        patterns.append({"id": p.id, "title": p.title, "signal": p.signal, "primerId": content.primers.get(p.id),
                          "problems": [{**content.problem_json(pr.id), **status.get(pr.id, {})} for pr in p.problems]})
     tasks = []
     for t in w.tasks:
@@ -280,7 +280,7 @@ def dsa_view(user_id: str, now: datetime | None = None) -> dict[str, Any]:
     today = user_today(user_id, now)
     status = _problem_status(content, _attempts(user_id), _resolves(user_id), today)
     return {
-        "patterns": [{"id": p.id, "title": p.title, "week": p.week, "signal": p.signal,
+        "patterns": [{"id": p.id, "title": p.title, "week": p.week, "signal": p.signal, "primerId": content.primers.get(p.id),
                       "problems": [{**content.problem_json(pr.id), **status.get(pr.id, {})} for pr in p.problems]}
                      for p in content.dsa.patterns],
         "mistakeTags": [m.model_dump() for m in content.plan.mistake_tags],

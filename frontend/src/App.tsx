@@ -43,6 +43,7 @@ import { PracticeAndDdiaView } from "./components/PracticeAndDdiaView";
 import { SearchModal } from "./components/SearchModal";
 import { LandingView } from "./components/LandingView";
 import { LearnHome } from "./components/LearnHome";
+import { GuideView } from "./components/GuideView";
 import { PlanView } from "./components/PlanView";
 import { QuickCheckView } from "./components/QuickCheckView";
 import { ReviewView } from "./components/ReviewView";
@@ -508,6 +509,14 @@ export function App() {
                     setChapterInputs(null);
                     navigate({ name: "chapter", topicId: id });
                   }}
+                  onOpenGuide={(id) => navigate({ name: "guide", id })}
+                />
+              ) : route.name === "guide" ? (
+                <GuideView
+                  key={route.id}
+                  guideId={route.id}
+                  onBack={() => navigate({ name: "plan" })}
+                  onOpenGuide={(id) => navigate({ name: "guide", id })}
                 />
               ) : route.name === "learn" ? (
                 <LearnHome

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
  * so every screen gets a real URL: refresh keeps your place, Back works, steps can be shared.
  *
  *   /plan                          the 12-week interview plan (home)
+ *   /plan/guide/:id                a pattern primer, LLD chapter or LLD problem
  *   /learn                         the HLD path
  *   /learn/:topicId[/:stepKey]     a chapter, optionally at one step
  *   /welcome                       the three onboarding questions
@@ -20,6 +21,7 @@ export type LibraryTab = "topics" | "designs" | "reading" | "playground";
 
 export type Route =
   | { name: "plan" }
+  | { name: "guide"; id: string }
   | { name: "learn" }
   | { name: "chapter"; topicId: string; stepKey?: string }
   | { name: "welcome" }
@@ -38,7 +40,7 @@ export function parseRoute(pathname: string, search = ""): Route {
   switch (head) {
     case undefined:
     case "plan":
-      return { name: "plan" };
+      return a === "guide" && b ? { name: "guide", id: b } : { name: "plan" };
     case "learn":
       return a ? { name: "chapter", topicId: a, stepKey: b } : { name: "learn" };
     case "review": {
@@ -69,6 +71,8 @@ export function routeToPath(r: Route): string {
   switch (r.name) {
     case "plan":
       return "/plan";
+    case "guide":
+      return `/plan/guide/${enc(r.id)}`;
     case "learn":
       return "/learn";
     case "chapter":
@@ -93,6 +97,7 @@ export function routeToPath(r: Route): string {
 /** The tab a route belongs to, for the top navigation. */
 export function navKey(r: Route): "plan" | "learn" | "review" | "library" | "notes" | "feedback" {
   if (r.name === "chapter" || r.name === "welcome" || r.name === "check" || r.name === "drill") return "learn";
+  if (r.name === "guide") return "plan";
   return r.name;
 }
 

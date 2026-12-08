@@ -2056,3 +2056,27 @@ svg text.mono,
 .skip-link:focus { top: 10px; }
 #main-content:focus { outline: none; }
 .nav-pill:focus-visible, .icon-btn:focus-visible, .btn-primary:focus-visible, .btn-secondary:focus-visible, .chip-btn:focus-visible, .link-btn:focus-visible, .brand-block:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ───────────────────────── Guide pages (primers, LLD chapters and problems) ───────────────────────── */
+.guide-article { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+.guide-back { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin-bottom: 6px; }
+.guide-title { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 700; color: var(--ink-primary); }
+.guide-summary { margin: 0 0 6px; font-size: 16px; line-height: 1.55; color: var(--ink-secondary); }
+.guide-tip { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); font-size: 14px; color: var(--ink-primary); }
+.guide-tip .link-btn { font-size: 14px; }
+.guide-body { border-top: 1px solid var(--border-soft); margin-top: 8px; padding-top: 8px; }
+.guide-body p, .guide-body li { font-size: 15px !important; line-height: 1.7 !important; color: var(--ink-primary) !important; }
+.guide-body h3 { font-family: inherit !important; font-size: 20px !important; font-weight: 650; margin: 28px 0 8px !important; }
+.guide-body h4 { font-family: inherit !important; font-size: 16px !important; font-weight: 650; margin: 18px 0 6px !important; color: var(--ink-primary) !important; }
+.guide-body pre, .guide-body code { font-size: 13px !important; }
+.guide-body table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.guide-body th, .guide-body td { padding: 6px 10px !important; font-size: 13.5px !important; text-align: left; vertical-align: top; }
+.guide-sources { margin-top: 24px; border-top: 1px solid var(--border-soft); padding-top: 12px; font-size: 13px; color: var(--ink-muted); }
+.guide-sources-head { font-weight: 600; margin-bottom: 4px; }
+.guide-sources ul { margin: 0; padding-left: 18px; }
+.guide-sources a { color: var(--accent); }
+.prep-primer-links { display: flex; flex-wrap: wrap; gap: 12px; }
+.prep-primer-links .link-btn, .prep-primer-btn { font-size: 13px; }
+.prep-primer-btn { margin-left: 10px; font-weight: 500; }
+.guide-body th { position: static !important; }
+.guide-body pre, .guide-body code, .guide-body .mono { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }

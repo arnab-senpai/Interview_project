@@ -18,6 +18,8 @@ import {
 interface PlanViewProps {
   /** Open a chapter or design of this app that a task points at. */
   onOpenTopic: (topicId: string) => void;
+  /** Open a primer, LLD chapter or LLD problem page. */
+  onOpenGuide: (guideId: string) => void;
 }
 
 const RESULT_LABEL: Record<PrepResult, string> = {
@@ -210,7 +212,12 @@ function ProblemRow({ p, tags, onLogged }: { p: PrepProblem; tags: MistakeTag[];
   );
 }
 
-function TaskRow({ t, onChanged, onOpenTopic }: { t: PrepTask; onChanged: () => void; onOpenTopic: (id: string) => void }) {
+function TaskRow({ t, onChanged, onOpenTopic, onOpenGuide }: {
+  t: PrepTask;
+  onChanged: () => void;
+  onOpenTopic: (id: string) => void;
+  onOpenGuide: (id: string) => void;
+}) {
   const [asking, setAsking] = useState(false);
   const set = async (done: boolean, confidence: PrepConfidence | null = null) => {
     setAsking(false);
@@ -238,9 +245,9 @@ function TaskRow({ t, onChanged, onOpenTopic }: { t: PrepTask; onChanged: () => 
           </span>
         )}
         <span className="prep-task-min">{t.minutes} min</span>
-        {t.topicId && (
-          <button className="btn-secondary prep-log-btn" onClick={() => onOpenTopic(t.topicId!)}>
-            Open
+        {(t.guideId || t.topicId) && (
+          <button className="btn-secondary prep-log-btn" onClick={() => (t.guideId ? onOpenGuide(t.guideId) : onOpenTopic(t.topicId!))}>
+            {t.guideId ? "Read" : "Open"}
           </button>
         )}
       </div>
@@ -260,13 +267,15 @@ function TaskRow({ t, onChanged, onOpenTopic }: { t: PrepTask; onChanged: () => 
   );
 }
 
-function TodayCard({ c, tags, onLogged, onChanged, onOpenTopic }: {
+function TodayCard({ c, tags, onLogged, onChanged, onOpenTopic, onOpenGuide }: {
   c: PrepCard;
   tags: MistakeTag[];
   onLogged: (msg: string) => void;
   onChanged: () => void;
   onOpenTopic: (id: string) => void;
+  onOpenGuide: (id: string) => void;
 }) {
+  const primers = Array.from(new Set((c.problems ?? []).map((p) => p.primerId).filter((x): x is string => Boolean(x))));
   return (
     <section className="card prep-card" data-kind={c.kind}>
       <header className="prep-card-head">
@@ -281,6 +290,15 @@ function TodayCard({ c, tags, onLogged, onChanged, onOpenTopic }: {
           <Clock size={13} aria-hidden /> {c.minutes} min
         </span>
       </header>
+      {primers.length > 0 && c.kind === "dsa" && (
+        <div className="prep-primer-links">
+          {primers.map((id) => (
+            <button key={id} className="link-btn" onClick={() => onOpenGuide(id)}>
+              Read the primer first: {c.problems?.find((p) => p.primerId === id)?.patternTitle}
+            </button>
+          ))}
+        </div>
+      )}
       {c.problems && (
         <ul className="prep-list">
           {c.problems.map((p) => (
@@ -291,7 +309,7 @@ function TodayCard({ c, tags, onLogged, onChanged, onOpenTopic }: {
       {c.tasks && (
         <ul className="prep-list">
           {c.tasks.map((t) => (
-            <TaskRow key={t.id} t={t} onChanged={onChanged} onOpenTopic={onOpenTopic} />
+            <TaskRow key={t.id} t={t} onChanged={onChanged} onOpenTopic={onOpenTopic} onOpenGuide={onOpenGuide} />
           ))}
         </ul>
       )}
@@ -299,7 +317,7 @@ function TodayCard({ c, tags, onLogged, onChanged, onOpenTopic }: {
   );
 }
 
-export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic }) => {
+export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide }) => {
   const [plan, setPlan] = useState<PrepPlanResponse | null>(null);
   const [today, setToday] = useState<PrepToday | null>(null);
   const [week, setWeek] = useState<PrepWeek | null>(null);
@@ -394,7 +412,7 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic }) => {
       {today?.state === "active" && today.cards.length === 0 && <p className="prep-empty">Nothing left for today. The rest of the week is below.</p>}
       <div className="prep-cards">
         {today?.cards.map((c, i) => (
-          <TodayCard key={`${c.kind}-${i}`} c={c} tags={tags} onLogged={refresh} onChanged={() => refresh()} onOpenTopic={onOpenTopic} />
+          <TodayCard key={`${c.kind}-${i}`} c={c} tags={tags} onLogged={refresh} onChanged={() => refresh()} onOpenTopic={onOpenTopic} onOpenGuide={onOpenGuide} />
         ))}
       </div>
 
@@ -421,7 +439,7 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic }) => {
             <h3>Study and practice</h3>
             <ul className="prep-list">
               {week.tasks.map((t) => (
-                <TaskRow key={t.id} t={t} onChanged={() => refresh()} onOpenTopic={onOpenTopic} />
+                <TaskRow key={t.id} t={t} onChanged={() => refresh()} onOpenTopic={onOpenTopic} onOpenGuide={onOpenGuide} />
               ))}
             </ul>
           </section>
@@ -431,7 +449,14 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic }) => {
             </h3>
             {week.dsa.patterns.map((p) => (
               <div key={p.id} className="prep-pattern">
-                <div className="prep-pattern-title">{p.title}</div>
+                <div className="prep-pattern-title">
+                  {p.title}
+                  {p.primerId && (
+                    <button className="link-btn prep-primer-btn" onClick={() => onOpenGuide(p.primerId!)}>
+                      Read the primer
+                    </button>
+                  )}
+                </div>
                 <p className="prep-pattern-signal">{p.signal}</p>
                 <ul className="prep-list">
                   {p.problems.map((pr) => (

@@ -107,6 +107,19 @@ def post_attempt(problem_id: str, payload: AttemptIn, user: dict = Depends(requi
     return prep.log_attempt(user["id"], problem_id, payload.minutes, payload.result, payload.mistake, payload.note)
 
 
+@router.get("/guides")
+def list_guides(user: dict = Depends(require_user)) -> dict:
+    return {"guides": [g.json(with_body=False) for g in get_prep().guides.values()]}
+
+
+@router.get("/guides/{guide_id}")
+def get_guide(guide_id: str, user: dict = Depends(require_user)) -> dict:
+    g = get_prep().guides.get(guide_id)
+    if not g:
+        raise HTTPException(status_code=404, detail="Unknown guide")
+    return g.json()
+
+
 @router.put("/tasks/{task_id}")
 def put_task(task_id: str, payload: TaskIn, user: dict = Depends(require_user)) -> dict:
     if task_id not in get_prep().tasks:
