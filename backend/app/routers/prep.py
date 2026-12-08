@@ -23,6 +23,7 @@ class PlanIn(BaseModel):
     hours_per_week: float | None = Field(default=None, alias="hoursPerWeek", ge=3, le=60)
     level: Level | None = None
     language: Literal["python", "java"] | None = None
+    interview_date: date | None = Field(default=None, alias="interviewDate")
 
     model_config = {"populate_by_name": True}
 
@@ -60,7 +61,8 @@ def _plan_or_404(user_id: str) -> dict:
 def get_plan(user: dict = Depends(require_user)) -> dict:
     content = get_prep()
     plan = prep.get_plan(user["id"])
-    weeks = [{"week": w.week, "phase": w.phase, "focus": w.focus, "dsaTarget": w.dsa_target, "mixed": w.mixed,
+    weeks = [{"week": w.week, "phase": w.phase, "focus": w.focus,
+              "dsaTarget": prep.target(plan, w.week) if plan else w.dsa_target, "mixed": w.mixed,
               "tasks": len(w.tasks)} for w in content.plan.weeks]
     out = {"plan": plan, "title": content.plan.title, "defaults": content.plan.defaults.model_dump(by_alias=True),
            "weeks": weeks}
@@ -77,7 +79,12 @@ def get_plan(user: dict = Depends(require_user)) -> dict:
 
 @router.put("/plan")
 def put_plan(payload: PlanIn, user: dict = Depends(require_user)) -> dict:
-    return prep.save_plan(user["id"], payload.start_date, payload.hours_per_week, payload.level, payload.language)
+    # interviewDate: absent keeps the saved one, null clears it.
+    extra = {"interview": payload.interview_date} if "interview_date" in payload.model_fields_set else {}
+    start = payload.start_date
+    if payload.interview_date and payload.interview_date <= (start or user_today(user["id"])):
+        raise HTTPException(status_code=400, detail="The interview date must be after the plan starts")
+    return prep.save_plan(user["id"], start, payload.hours_per_week, payload.level, payload.language, **extra)
 
 
 @router.post("/plan/pause")

@@ -454,3 +454,41 @@ def test_replan_moves_the_first_unfinished_week_to_this_week(client: TestClient)
     assert client.get("/api/prep/plan", headers=h).json()["currentWeek"] == 1
     again = client.post("/api/prep/plan/replan", headers=h).json()
     assert again["movedWeeks"] == 0
+
+
+def test_layout_stretches_for_few_hours_and_trims_for_a_near_interview() -> None:
+    start = date(2027, 1, 4)
+    designed = prep.layout(start, 15, None)
+    assert designed["totalDays"] == 84 and designed["problemsCut"] == 0 and designed["fits"]
+    slow = prep.layout(start, 8, None)
+    assert 84 < slow["totalDays"] <= 168 and slow["fits"]
+    soon = prep.layout(start, 15, start + timedelta(weeks=8))
+    assert soon["totalDays"] == 56 and soon["problemsCut"] > 0
+    content = load_prep()
+    for w in content.plan.weeks:  # only the mixed weeks' stretch problems are ever cut
+        assert soon["dsaTargets"][w.week] == w.dsa_target or w.mixed
+    assert not prep.layout(start, 5, start + timedelta(weeks=5))["fits"]
+
+
+def test_stretched_stages_cover_every_day_once() -> None:
+    plan = {"startDate": "2027-01-04", "totalDays": 133}
+    seen = []
+    for n in range(1, 13):
+        a, b = prep.week_dates(plan, n)
+        assert prep.week_number(plan, a) == n and prep.week_number(plan, b) == n
+        seen.append((a, b))
+    assert all(seen[i][1] + timedelta(days=1) == seen[i + 1][0] for i in range(11))
+    assert (seen[-1][1] - seen[0][0]).days + 1 == 133
+
+
+def test_interview_date_is_saved_kept_and_cleared(client: TestClient) -> None:
+    h, _ = _signup(client, "interviewee")
+    start = _this_monday()
+    p = client.put("/api/prep/plan", headers=h, json={"startDate": start.isoformat(), "interviewDate": (start + timedelta(weeks=9)).isoformat()}).json()
+    assert p["interviewDate"] and p["totalDays"] == 63 and p["problemsCut"] > 0
+    p = client.put("/api/prep/plan", headers=h, json={"hoursPerWeek": 20}).json()
+    assert p["interviewDate"] and p["hoursPerWeek"] == 20
+    p = client.put("/api/prep/plan", headers=h, json={"interviewDate": None}).json()
+    assert p["interviewDate"] is None and p["totalDays"] == 84
+    bad = client.put("/api/prep/plan", headers=h, json={"startDate": start.isoformat(), "interviewDate": start.isoformat()})
+    assert bad.status_code == 400

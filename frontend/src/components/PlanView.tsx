@@ -29,6 +29,7 @@ function SetupCard({ defaults, current, onSaved, onCancel }: { defaults: PrepPla
   const [hours, setHours] = useState(current?.hoursPerWeek ?? defaults.hoursPerWeek);
   const [level, setLevel] = useState<PrepPlan["level"]>(current?.level ?? "sde2-senior");
   const [language, setLanguage] = useState<PrepPlan["language"]>(current?.language ?? "python");
+  const [interview, setInterview] = useState(current?.interviewDate ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,7 +37,7 @@ function SetupCard({ defaults, current, onSaved, onCancel }: { defaults: PrepPla
     setBusy(true);
     setError(null);
     try {
-      await prepApi.savePlan({ startDate: start, hoursPerWeek: hours, level, language });
+      await prepApi.savePlan({ startDate: start, hoursPerWeek: hours, level, language, interviewDate: interview || null });
       onSaved();
     } catch (e) {
       setError((e as Error).message);
@@ -63,6 +64,10 @@ function SetupCard({ defaults, current, onSaved, onCancel }: { defaults: PrepPla
           <input type="number" min={3} max={60} value={hours} onChange={(e) => setHours(Number(e.target.value))} />
         </label>
         <label>
+          <span>Interview date (optional)</span>
+          <input type="date" value={interview} min={start} onChange={(e) => setInterview(e.target.value)} />
+        </label>
+        <label>
           <span>Target level</span>
           <select value={level} onChange={(e) => setLevel(e.target.value as PrepPlan["level"])}>
             <option value="sde1">SDE-1</option>
@@ -78,7 +83,10 @@ function SetupCard({ defaults, current, onSaved, onCancel }: { defaults: PrepPla
           </select>
         </label>
       </div>
-      <p className="prep-note">LLD concurrency tasks use Java whatever you pick here; each says why.</p>
+      <p className="prep-note">
+        The plan fits your hours: with fewer hours it takes longer than 12 weeks. With an interview date it ends before that day,
+        dropping stretch problems if it has to, and tells you what it dropped. LLD concurrency tasks use Java whatever you pick here.
+      </p>
       {error && <p className="prep-error">{error}</p>}
       <div className="learn-next-actions">
         <button className="btn-primary learn-next-btn" onClick={save} disabled={busy}>

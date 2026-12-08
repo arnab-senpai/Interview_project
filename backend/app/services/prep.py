@@ -26,7 +26,10 @@ from backend.app.db.database import get_conn, user_today, utc_now_iso
 Result = Literal["clean", "hint", "solution", "failed"]
 Confidence = Literal["shaky", "ok", "solid"]
 
-PLAN_WEEKS = 12
+PLAN_WEEKS = 12  # stages of the plan ("week 1".."week 12"); on the calendar each may be shorter or longer
+MAX_STAGE_DAYS = 14  # with time to spare a stage stretches up to two calendar weeks
+MIN_PLAN_DAYS = 28  # an interview sooner than four weeks out is too close to plan for
+RESOLVE_OVERHEAD = 1.15  # re-solves add about 15% on top of new work
 NEW_PROBLEM_MINUTES = 25
 RESOLVE_MINUTES = 15
 RESULT_SCORE = {"clean": 1.0, "hint": 0.6, "solution": 0.2, "failed": 0.0}
@@ -52,6 +55,49 @@ def _paused_weeks(paused_on: str | None, today: date) -> int:
     return max(0, (_monday(today) - _monday(date.fromisoformat(paused_on))).days // 7)
 
 
+def stage_minutes(content: PrepContent, targets: dict[int, int] | None = None) -> dict[int, float]:
+    """Minutes each stage of the plan needs: its tasks, its new problems, and re-solves on top."""
+    out = {}
+    for w in content.plan.weeks:
+        goal = targets[w.week] if targets else w.dsa_target
+        out[w.week] = (sum(t.minutes for t in w.tasks) + goal * NEW_PROBLEM_MINUTES) * RESOLVE_OVERHEAD
+    return out
+
+
+def layout(start: date, hours: float, interview: date | None, content: PrepContent | None = None) -> dict[str, Any]:
+    """Fit the 12 stages to the learner's hours and, when given, their interview date.
+
+    - Enough hours: 12 calendar weeks, the designed pace.
+    - Fewer hours: the plan stretches (each stage up to two weeks) until the work fits the hours.
+    - An interview date sooner than that: the plan squeezes into the days left; if the hours still do not
+      cover it, stretch problems in the mixed weeks are dropped (latest first) and the cut is reported.
+    Core problems and tasks are never dropped: when they alone do not fit, ``fits`` is false and
+    ``hoursNeeded`` says how many hours a week would."""
+    content = content or get_prep()
+    base_targets = {w.week: w.dsa_target for w in content.plan.weeks}
+    need = sum(stage_minutes(content).values())
+    per_week = max(1.0, hours) * 60
+    days = 7 * min(PLAN_WEEKS * MAX_STAGE_DAYS // 7, max(PLAN_WEEKS, math.ceil(need / per_week)))
+    targets = dict(base_targets)
+    cut = 0
+    if interview is not None:
+        available = (interview - start).days  # the interview day itself is not a study day
+        if available < days:
+            days = max(MIN_PLAN_DAYS, available)
+            capacity = days / 7 * per_week
+            over = need - capacity
+            saves = NEW_PROBLEM_MINUTES * RESOLVE_OVERHEAD
+            for w in sorted((w for w in content.plan.weeks if w.mixed), key=lambda w: -w.week):
+                while over > 0 and targets[w.week] > 0:
+                    targets[w.week] -= 1
+                    cut += 1
+                    over -= saves
+    need_after = sum(stage_minutes(content, targets).values())
+    hours_needed = math.ceil(need_after / (days / 7) / 60)
+    return {"totalDays": days, "weeks": round(days / 7, 1), "dsaTargets": targets, "problemsCut": cut,
+            "hoursNeeded": hours_needed, "fits": hours_needed <= hours + 0.01}
+
+
 def get_plan(user_id: str, now: datetime | None = None) -> dict[str, Any] | None:
     """The learner's plan. While paused, dates are shown as if the plan resumed today, so the week does not move."""
     with get_conn() as conn:
@@ -59,9 +105,15 @@ def get_plan(user_id: str, now: datetime | None = None) -> dict[str, Any] | None
     if not row:
         return None
     paused_on = row["paused_on"]
-    start = date.fromisoformat(row["start_date"]) + timedelta(weeks=_paused_weeks(paused_on, user_today(user_id, now)))
-    return {"planId": row["plan_id"], "startDate": start.isoformat(), "endDate": (start + timedelta(days=7 * PLAN_WEEKS - 1)).isoformat(),
-            "hoursPerWeek": row["hours_per_week"], "level": row["level"], "language": row["language"], "pausedOn": paused_on}
+    shift = _paused_weeks(paused_on, user_today(user_id, now))
+    start = date.fromisoformat(row["start_date"]) + timedelta(weeks=shift)
+    interview = date.fromisoformat(row["interview_date"]) if row["interview_date"] else None
+    # A break pushes the start later, but the interview stays put: the plan squeezes, as it would for a later start.
+    fit = layout(start, row["hours_per_week"], interview)
+    return {"planId": row["plan_id"], "startDate": start.isoformat(),
+            "endDate": (start + timedelta(days=fit["totalDays"] - 1)).isoformat(),
+            "hoursPerWeek": row["hours_per_week"], "level": row["level"], "language": row["language"], "pausedOn": paused_on,
+            "interviewDate": row["interview_date"], **fit}
 
 
 def pause_plan(user_id: str, now: datetime | None = None) -> dict[str, Any]:
@@ -104,12 +156,12 @@ def replan(user_id: str, now: datetime | None = None) -> dict[str, Any]:
     for n in range(1, current):
         w = content.weeks[n]
         solved = sum(1 for pid in _week_problem_pool(content, n) if pid in tried)
-        if any(t.id not in done for t in w.tasks) or solved < w.dsa_target:
+        if any(t.id not in done for t in w.tasks) or solved < target(plan, n):
             first = n
             break
     moved = current - first
     if moved:
-        start = _monday(today) - timedelta(weeks=first - 1)
+        start = _monday(today) - timedelta(days=(first - 1) * _total_days(plan) // PLAN_WEEKS)
         with get_conn() as conn:
             conn.execute("UPDATE prep_plans SET start_date = ?, updated_at = ? WHERE user_id = ?",
                          (start.isoformat(), utc_now_iso(), user_id))
@@ -118,8 +170,12 @@ def replan(user_id: str, now: datetime | None = None) -> dict[str, Any]:
     return {"plan": plan, "movedWeeks": moved, "week": first}
 
 
+_KEEP: Any = object()
+
+
 def save_plan(user_id: str, start: date | None, hours: float | None, level: str | None, language: str | None,
-              now: datetime | None = None) -> dict[str, Any]:
+              now: datetime | None = None, interview: date | None | Any = _KEEP) -> dict[str, Any]:
+    """Create or change the plan. ``interview`` left out keeps the saved date; None clears it."""
     content = get_prep()
     d = content.plan.defaults
     current = get_plan(user_id)
@@ -129,6 +185,8 @@ def save_plan(user_id: str, start: date | None, hours: float | None, level: str 
     hours = hours if hours is not None else (current["hoursPerWeek"] if current else d.hours_per_week)
     level = level or (current["level"] if current else d.level)
     language = language or (current["language"] if current else d.language)
+    if interview is _KEEP:
+        interview = date.fromisoformat(current["interviewDate"]) if current and current.get("interviewDate") else None
     stamp = utc_now_iso()
     with get_conn() as conn:
         conn.execute(
@@ -138,6 +196,8 @@ def save_plan(user_id: str, start: date | None, hours: float | None, level: str 
             " updated_at = excluded.updated_at",
             (user_id, content.plan.id, start.isoformat(), hours, level, language, stamp, stamp),
         )
+        conn.execute("UPDATE prep_plans SET interview_date = ? WHERE user_id = ?",
+                     (interview.isoformat() if interview else None, user_id))
         # Setting up the plan is the onboarding now: never send this learner to the old questions.
         conn.execute("UPDATE users SET onboarded_at = COALESCE(onboarded_at, ?) WHERE id = ?", (stamp, user_id))
     plan = get_plan(user_id)
@@ -145,17 +205,38 @@ def save_plan(user_id: str, start: date | None, hours: float | None, level: str 
     return plan
 
 
-def week_number(plan: dict[str, Any], day: date) -> int:
-    """1-based week of the plan that holds ``day``; 0 before the start, 13 after the end."""
-    start = date.fromisoformat(plan["startDate"])
-    if day < start:
-        return 0
-    return min(PLAN_WEEKS + 1, (day - start).days // 7 + 1)
+def _total_days(plan: dict[str, Any]) -> int:
+    return int(plan.get("totalDays") or 7 * PLAN_WEEKS)
 
 
 def week_dates(plan: dict[str, Any], n: int) -> tuple[date, date]:
-    start = date.fromisoformat(plan["startDate"]) + timedelta(days=7 * (n - 1))
-    return start, start + timedelta(days=6)
+    """Calendar days of stage n: the plan's days split evenly over its 12 stages (7 each at the designed pace)."""
+    start = date.fromisoformat(plan["startDate"])
+    total = _total_days(plan)
+    a = start + timedelta(days=(n - 1) * total // PLAN_WEEKS)
+    b = start + timedelta(days=n * total // PLAN_WEEKS - 1)
+    return a, b
+
+
+def week_number(plan: dict[str, Any], day: date) -> int:
+    """1-based stage of the plan that holds ``day``; 0 before the start, 13 after the end."""
+    start = date.fromisoformat(plan["startDate"])
+    if day < start:
+        return 0
+    offset = (day - start).days
+    total = _total_days(plan)
+    if offset >= total:
+        return PLAN_WEEKS + 1
+    n = 1
+    while n < PLAN_WEEKS and offset >= n * total // PLAN_WEEKS:
+        n += 1
+    return n
+
+
+def target(plan: dict[str, Any], n: int) -> int:
+    """Stage n's new-problem target after any trimming for the interview date."""
+    targets = plan.get("dsaTargets") or {}
+    return int(targets[n]) if n in targets else get_prep().weeks[n].dsa_target
 
 
 def day_minutes(plan: dict[str, Any], day: date, content: PrepContent) -> int:
@@ -284,7 +365,7 @@ def readiness(user_id: str, plan: dict[str, Any], today: date, content: PrepCont
     done = _tasks_done(user_id)
     wk = week_number(plan, today)
 
-    total_dsa = sum(w.dsa_target for w in content.plan.weeks)
+    total_dsa = sum(target(plan, w.week) for w in content.plan.weeks)
     attempted = {a["problem_id"] for a in attempts}
     recent = attempts[-QUALITY_WINDOW:]
     dsa_quality = sum(RESULT_SCORE[a["result"]] for a in recent) / len(recent) if recent else None
@@ -292,10 +373,10 @@ def readiness(user_id: str, plan: dict[str, Any], today: date, content: PrepCont
     expected_dsa = 0.0
     for w in content.plan.weeks:
         if w.week < wk:
-            expected_dsa += w.dsa_target
+            expected_dsa += target(plan, w.week)
         elif w.week == wk:
-            a, _ = week_dates(plan, wk)
-            expected_dsa += w.dsa_target * min(1.0, ((today - a).days + 1) / 7)
+            a, b = week_dates(plan, wk)
+            expected_dsa += target(plan, w.week) * min(1.0, ((today - a).days + 1) / ((b - a).days + 1))
     tracks: dict[str, Any] = {
         "dsa": {"coverage": round(dsa_cov, 3), "quality": None if dsa_quality is None else round(dsa_quality, 3),
                 "readiness": round(100 * dsa_cov * (dsa_quality if dsa_quality is not None else 0)),
@@ -339,7 +420,7 @@ def week_view(user_id: str, plan: dict[str, Any], n: int, now: datetime | None =
     return {
         "week": n, "phase": w.phase, "focus": w.focus, "startDate": a.isoformat(), "endDate": b.isoformat(),
         "mixed": w.mixed,
-        "dsa": {"target": w.dsa_target, "done": _new_in_range(attempts, a, b), "patterns": patterns,
+        "dsa": {"target": target(plan, n), "done": _new_in_range(attempts, a, b), "patterns": patterns,
                 "pool": [] if not w.mixed else [{**content.problem_json(pid), **status.get(pid, {})}
                                                 for pid in _week_problem_pool(content, n)]},
         "tasks": tasks,
@@ -424,11 +505,11 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None) 
     else:
         days_left = sum(1 for i in range((b - today).days + 1)
                         if (today + timedelta(days=i)).weekday() != content.plan.defaults.buffer_weekday)
-        need = max(0, w.dsa_target - done_this_week)
+        need = max(0, target(plan, wk) - done_this_week)
         per_day = math.ceil(need / max(1, days_left)) if need else 0
         per_day = min(per_day, max(1, int(left * 0.6) // NEW_PROBLEM_MINUTES)) if per_day else 0
         picks = week_pool[:per_day]
-        reason = f"{done_this_week} of {w.dsa_target} new problems done this week"
+        reason = f"{done_this_week} of {target(plan, wk)} new problems done this week"
     if picks:
         mins = NEW_PROBLEM_MINUTES * len(picks)
         cards.append({"kind": "dsa", "title": f"Solve {len(picks)} new problem{'s' if len(picks) != 1 else ''}",
@@ -459,7 +540,7 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None) 
                       "minutes": sum(p["minutes"] for p in picked), "tasks": picked})
 
     return {**base, "state": "active", "isBuffer": is_buffer, "cards": cards, "minutesLeft": max(0, left),
-            "weekProgress": {"dsaDone": done_this_week, "dsaTarget": w.dsa_target,
+            "weekProgress": {"dsaDone": done_this_week, "dsaTarget": target(plan, wk),
                              "tasksDone": sum(1 for t in w.tasks if t.id in done), "tasksTotal": len(w.tasks)},
             "backlog": {"problems": len(backlog), "tasks": len(overdue)}}
 
