@@ -251,3 +251,108 @@ def test_timed_writeup_hides_reference_until_submit_and_grading_sets_task_confid
     other, _ = _signup(client, "someone_else")
     assert client.get(f"/api/prep/writeups/{w['id']}", headers=other).status_code == 404
     assert [prep.writeup_confidence(s) for s in (12, 10, 9, 7, 6, 0)] == ["solid", "solid", "ok", "ok", "shaky", "shaky"]
+
+
+def test_mistake_journal_groups_wrong_attempts_by_tag(client: TestClient) -> None:
+    h, _ = _signup(client, "journal")
+    client.put("/api/prep/plan", headers=h, json={"startDate": _this_monday().isoformat()})
+    client.post("/api/prep/problems/two-sum/attempts", headers=h, json={"minutes": 20, "result": "clean"})
+    client.post("/api/prep/problems/3sum/attempts", headers=h,
+                json={"minutes": 40, "result": "hint", "mistake": "edge-case", "note": "forgot duplicate skip"})
+    client.post("/api/prep/problems/valid-anagram/attempts", headers=h,
+                json={"minutes": 15, "result": "clean", "mistake": "python-api"})
+    client.post("/api/prep/problems/group-anagrams/attempts", headers=h, json={"minutes": 30, "result": "failed"})
+    j = client.get("/api/prep/mistakes", headers=h).json()
+    assert j["total"] == 3
+    assert [g["id"] for g in j["groups"]][-1] == "untagged"
+    edge = next(g for g in j["groups"] if g["id"] == "edge-case")
+    e = edge["entries"][0]
+    assert e["note"] == "forgot duplicate skip" and e["problem"]["id"] == "3sum" and e["nextDueOn"]
+    assert j["drillMisses"] == []
+
+
+def test_recognition_drill_scores_and_ticks_its_task(client: TestClient) -> None:
+    content = load_prep()
+    h, _ = _signup(client, "driller")
+    client.put("/api/prep/plan", headers=h, json={"startDate": _this_monday().isoformat()})
+    week3 = client.get("/api/prep/week?n=3", headers=h).json()
+    assert next(t for t in week3["tasks"] if t["id"] == "w3-drill")["drillUpToWeek"] == 3
+
+    s = client.post("/api/prep/drills/sessions", headers=h, json={"taskId": "w3-drill"}).json()
+    allowed = {p.id for p in content.dsa.patterns if p.week <= 3}
+    assert s["upToWeek"] == 3 and len(s["items"]) == 10
+    assert len({i["itemId"] for i in s["items"]}) == 10
+    for it in s["items"]:
+        assert len(it["options"]) == 4 and len({o["id"] for o in it["options"]}) == 4
+        assert content.drills[it["itemId"]].pattern in allowed and "pattern" not in it
+
+    bad = client.post(f"/api/prep/drills/sessions/{s['id']}/answers", headers=h,
+                      json={"itemId": s["items"][0]["itemId"], "chosen": "not-offered", "ms": 1000})
+    assert bad.status_code == 400
+    last = None
+    for n, it in enumerate(s["items"]):
+        right = content.drills[it["itemId"]].pattern
+        chosen = right if n < 7 else next(o["id"] for o in it["options"] if o["id"] != right)
+        last = client.post(f"/api/prep/drills/sessions/{s['id']}/answers", headers=h,
+                           json={"itemId": it["itemId"], "chosen": chosen, "ms": 8000}).json()
+        assert last["correct"] == (n < 7) and last["why"]
+    again = client.post(f"/api/prep/drills/sessions/{s['id']}/answers", headers=h,
+                        json={"itemId": s["items"][0]["itemId"], "chosen": "stack", "ms": 1})
+    assert again.status_code == 409
+    assert last["summary"] == {"right": 7, "total": 10, "seconds": 80, "confidence": "ok"}
+    task = next(t for t in client.get("/api/prep/week?n=3", headers=h).json()["tasks"] if t["id"] == "w3-drill")
+    assert task["done"] and task["confidence"] == "ok"
+
+    stats = client.get("/api/prep/drills/stats", headers=h).json()
+    assert sum(p["answered"] for p in stats["patterns"]) == 10 and len(stats["misses"]) == 3
+    assert len(client.get("/api/prep/mistakes", headers=h).json()["drillMisses"]) == 3
+    other, _ = _signup(client, "not_mine")
+    assert client.post(f"/api/prep/drills/sessions/{s['id']}/answers", headers=other,
+                       json={"itemId": s["items"][0]["itemId"], "chosen": "stack", "ms": 1}).status_code == 404
+
+    # The next drill asks the missed questions first, before unseen ones and ones already answered right.
+    s2 = client.post("/api/prep/drills/sessions", headers=h, json={"upToWeek": 3}).json()
+    assert {m["itemId"] for m in stats["misses"]} <= {i["itemId"] for i in s2["items"]}
+
+
+def test_mock_run_self_and_peer_scores_set_task_confidence(client: TestClient) -> None:
+    h, _ = _signup(client, "mocker")
+    client.put("/api/prep/plan", headers=h, json={"startDate": _this_monday().isoformat()})
+    client.post("/api/prep/problems/3sum/attempts", headers=h, json={"minutes": 30, "result": "clean"})
+    m = client.get("/api/prep/mocks/mock-1", headers=h).json()
+    assert m["task"]["id"] == "w6-mock1" and [r["kind"] for r in m["rounds"]] == ["dsa", "hld"] and m["runs"] == []
+
+    run = client.post("/api/prep/mocks/mock-1/runs", headers=h).json()
+    dsa = run["rounds"][0]
+    assert dsa["problem"]["difficulty"] == "medium" and dsa["problem"]["id"] != "3sum"
+    content = load_prep()
+    assert content.dsa.patterns[[p.id for p in content.dsa.patterns].index(dsa["problem"]["patternId"])].week <= 5
+    assert len(dsa["rubric"]) == 4 and run["shareToken"] and run["score"]["confidence"] is None
+
+    dims = {d["id"]: 3 for d in dsa["rubric"]}
+    assert client.put(f"/api/prep/mock-runs/{run['id']}/rounds/dsa", headers=h,
+                      json={"scores": {**dims, "coding": 5}}).status_code == 400
+    assert client.put(f"/api/prep/mock-runs/{run['id']}/rounds/dsa", headers=h,
+                      json={"scores": {"coding": 3}}).status_code == 400
+    r1 = client.put(f"/api/prep/mock-runs/{run['id']}/rounds/dsa", headers=h, json={"scores": dims, "note": "ok"}).json()
+    assert not r1["finished"]
+    hld_dims = {d["id"]: 4 for d in run["rounds"][1]["rubric"]}
+    r2 = client.put(f"/api/prep/mock-runs/{run['id']}/rounds/hld", headers=h, json={"scores": hld_dims}).json()
+    assert r2["finished"] and r2["score"]["self"] == 3.5 and r2["score"]["confidence"] == "solid"
+    task = next(t for t in client.get("/api/prep/week?n=6", headers=h).json()["tasks"] if t["id"] == "w6-mock1")
+    assert task["done"] and task["confidence"] == "solid"
+
+    # A colleague opens the share link without signing in; their scores win over self-scores.
+    token = run["shareToken"]
+    view = client.get(f"/api/mock-review/{token}").json()
+    assert view["learner"] == "mocker" and "shareToken" not in view and all(r["self"] is None for r in view["rounds"])
+    assert client.get("/api/mock-review/nope").status_code == 404
+    low = {d: 2 for d in dims}
+    put = client.put(f"/api/mock-review/{token}/rounds/dsa", json={"reviewer": "Priya", "scores": low, "note": "slow start"})
+    assert put.status_code == 200 and put.json()["rounds"][0]["peer"]["note"] == "slow start"
+    mine = client.get(f"/api/prep/mock-runs/{run['id']}", headers=h).json()
+    assert mine["score"]["peer"] == 2.0 and mine["score"]["confidence"] == "shaky" and mine["reviewer"] == "Priya"
+    task = next(t for t in client.get("/api/prep/week?n=6", headers=h).json()["tasks"] if t["id"] == "w6-mock1")
+    assert task["confidence"] == "shaky"
+    assert client.get(f"/api/prep/mock-runs/{run['id']}", headers=_signup(client, "nosy")[0]).status_code == 404
+    assert [prep.mock_confidence(x) for x in (4, 3.5, 3.0, 2.75, 2.5)] == ["solid", "solid", "ok", "ok", "shaky"]

@@ -7,6 +7,9 @@ import { useCallback, useEffect, useState } from "react";
  *   /plan                          the 12-week interview plan (home)
  *   /plan/guide/:id                a pattern primer, LLD chapter or LLD problem
  *   /plan/design/:id               a timed HLD design write-up
+ *   /plan/drill[/:taskId]          a pattern recognition drill (for a plan task, or up to this week)
+ *   /plan/mistakes                 the mistake journal
+ *   /plan/mock/:id                 a mock interview
  *   /learn                         the HLD path
  *   /learn/:topicId[/:stepKey]     a chapter, optionally at one step
  *   /welcome                       the three onboarding questions
@@ -24,6 +27,9 @@ export type Route =
   | { name: "plan" }
   | { name: "guide"; id: string }
   | { name: "design"; id: string }
+  | { name: "patternDrill"; taskId?: string }
+  | { name: "mistakes" }
+  | { name: "mock"; id: string }
   | { name: "learn" }
   | { name: "chapter"; topicId: string; stepKey?: string }
   | { name: "welcome" }
@@ -44,6 +50,9 @@ export function parseRoute(pathname: string, search = ""): Route {
     case "plan":
       if (a === "guide" && b) return { name: "guide", id: b };
       if (a === "design" && b) return { name: "design", id: b };
+      if (a === "drill") return { name: "patternDrill", taskId: b };
+      if (a === "mistakes") return { name: "mistakes" };
+      if (a === "mock" && b) return { name: "mock", id: b };
       return { name: "plan" };
     case "learn":
       return a ? { name: "chapter", topicId: a, stepKey: b } : { name: "learn" };
@@ -79,6 +88,12 @@ export function routeToPath(r: Route): string {
       return `/plan/guide/${enc(r.id)}`;
     case "design":
       return `/plan/design/${enc(r.id)}`;
+    case "patternDrill":
+      return r.taskId ? `/plan/drill/${enc(r.taskId)}` : "/plan/drill";
+    case "mistakes":
+      return "/plan/mistakes";
+    case "mock":
+      return `/plan/mock/${enc(r.id)}`;
     case "learn":
       return "/learn";
     case "chapter":
@@ -103,7 +118,7 @@ export function routeToPath(r: Route): string {
 /** The tab a route belongs to, for the top navigation. */
 export function navKey(r: Route): "plan" | "learn" | "review" | "library" | "notes" | "feedback" {
   if (r.name === "chapter" || r.name === "welcome" || r.name === "check" || r.name === "drill") return "learn";
-  if (r.name === "guide" || r.name === "design") return "plan";
+  if (r.name === "guide" || r.name === "design" || r.name === "patternDrill" || r.name === "mistakes" || r.name === "mock") return "plan";
   return r.name;
 }
 

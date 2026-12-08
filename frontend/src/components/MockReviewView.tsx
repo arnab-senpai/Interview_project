@@ -1,0 +1,70 @@
+import React, { useEffect, useState } from "react";
+import { prepApi, type MockRun } from "../api/prep";
+import { KIND_LABEL, RoundBrief, RoundClock, RubricScorer } from "./MockParts";
+
+const NAME_KEY = "systemcraft.reviewerName";
+
+/** The page a colleague opens from a mock's share link: no account, just the questions and the rubric. */
+export const MockReviewView: React.FC<{ token: string }> = ({ token }) => {
+  const [run, setRun] = useState<MockRun | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? "");
+
+  useEffect(() => {
+    prepApi.review(token).then(setRun, (e) => setError((e as Error).message));
+  }, [token]);
+
+  return (
+    <div className="mock-review-page">
+      <header className="mock-review-bar">
+        <strong>SystemCraft</strong> <span>Mock interview scoring</span>
+      </header>
+      <div className="learn-home guide">
+        <article className="guide-article mock">
+          {error && <p className="prep-error">{error}</p>}
+          {!run && !error && <div className="learn-loading">Loading…</div>}
+          {run && (
+            <>
+              <div className="learn-kicker">You are interviewing {run.learner}</div>
+              <h1 className="guide-title">{run.title}</h1>
+              <p className="guide-summary">
+                Thank you for running this. Give each round its time, ask follow-ups as you would in a real loop, then score
+                each dimension from 1 (strong no) to 4 (strong yes). Your scores count over their own.
+              </p>
+              <label className="mock-note mock-name">
+                <span>Your name</span>
+                <input
+                  value={name}
+                  maxLength={80}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    localStorage.setItem(NAME_KEY, e.target.value);
+                  }}
+                />
+              </label>
+              {run.rounds.map((r) => (
+                <section key={r.id} className="mock-round">
+                  <div className="mock-round-head">
+                    <h2>{KIND_LABEL[r.kind]}</h2>
+                    <span className="writeup-min">{r.minutes} min</span>
+                  </div>
+                  <RoundBrief r={r} />
+                  <RoundClock minutes={r.minutes} />
+                  <RubricScorer
+                    r={r}
+                    initial={r.peer}
+                    saveLabel={name.trim() ? "Save scores" : "Add your name to save"}
+                    onSave={async (s) => {
+                      if (!name.trim()) throw new Error("Add your name first");
+                      setRun(await prepApi.scoreAsReviewer(token, r.id, { ...s, reviewer: name.trim() }));
+                    }}
+                  />
+                </section>
+              ))}
+            </>
+          )}
+        </article>
+      </div>
+    </div>
+  );
+};

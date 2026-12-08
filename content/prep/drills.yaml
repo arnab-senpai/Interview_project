@@ -1,0 +1,287 @@
+# Pattern recognition drills: read a problem's shape, name the pattern before writing code.
+# Prompts are our own short paraphrases. problem: a LeetCode slug from dsa.yaml, when the catalog has it.
+schemaVersion: 1
+items:
+- id: ah-group
+  pattern: arrays-hashing
+  prompt: Given a list of words, put the words that are rearrangements of each other into the same group.
+  why: Grouping by a canonical key (the sorted word, or a letter count) is a dict from key to list.
+  problem: group-anagrams
+- id: ah-consecutive
+  pattern: arrays-hashing
+  prompt: In an unsorted array, find the length of the longest run of consecutive values (5, 6, 7, ...) in O(n) time.
+  why: Put everything in a set, then start counting only at values whose predecessor is missing.
+  problem: longest-consecutive-sequence
+- id: ah-duplicate
+  pattern: arrays-hashing
+  prompt: Decide whether any value appears at least twice in an array.
+  why: A set answers "seen before?" in O(1); no sorting needed.
+  problem: contains-duplicate
+- id: tp-sorted-sum
+  pattern: two-pointers
+  prompt: The array is sorted. Find two numbers that add up to a target using O(1) extra space.
+  why: 'Sorted plus pairs: start at both ends and move the side that can only bring the sum closer.'
+  problem: two-sum-ii-input-array-is-sorted
+- id: tp-triples
+  pattern: two-pointers
+  prompt: Find every unique triple in an array that sums to zero.
+  why: Sort, fix one number, then run two pointers on the rest; skip equal neighbours to avoid duplicates.
+  problem: 3sum
+- id: tp-water
+  pattern: two-pointers
+  prompt: Given heights of vertical lines, pick the two lines that hold the most water between them.
+  why: 'Start wide and move the shorter line: only that move can ever give a taller limit.'
+  problem: container-with-most-water
+- id: sw-norepeat
+  pattern: sliding-window
+  prompt: Find the length of the longest substring with no repeated characters.
+  why: 'Best contiguous run under a rule: grow the right edge, shrink the left while a character repeats.'
+  problem: longest-substring-without-repeating-characters
+- id: sw-cover
+  pattern: sliding-window
+  prompt: Find the shortest substring of s that contains every character of t, counts included.
+  why: Grow until the window covers t, then shrink from the left while it still does.
+  problem: minimum-window-substring
+- id: sw-perm
+  pattern: sliding-window
+  prompt: Does s2 contain some rearrangement of s1 as one contiguous block?
+  why: A fixed-size window of length len(s1) with letter counts that slide one step at a time.
+  problem: permutation-in-string
+- id: st-warmer
+  pattern: stack
+  prompt: For each day's temperature, how many days until a warmer day?
+  why: '"Next greater element": keep a stack of days still waiting for a warmer one.'
+  problem: daily-temperatures
+- id: st-brackets
+  pattern: stack
+  prompt: Check that every bracket in a string of ()[]{} closes in the right order.
+  why: 'Matching pairs, most recent first: push openers, pop on closers.'
+  problem: valid-parentheses
+- id: st-histogram
+  pattern: stack
+  prompt: Find the area of the largest rectangle that fits under a histogram.
+  why: 'For each bar you need the nearest smaller bar on each side: a monotonic increasing stack.'
+  problem: largest-rectangle-in-histogram
+- id: bs-speed
+  pattern: binary-search
+  prompt: A worker eats from piles at k per hour, one pile at a time. Find the smallest k that finishes all piles within h hours.
+  why: '"Can I finish at speed k?" is yes or no and only gets easier as k grows: binary search on the answer.'
+  problem: koko-eating-bananas
+- id: bs-rotated
+  pattern: binary-search
+  prompt: A sorted array was rotated at an unknown point. Find a target in O(log n).
+  why: One half of every split is still sorted; check whether the target lies in it and halve.
+  problem: search-in-rotated-sorted-array
+- id: bs-capacity
+  pattern: binary-search
+  prompt: Packages must ship in their given order within D days. Find the smallest ship capacity that makes it.
+  why: 'Same shape as the speed question: a monotonic yes or no over capacities.'
+- id: ll-cycle
+  pattern: linked-list
+  prompt: Decide whether following next pointers ever loops back, using O(1) extra memory.
+  why: Slow and fast pointers meet only if there is a loop.
+  problem: linked-list-cycle
+- id: ll-nth-end
+  pattern: linked-list
+  prompt: Remove the nth node from the end of a list in a single pass.
+  why: Two pointers n apart and a dummy head, so removing the first node is not a special case.
+  problem: remove-nth-node-from-end-of-list
+- id: ll-reorder
+  pattern: linked-list
+  prompt: Reorder a list in place as first, last, second, second-to-last, and so on.
+  why: Find the middle, reverse the second half, then weave the two halves.
+  problem: reorder-list
+- id: tr-diameter
+  pattern: trees
+  prompt: Find the longest path between any two nodes of a binary tree; it may not pass through the root.
+  why: DFS returns each subtree's height and updates a best path through the current node on the way up.
+  problem: diameter-of-binary-tree
+- id: tr-levels
+  pattern: trees
+  prompt: Return the values of a binary tree level by level, top to bottom.
+  why: Level by level is BFS with a queue, processing one level's length at a time.
+  problem: binary-tree-level-order-traversal
+- id: tr-right
+  pattern: trees
+  prompt: Return the values you would see standing on the right side of a binary tree.
+  why: BFS by level and keep each level's last node (or DFS right-first, first node per depth).
+  problem: binary-tree-right-side-view
+- id: bst-valid
+  pattern: bst
+  prompt: Check that a binary tree keeps the search-tree order everywhere, not just between each parent and child.
+  why: Carry a valid (low, high) range down the tree; every node must sit inside its range.
+  problem: validate-binary-search-tree
+- id: bst-kth
+  pattern: bst
+  prompt: Find the kth smallest value in a binary search tree.
+  why: In-order traversal of a BST is sorted; stop at the kth node.
+  problem: kth-smallest-element-in-a-bst
+- id: bst-lca
+  pattern: bst
+  prompt: Find the lowest common ancestor of two nodes in a binary search tree.
+  why: 'Walk down from the root: go left if both are smaller, right if both are larger, else you are there.'
+  problem: lowest-common-ancestor-of-a-binary-search-tree
+- id: hp-closest
+  pattern: heap
+  prompt: Return the k points closest to the origin.
+  why: 'The k smallest by some key: a max-heap of size k (or heapq.nsmallest).'
+  problem: k-closest-points-to-origin
+- id: hp-median
+  pattern: heap
+  prompt: Report the median of a stream of numbers after each new number arrives.
+  why: 'Two heaps: a max-heap for the low half and a min-heap for the high half, kept within one in size.'
+  problem: find-median-from-data-stream
+- id: hp-stones
+  pattern: heap
+  prompt: Repeatedly smash the two heaviest stones together and put back the difference. What weight is left?
+  why: 'Always the two largest: a max-heap (negate values with heapq).'
+  problem: last-stone-weight
+- id: iv-merge
+  pattern: intervals
+  prompt: Merge all overlapping time ranges in a list.
+  why: Sort by start, then extend the last merged range or start a new one.
+  problem: merge-intervals
+- id: iv-remove
+  pattern: intervals
+  prompt: Remove the fewest ranges so that none of the rest overlap.
+  why: Sort by end and keep each range that starts after the last kept end; count the rest.
+  problem: non-overlapping-intervals
+- id: iv-rooms
+  pattern: intervals
+  prompt: Given meeting times, find the fewest rooms needed so no two meetings share a room at once.
+  why: Sort starts and ends (or use a min-heap of end times) and track how many meetings overlap at once.
+- id: gr-jump
+  pattern: greedy
+  prompt: Each value is the longest jump you may make from that index. Can you reach the last index?
+  why: Track the farthest index reachable so far in one pass; if you ever stand beyond it, you are stuck.
+  problem: jump-game
+- id: gr-gas
+  pattern: greedy
+  prompt: Gas stations sit in a circle, each with gas and a cost to reach the next. Find a start that lets you go all the way round.
+  why: If the total is enough there is an answer; restart just after any point where the running tank goes negative.
+  problem: gas-station
+- id: gr-subarray
+  pattern: greedy
+  prompt: Find the largest sum of any contiguous subarray.
+  why: 'Kadane: drop the running sum whenever it goes negative, because it can only hurt what follows.'
+  problem: maximum-subarray
+- id: bt-subsets
+  pattern: backtracking
+  prompt: List every subset of a set of distinct numbers.
+  why: 'Every combination: choose or skip each element, recurse, undo.'
+  problem: subsets
+- id: bt-combo
+  pattern: backtracking
+  prompt: List every way to pick numbers, reuse allowed, that add up to a target.
+  why: Choose, recurse with the remaining target, un-choose; prune when the target goes below zero.
+  problem: combination-sum
+- id: bt-grid-word
+  pattern: backtracking
+  prompt: Decide whether a word can be traced in a letter grid through adjacent cells, using each cell at most once.
+  why: 'Path search with "used" marks that you set before recursing and clear after: backtracking.'
+  problem: word-search
+- id: tri-build
+  pattern: trie
+  prompt: Build a structure that supports insert, exact search and "does any word start with this prefix?"
+  why: 'Prefix lookups: a tree of dicts with one character per edge and an end-of-word flag.'
+  problem: implement-trie-prefix-tree
+- id: tri-grid
+  pattern: trie
+  prompt: Find every dictionary word that can be traced in a letter grid.
+  why: 'Many words at once: put them in a trie and walk the grid against it, pruning dead prefixes.'
+  problem: word-search-ii
+- id: tri-roots
+  pattern: trie
+  prompt: Replace each word in a sentence with its shortest root from a dictionary of roots.
+  why: 'Shortest matching prefix per word: walk a trie of roots and stop at the first end-of-word.'
+  problem: replace-words
+- id: gp-islands
+  pattern: graphs
+  prompt: Count the islands of 1s in a grid of 0s and 1s.
+  why: 'A grid is a graph: flood fill each unvisited 1 with DFS or BFS and count the fills.'
+  problem: number-of-islands
+- id: gp-courses
+  pattern: graphs
+  prompt: Courses have prerequisites. Can you finish all of them?
+  why: Dependencies form a directed graph; a valid order exists only if there is no cycle (Kahn's algorithm).
+  problem: course-schedule
+- id: gp-rot
+  pattern: graphs
+  prompt: Each minute, rotten oranges spoil their fresh neighbours. How many minutes until none are fresh?
+  why: 'Spreading from many sources at once in rounds: multi-source BFS.'
+  problem: rotting-oranges
+- id: uf-redundant
+  pattern: union-find
+  prompt: Edges of an undirected graph arrive one at a time. Return the first edge that closes a cycle.
+  why: 'Connectivity as edges arrive: if both ends already share a root, this edge makes a cycle.'
+  problem: redundant-connection
+- id: uf-accounts
+  pattern: union-find
+  prompt: Merge user accounts that share any email address.
+  why: Union every email in an account with the first one, then group emails by root.
+  problem: accounts-merge
+- id: uf-provinces
+  pattern: union-find
+  prompt: Count the groups of cities that are linked directly or through other cities.
+  why: 'Count connected components: union each linked pair and count distinct roots.'
+  problem: number-of-provinces
+- id: sp-delay
+  pattern: shortest-paths
+  prompt: A signal leaves one node and travels along weighted edges. How long until every node has it?
+  why: 'Weighted single-source shortest paths with no negative edges: Dijkstra with a heap; answer is the largest distance.'
+  problem: network-delay-time
+- id: sp-stops
+  pattern: shortest-paths
+  prompt: Find the cheapest flight route from A to B with at most k stops.
+  why: 'A cap on edges used: Bellman-Ford for k+1 rounds (or BFS by stops), not plain Dijkstra.'
+  problem: cheapest-flights-within-k-stops
+- id: sp-connect
+  pattern: shortest-paths
+  prompt: Connect all points with the least total wiring, where wire length is Manhattan distance.
+  why: 'Connect everything at minimum total cost: a minimum spanning tree (Prim with a heap).'
+  problem: min-cost-to-connect-all-points
+- id: d1-coins
+  pattern: dp-1d
+  prompt: Find the fewest coins that make an amount from the given denominations.
+  why: 'best(a) = 1 + min over coins of best(a - coin): a 1-D table over amounts.'
+  problem: coin-change
+- id: d1-rob
+  pattern: dp-1d
+  prompt: Houses stand in a row; you may not rob two neighbours. What is the most you can take?
+  why: best(i) = max(best(i-1), best(i-2) + value[i]).
+  problem: house-robber
+- id: d1-break
+  pattern: dp-1d
+  prompt: Can a string be split into words that are all in a dictionary?
+  why: ok(i) is true if some dictionary word ends at i and ok(start of that word) is true.
+  problem: word-break
+- id: d2-lcs
+  pattern: dp-2d
+  prompt: Find the length of the longest subsequence common to two strings.
+  why: 'Two indexes into two strings: a 2-D table where a match extends the diagonal.'
+  problem: longest-common-subsequence
+- id: d2-edit
+  pattern: dp-2d
+  prompt: Find the fewest inserts, deletes or replacements that turn one word into another.
+  why: 'Two strings, prefix by prefix: each cell is the min of three neighbours plus one.'
+  problem: edit-distance
+- id: d2-paths
+  pattern: dp-2d
+  prompt: Count the paths from the top-left to the bottom-right of a grid moving only right or down.
+  why: paths(r, c) = paths(r-1, c) + paths(r, c-1); one row is enough.
+  problem: unique-paths
+- id: bm-single
+  pattern: bits-math
+  prompt: Every number appears twice except one. Find it with O(1) extra space.
+  why: XOR cancels equal pairs; XOR everything and the single one is left.
+  problem: single-number
+- id: bm-count
+  pattern: bits-math
+  prompt: For every i from 0 to n, count the 1 bits in i.
+  why: 'bits(i) = bits(i >> 1) + (i & 1): reuse the answer for a smaller number.'
+  problem: counting-bits
+- id: bm-rotate
+  pattern: bits-math
+  prompt: Rotate an n by n matrix 90 degrees clockwise in place.
+  why: 'Index arithmetic: transpose, then reverse each row.'
+  problem: rotate-image
