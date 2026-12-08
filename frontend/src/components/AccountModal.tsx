@@ -20,6 +20,8 @@ import {
   type UserProfile,
 } from "../api/client";
 import { StreakHeatmapCard } from "./StreakHeatmapCard";
+import { prepApi, type PrepPlan } from "../api/prep";
+import { PlanSettingsPanel } from "./PlanSettingsPanel";
 
 interface AccountModalProps {
   open: boolean;
@@ -29,6 +31,8 @@ interface AccountModalProps {
   onOpenAuthModal: () => void;
   onProfileUpdated: (user: UserProfile, streak: StreakSummary) => void;
   onLogout: () => void;
+  /** Open the plan editor (closes this modal). */
+  onEditPlan: () => void;
 }
 
 export const AccountModal: React.FC<AccountModalProps> = ({
@@ -39,7 +43,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onOpenAuthModal,
   onProfileUpdated,
   onLogout,
+  onEditPlan,
 }) => {
+  const [plan, setPlan] = useState<PrepPlan | null>(null);
+  const loadPlan = () => prepApi.plan().then((p) => setPlan(p.plan), () => setPlan(null));
   const [displayName, setDisplayName] = useState("");
   const [dailyGoal, setDailyGoal] = useState(3);
   const [lens, setLens] = useState<"intuition" | "mechanics" | "staffTradeoffs">("intuition");
@@ -68,7 +75,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     } else {
       setTokens([]);
     }
-  }, [open, user]);
+    void loadPlan();
+    // Keyed on the id: a background refresh of the user object must not wipe what is being typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, user?.id]);
 
   const handleSavePrefs = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -222,6 +232,17 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
             {/* 12-week Streak & Goal Overview */}
             <StreakHeatmapCard streak={streak} compact />
+
+            {plan && (
+              <PlanSettingsPanel
+                plan={plan}
+                onChanged={() => void loadPlan()}
+                onEdit={() => {
+                  onClose();
+                  onEditPlan();
+                }}
+              />
+            )}
 
             {/* Profile & Daily Goal Preferences */}
             <form onSubmit={handleSavePrefs} className="card" style={{ display: "grid", gap: 12 }}>
