@@ -7,7 +7,7 @@
 #         | mock | check | drill
 # language: python unless a task says java; javaReason says why (see "Language choice" in the proposal).
 # topicId: an existing chapter or design in this app, when there is one.
-# guideId: a page in content/prep/guides (primer, LLD chapter or problem). Weeks 1-2 must exist; later weeks may be written ahead.
+# guideId: a page in content/prep/guides (primer, LLD chapter or problem). Weeks 1-3 must exist; later weeks may be written ahead.
 # drillUpToWeek: a pattern recognition drill over patterns up to that week (content/prep/drills.yaml).
 # mockId: a mock interview in content/prep/mocks.yaml.
 # designId: a timed write-up in content/prep/designs (45 minutes, 6 parts, 12-point rubric, reference answer).
@@ -57,9 +57,9 @@ weeks:
     focus: Binary search and linked lists; creational patterns; the entry layer
     dsaTarget: 10
     tasks:
-      - { id: w3-lld-creational, track: lld, kind: study, title: "Creational patterns: factory, builder, singleton", minutes: 60 }
-      - { id: w3-lld-strategy-observer, track: lld, kind: study, title: "Strategy and Observer", minutes: 45 }
-      - { id: w3-lld-parking, track: lld, kind: problem, title: "Parking lot", minutes: 90 }
+      - { id: w3-lld-creational, track: lld, kind: study, title: "Creational patterns: factory, builder, singleton", minutes: 60, guideId: lld-creational-patterns }
+      - { id: w3-lld-strategy-observer, track: lld, kind: study, title: "Strategy and Observer", minutes: 45, guideId: lld-strategy-observer }
+      - { id: w3-lld-parking, track: lld, kind: problem, title: "Parking lot", minutes: 90, guideId: lld-parking-lot }
       - { id: w3-hld-lb, track: hld, kind: study, title: "Layer 2: load balancing", minutes: 60, topicId: l7-load-balancer }
       - { id: w3-hld-gateway, track: hld, kind: study, title: "Layer 2: API gateway and rate limiting", minutes: 60, topicId: distributed-rate-limiter }
       - { id: w3-drill, track: practice, kind: drill, title: "Recognition drill: patterns from weeks 1 to 3", minutes: 15, drillUpToWeek: 3 }
