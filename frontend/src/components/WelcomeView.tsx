@@ -11,8 +11,8 @@ interface WelcomeViewProps {
 
 const GOALS: Array<{ id: Goal; label: string; note: string; ready: boolean }> = [
   { id: "hld", label: "System design", note: "Design a service end to end: servers, databases, caches, queues.", ready: true },
-  { id: "lld", label: "Object-oriented design", note: "Classes and interfaces for one component. Path coming later.", ready: false },
-  { id: "coding", label: "Coding rounds", note: "Data structures and algorithms. Path coming later.", ready: false },
+  { id: "lld", label: "Object-oriented design", note: "Classes and interfaces for one component. In the Plan tab: basics and 12 problems.", ready: false },
+  { id: "coding", label: "Coding rounds", note: "Data structures and algorithms. In the Plan tab: 19 patterns, judged on LeetCode.", ready: false },
 ];
 
 const LEVELS: Array<{ id: StartLevel; label: string; note: string }> = [
@@ -103,7 +103,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({ profile, onDone }) => 
           <fieldset className="welcome-q">
             <legend>
               <h1 ref={headRef} tabIndex={-1}>What are you preparing for?</h1>
-              <p>Pick all that apply. System design is ready today; the others are on the way and we'll keep your answer.</p>
+              <p>Pick all that apply. This Learn path is system design; the Plan tab covers all three week by week.</p>
             </legend>
             <div className="welcome-options">
               {GOALS.map((g) => (
