@@ -13,6 +13,16 @@ export interface PrepPlan {
   language: "python" | "java";
   /** The day a break started; null while the plan runs. */
   pausedOn?: string | null;
+  /** The interview the plan aims at, if any; the length and targets fit it. */
+  interviewDate?: string | null;
+  /** Calendar days the 12 stages take (84 at the designed pace) and the same in weeks. */
+  totalDays?: number;
+  weeks?: number;
+  /** Stretch problems dropped to fit the interview date. */
+  problemsCut?: number;
+  /** Hours a week the work needs in the time available, and whether the chosen hours cover it. */
+  hoursNeeded?: number;
+  fits?: boolean;
 }
 
 export interface TrackReadiness {
@@ -319,7 +329,7 @@ export const prepApi = {
   mocks: () => fetchJson<{ mocks: MockSummary[] }>("/api/prep/mocks"),
   guide: (id: string) => fetchJson<PrepGuide>(`/api/prep/guides/${encodeURIComponent(id)}`),
   plan: () => fetchJson<PrepPlanResponse>("/api/prep/plan"),
-  savePlan: (body: Partial<Pick<PrepPlan, "startDate" | "hoursPerWeek" | "level" | "language">>) =>
+  savePlan: (body: Partial<Pick<PrepPlan, "startDate" | "hoursPerWeek" | "level" | "language" | "interviewDate">>) =>
     fetchJson<PrepPlan>("/api/prep/plan", { method: "PUT", body: JSON.stringify(body) }),
   pause: () => fetchJson<PrepPlan>("/api/prep/plan/pause", { method: "POST" }),
   resume: () => fetchJson<PrepPlan>("/api/prep/plan/resume", { method: "POST" }),

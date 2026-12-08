@@ -63,6 +63,18 @@ export const PlanSettingsPanel: React.FC<PlanSettingsPanelProps> = ({ plan, onCh
       <p className="today-side-line">
         {day(plan.startDate)} to {day(plan.endDate)} · {plan.hoursPerWeek} h a week · {LANGUAGE[plan.language]}
       </p>
+      <p className="today-side-line">
+        {plan.weeks && plan.weeks !== 12 ? `${plan.weeks} weeks at your hours` : "12 weeks"}
+        {plan.interviewDate ? ` · interview ${day(plan.interviewDate)}` : ""}
+      </p>
+      {Boolean(plan.problemsCut) && (
+        <p className="today-side-line">Dropped {plan.problemsCut} stretch problems to finish before the interview.</p>
+      )}
+      {plan.fits === false && (
+        <p className="today-side-line" data-tone="warn">
+          This needs about {plan.hoursNeeded} h a week to finish in time. Add hours or move the date.
+        </p>
+      )}
       {paused && <p className="today-side-line">On a break since {day(plan.pausedOn!)}. Your week stays put until you resume.</p>}
       <div className="today-actions">
         {paused ? (
