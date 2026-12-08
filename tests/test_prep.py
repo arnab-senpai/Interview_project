@@ -238,7 +238,8 @@ def test_timed_writeup_hides_reference_until_submit_and_grading_sets_task_confid
 
     content = load_prep()
     assert {"url-shortener", "rate-limiter", "unique-id-generator", "key-value-store", "news-feed",
-            "chat", "notification-system", "typeahead"} <= set(content.designs)
+            "chat", "notification-system", "typeahead",
+            "video-streaming", "file-sync", "ticket-booking"} <= set(content.designs)
     for d in content.designs.values():  # every reference answer's code runs
         for p in d.parts:
             for code in re.findall(r"```python\n(.*?)```", p.reference, re.S):

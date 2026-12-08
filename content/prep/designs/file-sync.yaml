@@ -1,0 +1,177 @@
+schemaVersion: 1
+id: file-sync
+title: File sync (Dropbox-style)
+minutes: 45
+level: sde2-senior
+lastVerified: 2026-12-08
+prompt: |
+  Design a file sync service: users put files in a folder on their laptop, and the same folder appears and stays in sync on their other devices and the web. Users can share folders with others.
+
+  The interviewer adds, when asked: 50 million users, each with about 2 GB stored and 3 devices; about 10% of users change a file on a given day, typically a few files of a few MB; files can be up to 50 GB; a change should reach the user's other online devices within about 10 seconds; files must never be lost or silently overwritten; devices can be offline for days and edit in the meantime.
+
+  Write your answer in the six parts below. Keep to the clock.
+sources:
+  - title: "Dropbox tech blog, Streaming file synchronization (2014)"
+    url: https://dropbox.tech/infrastructure/streaming-file-synchronization
+  - title: "Dropbox tech blog, Rewriting the heart of our sync engine (2020)"
+    url: https://dropbox.tech/infrastructure/rewriting-the-heart-of-our-sync-engine
+  - title: "Alex Xu, System Design Interview: An Insider's Guide, Volume 1, chapter 15: Design Google Drive"
+parts:
+  - id: requirements
+    hint: "Upload, download and sync across devices, sharing, offline edits, and what happens when two devices change the same file."
+    reference: |
+      ## In scope
+      - Sync a folder across a user's devices and the web; upload, download, rename, move, delete.
+      - Share a folder with other users (read or edit).
+      - Offline editing; changes sync when the device reconnects.
+      - Version history (restore a file from the last 30 days).
+
+      ## Out of scope, said out loud
+      - Real-time collaborative editing inside a document, full-text search, previews.
+
+      ## Non-functional goals
+      - Never lose data; never silently overwrite a concurrent edit (keep both as a "conflicted copy").
+      - Changes reach other online devices in about 10 seconds.
+      - Efficient: do not re-upload a whole 2 GB file when 1 MB changed; do not store the same content twice.
+  - id: estimates
+    hint: "Total storage, daily upload bytes, and the change notifications per second."
+    reference: |
+      ## Storage
+      - 50 M users x 2 GB = 100 PB of user data; deduplication of identical blocks (shared files, re-uploads) typically saves a noticeable share; with replication or erasure coding (about 1.5x) and version history, plan for around 150 to 200 PB of raw capacity.
+
+      ## Daily traffic
+      - 10% of users = 5 M users a day changing, say, 3 files of 5 MB = 75 TB a day uploaded before deduplication and delta sync, which cut it further. Downloads are about 2x (each change goes to two other devices): 150 TB a day.
+
+      ## Metadata and notifications
+      - 5 M users x 3 changes = 15 M file changes a day, about 175 a second on average, peaks of about 1,000 a second. Each fans out to the user's other devices and to members of shared folders.
+      - Metadata (file tree, versions, block lists) for billions of files: a sharded database, sharded by namespace (a user's root or a shared folder).
+  - id: api
+    hint: "Block-level upload with deduplication, committing a new file version, and how devices learn about changes."
+    reference: |
+      ## Blocks
+      - Files are split into blocks of 4 MB, each named by its SHA-256 hash.
+      - `POST /v1/blocks/check { hashes[] } -> { missing[] }`: upload only blocks the server does not already have.
+      - `PUT /v1/blocks/{hash}` (body = block bytes) for each missing one; the server verifies the hash.
+
+      ## Commit
+      - `POST /v1/files/commit { namespace_id, path, block_hashes[], parent_rev }` -> `{ rev }` or `409 conflict { current_rev }`. `parent_rev` is the version the device edited; if the server has moved on, it is a conflict.
+
+      ## Sync
+      - `GET /v1/changes?namespace_id&cursor=<last seen journal id>` -> `{ entries[], cursor, has_more }`.
+      - A long-poll or WebSocket `notify` channel tells the device "something changed in namespace N", and the device then calls `/changes`.
+  - id: data
+    hint: "Separate the bytes from the metadata, and design the per-namespace change journal."
+    reference: |
+      ## Block store
+      - Content-addressed: key = SHA-256 of the block, in object storage. Identical blocks across users and versions are stored once. Garbage-collect blocks no version references (after the history window).
+
+      ## Metadata
+      - Per namespace: a file journal, an append-only list of changes `(journal_id, path, rev, block_hashes, deleted, modified_by)`. The current tree is the latest entry per path. Version history is the journal itself.
+      - A sharded relational store keyed by namespace, so one namespace's journal is on one shard and journal ids are strictly increasing within it.
+
+      ```python
+      import hashlib
+
+      BLOCK = 4  # bytes here; 4 MB in real life
+
+      def blocks(data: bytes) -> list[str]:
+          return [hashlib.sha256(data[i:i + BLOCK]).hexdigest() for i in range(0, len(data), BLOCK)]
+
+      class Server:
+          def __init__(self) -> None:
+              self.store: dict[str, bytes] = {}
+              self.journal: list[tuple[int, str, int, list[str]]] = []      # (id, path, rev, hashes)
+              self.revs: dict[str, int] = {}
+
+          def missing(self, hashes: list[str]) -> list[str]:
+              return [h for h in dict.fromkeys(hashes) if h not in self.store]
+
+          def put(self, data: bytes) -> None:
+              self.store[hashlib.sha256(data).hexdigest()] = data
+
+          def commit(self, path: str, hashes: list[str], parent_rev: int) -> int:
+              current = self.revs.get(path, 0)
+              if parent_rev != current:
+                  raise ValueError(f"conflict: server is at rev {current}")
+              assert not self.missing(hashes), "upload blocks first"
+              self.revs[path] = current + 1
+              self.journal.append((len(self.journal) + 1, path, current + 1, hashes))
+              return current + 1
+
+          def changes(self, cursor: int) -> list[tuple[int, str, int, list[str]]]:
+              return [e for e in self.journal if e[0] > cursor]
+
+      def upload(server: Server, path: str, data: bytes, parent_rev: int) -> tuple[int, int]:
+          hs = blocks(data)
+          need = set(server.missing(hs))
+          sent = 0
+          for i in range(0, len(data), BLOCK):
+              chunk = data[i:i + BLOCK]
+              if hashlib.sha256(chunk).hexdigest() in need:
+                  server.put(chunk)
+                  need.discard(hashlib.sha256(chunk).hexdigest())
+                  sent += 1
+          return server.commit(path, hs, parent_rev), sent
+
+      s = Server()
+      rev, sent = upload(s, "/notes.txt", b"aaaabbbbccccdddd", parent_rev=0)
+      assert rev == 1 and sent == 4
+      rev, sent = upload(s, "/notes.txt", b"aaaabbbbXXXXdddd", parent_rev=1)
+      assert rev == 2 and sent == 1                     # only the changed block travels
+      _, sent = upload(s, "/copy.txt", b"aaaabbbbccccdddd", parent_rev=0)
+      assert sent == 0                                  # dedup: every block already stored
+
+      try:                                              # a laptop that edited rev 1 offline
+          upload(s, "/notes.txt", b"aaaaZZZZccccdddd", parent_rev=1)
+          raise AssertionError("must not overwrite")
+      except ValueError:
+          upload(s, "/notes (laptop's conflicted copy).txt", b"aaaaZZZZccccdddd", parent_rev=0)
+      assert [p for _, p, _, _ in s.changes(cursor=2)] == ["/copy.txt", "/notes (laptop's conflicted copy).txt"]
+      ```
+  - id: design
+    hint: "One edit on a laptop reaching a phone: client, block upload, commit, notification, download."
+    reference: |
+      ## Client
+      - A watcher notices the file changed, waits for writes to settle, splits it into blocks, hashes them, and keeps a local database of (path, rev, block hashes) for what it last synced.
+
+      ## Upload path
+      Laptop -> metadata service: "which of these blocks are missing?" -> block service: upload only the missing blocks (in parallel, straight to object storage via the block service) -> metadata service: commit (path, block list, parent rev) -> a new journal entry in the namespace's shard -> publish "namespace N changed" to the notification service.
+
+      ## Download path
+      Notification service -> the phone's open long-poll or WebSocket: "N changed" -> phone calls `/changes` with its cursor -> gets the new entry -> fetches only blocks it does not have locally -> assembles the file -> updates its cursor.
+
+      ## Sharing
+      - A shared folder is its own namespace, mounted into each member's tree. A change in it notifies every member's devices. Permissions are checked on commit and on `/changes`.
+  - id: deep-dives
+    hint: "Conflicts, very large files, notification fan-out, consistency of metadata, and deletes."
+    reference: |
+      ## Conflicts
+      - The commit is a compare-and-set on the parent revision. The losing device keeps its version as a "conflicted copy" next to the original, so nothing is silently overwritten. Text merging is out of scope for a general file sync.
+
+      ## Big files
+      - Blocks make a 50 GB upload resumable (retry only failed blocks) and parallel. Streaming sync: another device can start downloading committed blocks before the upload finishes.
+
+      ## Metadata consistency
+      - Commits for a namespace go to one shard and get increasing journal ids, so every device applies changes in the same order. Block uploads happen before the commit, so a committed entry never points at missing data.
+
+      ## Notification fan-out
+      - Millions of idle devices hold long polls; notification servers keep namespace -> connections maps, like chat gateways. Notifications carry no data, only "go fetch", so a lost notification is repaired by the next poll or reconnect with the cursor.
+
+      ## Deletes and history
+      - A delete is a journal entry; blocks stay until no version within the 30-day window references them, then a garbage collector removes them (with reference counts or periodic mark and sweep). That is also what makes "restore" possible.
+
+      ## Security
+      - Block hashes as keys reveal whether someone else has a file (a known privacy issue with global dedup); dedup per user or per team limits that, at some storage cost.
+rubric:
+  - { id: req-sync, part: requirements, text: "Covered multi-device sync, sharing, offline edits and version history." }
+  - { id: req-safety, part: requirements, text: "Stated never lose data and never silently overwrite concurrent edits, plus sync latency and efficiency goals." }
+  - { id: est-storage, part: estimates, text: "Estimated total storage with replication and history, and daily upload and download volume." }
+  - { id: est-meta, part: estimates, text: "Estimated metadata changes a second and the fan-out to devices and shared folders." }
+  - { id: api-blocks, part: api, text: "Split files into hashed blocks and uploaded only missing ones (dedup and delta sync)." }
+  - { id: api-commit, part: api, text: "Committed a new version with a parent revision, returning a conflict when the server has moved on, and exposed a changes feed with a cursor." }
+  - { id: data-split, part: data, text: "Separated a content-addressed block store from the metadata store." }
+  - { id: data-journal, part: data, text: "Modelled metadata as a per-namespace journal with ordered ids, sharded by namespace." }
+  - { id: hld-up, part: design, text: "Walked the upload path: hash, check missing, upload blocks, commit, notify." }
+  - { id: hld-down, part: design, text: "Walked the download path: notification, changes since cursor, fetch missing blocks, assemble." }
+  - { id: dd-conflict, part: deep-dives, text: "Handled concurrent edits with compare-and-set on revision and conflicted copies." }
+  - { id: dd-other, part: deep-dives, text: "Covered large files and streaming sync, notification fan-out, or deletes and garbage collection in depth." }

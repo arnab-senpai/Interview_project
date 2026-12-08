@@ -1,0 +1,147 @@
+schemaVersion: 1
+id: ticket-booking
+title: Ticket booking under a flash sale
+minutes: 45
+level: sde2-senior
+lastVerified: 2026-12-08
+prompt: |
+  Design the booking system for concert tickets: fans pick seats on a seat map, hold them while paying, and get tickets. Big shows go on sale at a fixed time and sell out in minutes.
+
+  The interviewer adds, when asked: a stadium show has 50,000 seats; about 2 million fans are online at 10:00 when sales open; a fan may hold up to 6 seats for 8 minutes while paying; no seat may ever be sold twice; the system also serves thousands of smaller shows at normal traffic; fairness matters (bots and refreshing faster should not win).
+
+  Write your answer in the six parts below. Keep to the clock.
+sources:
+  - title: "PostgreSQL docs, SELECT ... FOR UPDATE and SKIP LOCKED"
+    url: https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE
+  - title: "Redis docs, SET with NX and PX"
+    url: https://redis.io/docs/latest/commands/set/
+  - title: "Martin Kleppmann, Designing Data-Intensive Applications (O'Reilly, 2017), chapter 7: preventing lost updates"
+parts:
+  - id: requirements
+    hint: "Browse, hold, pay, issue: which step has the hard guarantee, and what does fairness mean here?"
+    reference: |
+      ## In scope
+      - Browse events and a live seat map; select up to 6 seats; hold them for 8 minutes; pay; receive tickets.
+      - Holds expire and seats return to sale.
+      - A queue (waiting room) for high-demand on-sales, admitting fans in a fair order.
+
+      ## Out of scope, said out loud
+      - Resale, dynamic pricing, the payment processor itself, venue management tools.
+
+      ## Non-functional goals
+      - Correctness first: a seat is held by at most one fan and sold at most once. Under load we would rather slow down than oversell.
+      - Survive 2 M fans arriving at once without the whole site going down; smaller shows keep working.
+      - Fairness: arrival order within the waiting room, bot defences, per-account limits.
+  - id: estimates
+    hint: "Arrivals in the first minute, what the booking core can safely take, and how long the queue lasts."
+    reference: |
+      ## The spike
+      - 2 M fans arriving within about a minute: over 30,000 page loads a second, plus refreshes. Only 50,000 seats exist, so at most about 50,000 / 2 (average 2 seats) = 25,000 successful orders.
+
+      ## What the core must handle
+      - If the waiting room admits, say, 2,000 fans a minute into the booking flow, each making a handful of seat-map reads and one or two hold attempts, the booking core sees a few hundred writes a second: easy for a well-indexed database shard per event.
+      - At that rate the 25,000 successful buyers pass through in about 15 to 30 minutes (some admitted fans fail to pay and seats return). Say the admission rate is tuned by watching hold success and payment latency.
+
+      ## Seat map reads
+      - Admitted fans poll the seat map every few seconds: thousands of reads a second for one event, served from a cache refreshed every second or two, not from the seat table.
+  - id: api
+    hint: "Joining the queue, reading the map, holding seats atomically, and confirming after payment."
+    reference: |
+      ## Waiting room
+      - `POST /v1/events/{id}/queue -> { queue_token, position }`; `GET /v1/queue/{token}` -> position, estimated wait, and an access token once admitted (signed, short-lived, bound to the account).
+
+      ## Booking (requires the access token)
+      - `GET /v1/events/{id}/seats` -> availability by section and seat (may be a second or two stale).
+      - `POST /v1/events/{id}/holds { seat_ids[], idempotency_key } -> { hold_id, expires_at }` or `409 { unavailable[] }`. All or nothing.
+      - `POST /v1/holds/{id}/checkout { payment_token } -> { order_id, tickets[] }`; idempotent by hold id.
+      - `DELETE /v1/holds/{id}` releases early.
+  - id: data
+    hint: "The seat inventory row and the condition that makes a hold safe, plus where the fast path lives."
+    reference: |
+      ## Source of truth
+      - `seats(event_id, seat_id, status [available|held|sold], hold_id, hold_expires_at, order_id, version)` in a relational database, sharded by event_id so one event's seats live together.
+      - `holds(hold_id, event_id, user_id, seat_ids, expires_at, status)`, `orders(order_id, hold_id, user_id, amount, payment_ref, status)`.
+
+      ## The hold, as one conditional update in a transaction
+      `UPDATE seats SET status='held', hold_id=:h, hold_expires_at=now()+'8 min'`
+      `WHERE event_id=:e AND seat_id = ANY(:seats) AND (status='available' OR (status='held' AND hold_expires_at < now()))`
+      then require rows updated = number of seats, else roll back. Expired holds count as available, so no timer is needed for correctness.
+
+      ```python
+      from dataclasses import dataclass
+
+      @dataclass
+      class Seat:
+          status: str = "available"
+          hold_id: str | None = None
+          expires: float = 0.0
+
+      def hold(seats: dict[str, Seat], wanted: list[str], hold_id: str, now: float, ttl: float = 480) -> bool:
+          """All or nothing, like the conditional UPDATE in one transaction."""
+          free = lambda s: s.status == "available" or (s.status == "held" and s.expires <= now)
+          if len(wanted) > 6 or not all(free(seats[w]) for w in wanted):
+              return False
+          for w in wanted:
+              seats[w] = Seat("held", hold_id, now + ttl)
+          return True
+
+      def checkout(seats: dict[str, Seat], wanted: list[str], hold_id: str, now: float) -> bool:
+          if not all(seats[w].hold_id == hold_id and seats[w].status == "held" and seats[w].expires > now for w in wanted):
+              return False                         # expired or taken over: do not charge
+          for w in wanted:
+              seats[w].status = "sold"
+          return True
+
+      seats = {f"A{i}": Seat() for i in range(1, 7)}
+      assert hold(seats, ["A1", "A2"], "h1", now=0)
+      assert not hold(seats, ["A2", "A3"], "h2", now=10)          # A2 is held: nothing taken
+      assert seats["A3"].status == "available"
+      assert hold(seats, ["A2", "A3"], "h2", now=500)             # h1 expired at 480
+      assert not checkout(seats, ["A1", "A2"], "h1", now=501)     # late payer is refused, not double-sold
+      assert checkout(seats, ["A2", "A3"], "h2", now=600)
+      assert [s.status for s in seats.values()].count("sold") == 2
+      ```
+
+      ## Fast path for the hottest events
+      - Keep a copy of availability in Redis and take holds there first with a Lua script (check all seats free, set them held with a TTL) so the database is not hit by losing attempts; then write the winning hold to the database in the same request. The database's conditional update remains the final guard.
+  - id: design
+    hint: "The path from 2 million fans at the door to a ticket, layer by layer."
+    reference: |
+      ## Layers
+      CDN (static pages, the queue page) -> waiting room service (issues queue tokens, admits at a set rate, randomises the order of those who arrived before opening time so refreshing early does not help) -> booking API (checks the access token) -> seat cache for maps -> hold service (Redis fast path, then the conditional update on the event's shard) -> checkout (payment provider, then mark seats sold and issue tickets) -> confirmation by email and app.
+
+      ## Expiry
+      - Expired holds are already treated as available by the hold condition. A sweeper job releases them in the seat cache and the database every few seconds so the map looks right, and returns them to sale.
+
+      ## Isolation
+      - Big on-sales run behind their own waiting room and their own capacity limits, so a stadium show cannot slow down booking for thousands of small shows.
+  - id: deep-dives
+    hint: "Overselling, payment versus hold expiry, bots, and the hot event's shard."
+    reference: |
+      ## Never oversell
+      - The only write that moves a seat out of "available" is the conditional update; everything else (cache, Redis) is an optimisation that can be wrong without harm. Checkout re-checks that the hold is still owned and unexpired inside the same transaction that marks seats sold.
+
+      ## Payment near the deadline
+      - Authorise payment first, then mark sold in a transaction; if marking fails (hold expired), void the authorisation. Extend the hold once (say 2 minutes) when the fan reaches the payment page, so honest slow payers are not lost. Checkout is idempotent by hold id, so a retry after a timeout cannot charge twice.
+
+      ## Fairness and bots
+      - Waiting room order is random for everyone present at opening, then first come. Access tokens are signed and bound to the account and device; per-account and per-card limits; CAPTCHA or device attestation at queue entry; verified-fan pre-registration for the biggest shows.
+
+      ## One hot event
+      - All 50,000 seats on one shard: fine at a few hundred writes a second. If it were not, split the inventory by section across shards (holds for seats in one section stay single-shard) or serve general admission as a counter split into buckets.
+
+      ## Seat map freshness
+      - Push section-level availability changes over SSE to admitted fans, and accept that a seat shown free may be gone; the hold call answers truthfully and the UI suggests nearby seats.
+rubric:
+  - { id: req-flow, part: requirements, text: "Covered browse, hold with expiry, pay and issue, plus a waiting room for big on-sales." }
+  - { id: req-guarantees, part: requirements, text: "Stated no double sale as the top guarantee, and named fairness and isolation of small shows." }
+  - { id: est-spike, part: estimates, text: "Sized the arrival spike and compared it with the number of seats and successful orders." }
+  - { id: est-core, part: estimates, text: "Chose an admission rate and showed the booking core's write rate is then modest; handled seat-map reads with a cache." }
+  - { id: api-queue, part: api, text: "Defined queue join, position and a signed access token on admission." }
+  - { id: api-hold, part: api, text: "Defined an all-or-nothing hold with expiry and an idempotent checkout." }
+  - { id: data-condition, part: data, text: "Made the hold a single conditional update (or equivalent) that treats expired holds as free and checks the row count." }
+  - { id: data-fastpath, part: data, text: "Added a fast path (Redis or cache) for hot events while keeping the database as the final guard." }
+  - { id: hld-layers, part: design, text: "Laid out CDN, waiting room, booking API, hold service and checkout in order." }
+  - { id: hld-expiry, part: design, text: "Explained hold expiry and how seats return to sale, and isolated big on-sales from normal traffic." }
+  - { id: dd-payment, part: deep-dives, text: "Handled payment racing the hold deadline without charging twice or overselling." }
+  - { id: dd-fair, part: deep-dives, text: "Covered bots and fairness, or the hot event's shard, in depth." }
