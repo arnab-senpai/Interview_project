@@ -151,7 +151,7 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
                 <div className="prep-ready-head">{TRACK_LABEL[k]}</div>
                 <div className="prep-ready-num">{r[k].readiness}%</div>
                 <div className="prep-ready-bar" aria-hidden>
-                  <span style={{ width: `${Math.min(100, r[k].coverage * 100)}%` }} />
+                  <span style={{ width: `${Math.min(100, r[k].readiness)}%` }} />
                 </div>
                 <div className="prep-ready-sub">
                   {r[k].done} of {r[k].total} {k === "dsa" ? "problems" : "tasks"}

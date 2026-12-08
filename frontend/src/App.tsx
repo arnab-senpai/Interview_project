@@ -56,6 +56,7 @@ import { ReviewView } from "./components/ReviewView";
 import { WelcomeView } from "./components/WelcomeView";
 import type { HldCaseStudy, HldExplorerLesson, PatternPlaybook } from "./types/hld";
 import { NAV } from "./copy";
+import { clearLastRead } from "./utils/lastRead";
 import { navKey, useRoute, type NavKey, type Route } from "./router";
 
 /** Chapter 3 holds what the Capacity Lab used to: the estimator inputs and the reference tables. */
@@ -201,6 +202,12 @@ export function App() {
     setStreak(me.streak);
   };
 
+  // The profile shows the same streak as Today: fetch it fresh each time the profile opens.
+  useEffect(() => {
+    if (!accountModalOpen) return;
+    api.getStreak().then(setStreak, () => undefined);
+  }, [accountModalOpen]);
+
   useEffect(() => {
     const onSignedOut = () => {
       setSignedIn(false);
@@ -266,6 +273,7 @@ export function App() {
   // The 12-week plan is the onboarding now: nothing redirects to /welcome, which stays reachable by URL only.
 
   const handleLogoutSession = async () => {
+    clearLastRead();
     authStorage.setToken(null);
     authStorage.setGuest(false);
     window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
