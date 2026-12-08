@@ -1,0 +1,162 @@
+schemaVersion: 1
+id: chat
+title: Chat (one-to-one and groups)
+minutes: 45
+level: sde2-senior
+lastVerified: 2026-12-08
+prompt: |
+  Design a mobile chat app: one-to-one chats and group chats, delivered in real time when the recipient is online and kept for when they are not, with sent, delivered and read ticks.
+
+  The interviewer adds, when asked: 100 million daily active users, each sending about 40 messages a day; groups have up to 500 members; messages are text up to 4 KB (media is uploaded separately and sent as a link); about 30% of daily users are connected at the busiest hour; messages are kept for 5 years and must never be lost or shown out of order within a chat; delivery to an online user should take under 300 ms.
+
+  Write your answer in the six parts below. Keep to the clock.
+sources:
+  - title: "Discord engineering blog, How Discord stores trillions of messages (2023)"
+    url: https://discord.com/blog/how-discord-stores-trillions-of-messages
+  - title: "RFC 6455, The WebSocket Protocol"
+    url: https://www.rfc-editor.org/rfc/rfc6455
+  - title: "Alex Xu, System Design Interview: An Insider's Guide, Volume 1, chapter 12: Design a chat system"
+parts:
+  - id: requirements
+    hint: "One-to-one and groups, online and offline, the ticks, and the two guarantees users notice: no loss and no reordering."
+    reference: |
+      ## In scope
+      - Send and receive in one-to-one chats and groups up to 500 members.
+      - Real-time delivery to connected devices; stored for offline users and delivered when they reconnect; history kept for 5 years.
+      - Sent (server stored it), delivered (reached a recipient device) and read ticks.
+      - Multiple devices per user (phone and laptop) see the same history.
+
+      ## Out of scope, said out loud
+      - End-to-end encryption details (mention: the server would store ciphertext and the design is otherwise the same), voice and video calls, search, media processing beyond links.
+
+      ## Non-functional goals
+      - Never lose an acknowledged message; never show a chat's messages out of order.
+      - Under 300 ms to an online recipient in the same region.
+      - Highly available sending: a user can always send, even if delivery is delayed.
+  - id: estimates
+    hint: "Messages a second at peak, concurrent connections and how many servers hold them, and storage over 5 years."
+    reference: |
+      ## Messages
+      - 100 M x 40 = 4 B messages a day, about 46,000 a second on average; plan for 3x at peak, about 150,000 a second.
+      - Group fan-out: a message to a 500-member group is 500 deliveries. If 10% of messages go to groups averaging 50 members, deliveries are roughly 150,000 x (0.9 + 0.1 x 50) = about 900,000 a second at peak.
+
+      ## Connections
+      - 30% of 100 M = 30 M open connections at the busiest hour. A tuned gateway server holds on the order of 100,000 or more idle WebSocket connections; with headroom, about 300 to 500 gateway servers.
+
+      ## Storage
+      - 4 B messages x about 300 bytes with metadata = 1.2 TB a day; x 365 x 5 is about 2.2 PB, x 3 replicas about 6.6 PB. This forces a horizontally scaled store and time-based partitioning.
+  - id: api
+    hint: "The persistent connection, what a send carries so retries are safe, and how a reconnecting device catches up."
+    reference: |
+      ## Connection
+      - The app keeps one WebSocket to a gateway (falls back to long polling). Authenticated at connect; heartbeats every 30 s so dead connections are noticed.
+
+      ## Messages on the socket
+      - Client -> server: `send { chat_id, client_msg_id, body }`. `client_msg_id` is a UUID made on the phone, so a resend after a dropped connection is recognised and not stored twice.
+      - Server -> client: `ack { client_msg_id, chat_id, seq, server_ts }` (the "sent" tick), and `message { chat_id, seq, sender, body }` to recipients.
+      - Client -> server: `delivered { chat_id, up_to_seq }`, `read { chat_id, up_to_seq }`.
+
+      ## Catching up
+      - `GET /v1/chats/{id}/messages?after_seq=1041&limit=200` on reconnect, per chat with new activity, plus `GET /v1/sync?since=<cursor>` that lists chats with new messages since the device last synced.
+  - id: data
+    hint: "How a chat's messages are keyed so they stay ordered and are cheap to page through, and where the rest lives."
+    reference: |
+      ## Messages
+      - A wide-column store (Cassandra or ScyllaDB class), partition key `(chat_id, bucket)` where bucket is a time window (say 10 days), clustering key `seq` descending. One chat's recent messages sit together and page in order; buckets stop old, busy chats becoming one giant partition.
+      - `seq` is a per-chat sequence number assigned when the message is accepted. It is what makes ordering exact within a chat, independent of clocks.
+
+      ```python
+      from dataclasses import dataclass, field
+
+      @dataclass
+      class ChatLog:
+          """Per-chat sequence numbers, idempotent sends, and catch-up by seq."""
+          messages: dict[str, list[tuple[int, str, str]]] = field(default_factory=dict)
+          seen: dict[tuple[str, str], int] = field(default_factory=dict)
+
+          def send(self, chat_id: str, client_msg_id: str, body: str) -> int:
+              key = (chat_id, client_msg_id)
+              if key in self.seen:
+                  return self.seen[key]                 # a retry: same seq, stored once
+              log = self.messages.setdefault(chat_id, [])
+              seq = len(log) + 1
+              log.append((seq, client_msg_id, body))
+              self.seen[key] = seq
+              return seq
+
+          def after(self, chat_id: str, after_seq: int, limit: int = 200) -> list[tuple[int, str, str]]:
+              return [m for m in self.messages.get(chat_id, []) if m[0] > after_seq][:limit]
+
+      log = ChatLog()
+      assert log.send("c1", "u-1", "hi") == 1
+      assert log.send("c1", "u-2", "there") == 2
+      assert log.send("c1", "u-1", "hi") == 1                 # phone resent after a dropped socket
+      assert [m[0] for m in log.after("c1", 0)] == [1, 2]      # stored once, in order
+
+      def gaps(received: list[int], last_seen: int) -> list[int]:
+          """A device that sees seq 5 then 8 knows 6 and 7 are missing and asks for them."""
+          want, got = [], set(received)
+          for s in range(last_seen + 1, max(received, default=last_seen) + 1):
+              if s not in got:
+                  want.append(s)
+          return want
+
+      assert gaps([5, 8], last_seen=4) == [6, 7]
+      ```
+
+      ## Other data
+      - Chats and memberships: a relational store (chat id, type, members, each member's last delivered and read seq). Small and relational.
+      - Presence and connection map: user id -> gateway server(s), in an in-memory store (Redis) with a TTL refreshed by heartbeats.
+      - Per-chat sequence counters: an atomic increment per chat (Redis `INCR`, or the chat service owning the chat's partition and counting in memory with a durable log).
+  - id: design
+    hint: "Follow one message from sender to an online recipient, an offline recipient, and a group."
+    reference: |
+      ## Send path
+      Sender phone -> its gateway (WebSocket) -> chat service, routed by chat_id so one chat is handled by one owner at a time -> assign the next seq, write the message to the store (replicated, quorum write) -> ack to the sender (the "sent" tick) -> hand the message to delivery.
+
+      ## Delivery path
+      - For each recipient (one, or every group member): look up their gateways in the connection map -> push through those gateways -> the device replies `delivered`.
+      - Offline recipient (no connection): enqueue a push notification (next design) with a short preview. The message is already stored; the device fetches it on reconnect with `after_seq`.
+
+      ## Groups
+      - Fan out on write to members' gateways for real-time delivery, but store the message once per chat, not once per member. Up to 500 members keeps fan-out bounded; for very large channels (broadcast), members pull instead.
+
+      ## Between gateways
+      - Gateways do not talk to each other directly. Delivery workers publish to the target gateway's queue (or a pub-sub channel per gateway), so any worker can reach any connection.
+
+      ## Read receipts
+      - A `read { up_to_seq }` updates the member's read pointer and is delivered to the sender like a tiny message. For groups, show "read by N" by counting members whose pointer passed the seq, computed on demand.
+  - id: deep-dives
+    hint: "Ordering and duplicates under retries, reconnect storms, multiple devices, and a gateway dying."
+    reference: |
+      ## Ordering and exactly-once display
+      - Ordering: one owner per chat assigns seq in accept order; clients sort and display by seq, never by their own clocks. Two people typing at once get a consistent order for everyone.
+      - Duplicates: delivery is at-least-once (retries over flaky mobile networks); the client drops a seq it already has, and the server drops a repeated client_msg_id. Together the user sees each message once.
+
+      ## A gateway dies
+      - Its 100,000 phones reconnect to other gateways within seconds (with jittered backoff, so they do not all arrive at once), re-register in the connection map, and catch up by `after_seq`. Nothing is lost because delivery always starts from the stored log.
+
+      ## Multiple devices
+      - The connection map holds every device; delivery goes to all. Each device keeps its own last seen seq per chat, so a laptop that was off catches up independently.
+
+      ## Hot groups and celebrities
+      - A busy 500-member group is 500 pushes per message; batch pushes per gateway (one call carrying many recipients). Huge broadcast channels switch to pull: devices fetch when the user opens the channel.
+
+      ## Storage over 5 years
+      - Time-bucketed partitions mean old buckets are cold and can move to cheaper storage or a compacted format; most reads hit the last few days.
+
+      ## Encryption
+      - With end-to-end encryption, the server stores and forwards ciphertext; sequence numbers, receipts and fan-out are unchanged. Group keys and multi-device key handling become the hard part; name it and move on.
+rubric:
+  - { id: req-features, part: requirements, text: "Covered one-to-one and group chat, online and offline delivery, ticks, history, and multiple devices." }
+  - { id: req-guarantees, part: requirements, text: "Stated no loss and no reordering within a chat, plus the delivery latency goal, as the guarantees that drive the design." }
+  - { id: est-messages, part: estimates, text: "Computed peak messages a second and the extra deliveries from group fan-out." }
+  - { id: est-conn, part: estimates, text: "Turned concurrent users into connection count and gateway servers, and estimated 5-year storage." }
+  - { id: api-socket, part: api, text: "Used a persistent connection (WebSocket) with heartbeats, and defined send, ack and message events." }
+  - { id: api-idempotent, part: api, text: "Made sends retry-safe with a client message id and defined catch-up by sequence after reconnect." }
+  - { id: data-store, part: data, text: "Stored messages partitioned by chat (with time buckets) and ordered by a per-chat sequence." }
+  - { id: data-conn, part: data, text: "Kept a connection or presence map from user to gateway with TTLs, separate from message storage." }
+  - { id: hld-send, part: design, text: "Walked a message from sender through ordering, durable write and ack, before delivery." }
+  - { id: hld-deliver, part: design, text: "Delivered to online users via their gateways and to offline users via push plus catch-up, including groups." }
+  - { id: dd-order, part: deep-dives, text: "Explained how ordering and duplicate suppression hold under retries (seq plus client id)." }
+  - { id: dd-failure, part: deep-dives, text: "Handled a gateway failure or reconnect storm, multiple devices, or hot groups in depth." }

@@ -21,7 +21,7 @@ Track = Literal["lld", "hld", "practice"]
 TaskKind = Literal["study", "problem", "design", "mock", "check", "drill"]
 Language = Literal["python", "java"]
 LEETCODE = "https://leetcode.com/problems/{id}/"
-WRITTEN_THROUGH_WEEK = 7  # guides for weeks up to this one must exist; raise it as each week is written
+WRITTEN_THROUGH_WEEK = 8  # guides for weeks up to this one must exist; raise it as each week is written
 
 
 class _Strict(BaseModel):
