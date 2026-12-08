@@ -2,6 +2,7 @@ import type { Route } from "../router";
 import React, { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { prepApi, type PrepDsa, type PrepPlan, type PrepPlanResponse, type PrepWeek } from "../api/prep";
+import { PlanSettingsPanel } from "./PlanSettingsPanel";
 import { ProblemRow, TRACK_LABEL, TaskRow, day, thisMonday } from "./PrepParts";
 
 interface PlanViewProps {
@@ -306,23 +307,25 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
             <p className="prep-note">How much of the plan you have covered, times how well recent work went.</p>
           </section>
         )}
-        <section className="plan-side-block" aria-labelledby="plan-settings-title">
-          <h2 id="plan-settings-title">Your plan</h2>
-          <p className="plan-side-text">
-            {cur === 0 ? `Starts ${day(plan.plan.startDate)}` : cur > 12 ? "Finished" : `Week ${cur} of 12`} · {plan.plan.hoursPerWeek} h a week ·{" "}
-            {plan.plan.language === "python" ? "Python" : "Java"}
-          </p>
-          <div className="plan-side-actions">
-            {cur === 0 && (
+        {cur === 0 && (
+          <section className="plan-side-block" aria-label="Start early">
+            <p className="plan-side-text">Starts {day(plan.plan.startDate)}. Want to begin now?</p>
+            <div className="plan-side-actions">
               <button className="btn-primary" onClick={() => void startNow()}>
                 Start this week instead
               </button>
-            )}
-            <button className="btn-secondary" onClick={() => setEditing(true)}>
-              Edit plan
-            </button>
-          </div>
-        </section>
+            </div>
+          </section>
+        )}
+        <PlanSettingsPanel
+          plan={plan.plan}
+          onChanged={() => {
+            setWeekN(null);
+            refresh();
+          }}
+          onEdit={() => setEditing(true)}
+          behind={Boolean(r && (r.dsa.behind > 0 || r.lld.behind > 0 || r.hld.behind > 0))}
+        />
       </aside>
     </div>
   );

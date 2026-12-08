@@ -2486,3 +2486,11 @@ svg text.mono,
 }
 .guide-fig-where { font-size: 12px; color: var(--ink-muted); }
 .guide-fig-chip[data-active="true"] .guide-fig-where { color: var(--accent); }
+
+/* Big monitors (32" and up): scale the whole app so text and controls stay a comfortable size. */
+@media (min-width: 2200px) {
+  .app-shell { zoom: 1.15; height: calc(100vh / 1.15); }
+}
+@media (min-width: 3000px) {
+  .app-shell { zoom: 1.35; height: calc(100vh / 1.35); }
+}
