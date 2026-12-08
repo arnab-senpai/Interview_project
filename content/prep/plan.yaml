@@ -78,8 +78,8 @@ weeks:
     focus: Heaps, intervals and greedy; concurrency; storage
     dsaTarget: 10
     tasks:
-      - { id: w5-lld-concurrency, track: lld, kind: study, title: "Concurrency: threads, locks, atomics, producer-consumer, read-write locks", minutes: 90, language: java, javaReason: "java.util.concurrent has the exact tools these questions test, and Java threads run in parallel so races show up in your tests. The Python version (threading, queue.Queue) is shown beside it." }
-      - { id: w5-lld-ratelimiter, track: lld, kind: problem, title: "Thread-safe rate limiter", minutes: 75, language: java, javaReason: "Thread safety is the point of the question; ConcurrentHashMap and atomics make it explicit." }
+      - { id: w5-lld-concurrency, track: lld, kind: study, guideId: lld-concurrency, title: "Concurrency: threads, locks, atomics, producer-consumer, read-write locks", minutes: 90, language: java, javaReason: "java.util.concurrent has the exact tools these questions test, and Java threads run in parallel so races show up in your tests. The Python version (threading, queue.Queue) is shown beside it." }
+      - { id: w5-lld-ratelimiter, track: lld, kind: problem, guideId: lld-thread-safe-rate-limiter, title: "Thread-safe rate limiter", minutes: 75, language: java, javaReason: "Thread safety is the point of the question; ConcurrentHashMap and atomics make it explicit." }
       - { id: w5-hld-sql, track: hld, kind: study, title: "Layer 5: SQL, transactions and isolation", minutes: 60, topicId: sql-acid-and-isolation }
       - { id: w5-hld-storage, track: hld, kind: study, title: "Layer 5: storage engines and indexes", minutes: 45, topicId: btrees-vs-lsm-trees }
       - { id: w5-hld-replication, track: hld, kind: study, title: "Layer 5: replication", minutes: 60, topicId: replication-and-consensus }
