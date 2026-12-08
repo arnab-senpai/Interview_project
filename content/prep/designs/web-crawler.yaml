@@ -1,0 +1,170 @@
+schemaVersion: 1
+id: web-crawler
+title: Web crawler
+minutes: 45
+level: sde2-senior
+lastVerified: 2026-12-08
+prompt: |
+  Design a web crawler that fetches pages from the public web for a search index: start from seed URLs, download pages, extract links, and keep going.
+
+  The interviewer adds, when asked: 1 billion pages a month; HTML only; store the raw pages for the indexing team; obey robots.txt and never overload a website; skip duplicate pages; revisit pages that change often more than pages that do not.
+
+  Write your answer in the six parts below. Keep to the clock.
+sources:
+  - title: "RFC 9309, Robots Exclusion Protocol (2022)"
+    url: https://www.rfc-editor.org/rfc/rfc9309
+  - title: "Alex Xu, System Design Interview: An Insider's Guide, Volume 1, chapter 9: Design a web crawler"
+  - title: "Allan Heydon and Marc Najork, Mercator: A scalable, extensible web crawler (1999)"
+parts:
+  - id: requirements
+    hint: "The crawl loop, then the rules a polite crawler must follow, then freshness."
+    reference: |
+      ## In scope
+      - Seed URLs in; fetch, store raw HTML, extract links, add new ones to the frontier; repeat.
+      - Politeness: obey robots.txt, at most one connection to a host at a time, with a delay between requests.
+      - Skip URLs already seen and pages whose content we already have.
+      - Recrawl: revisit pages, more often for pages that change often.
+
+      ## Out of scope, said out loud
+      - Indexing and ranking, running JavaScript to render pages, images and video.
+
+      ## Non-functional goals
+      - Scale to 1 B pages a month and grow by adding machines.
+      - Robust to bad servers: slow, huge, malformed or endless pages (crawler traps).
+      - Never hammer a site; a site owner should never need to block us.
+  - id: estimates
+    hint: "Pages a second, bandwidth, storage a month, and the size of the seen-URL set."
+    reference: |
+      ## Throughput
+      - 1 B pages / 30 days / 86,400 s is about 400 pages a second; plan for peaks of 800.
+
+      ## Bandwidth and storage
+      - Average page about 500 KB: 400 x 500 KB = 200 MB/s, about 1.6 Gbit/s.
+      - 1 B x 500 KB = 500 TB a month raw; compressed about 4 to 5x, about 100 to 125 TB a month in object storage.
+
+      ## Seen URLs
+      - Tens of billions of URLs over time. An 8-byte hash each: 10 B x 8 bytes = 80 GB, too big for one machine's memory but fine sharded, or as a Bloom filter with a small false-positive rate (a false positive only means we skip a page).
+
+      ## Hosts
+      - Millions of hosts; with a 1-second delay per host, 400 pages a second needs at least 400 hosts being crawled at once, in practice thousands.
+  - id: api
+    hint: "Not a public API: the interfaces between frontier, fetchers, parsers and storage."
+    reference: |
+      ## Internal interfaces
+      - Frontier: `add(urls)`, `next_batch(fetcher_id) -> [url]` (only URLs whose host is due), `done(url, status, next_visit)`.
+      - Fetcher: `fetch(url) -> { status, headers, body, final_url }` with timeouts and a size cap.
+      - Storage: `put(content_hash, compressed_html)`, plus a metadata row per URL.
+      - Admin: `POST /seeds`, `POST /blocklist { host }`, crawl rate per host overrides.
+
+      ## Output to the indexing team
+      - An event per stored page `{ url, content_hash, fetched_at, storage_key }` on a log (Kafka), so indexing reads at its own pace.
+  - id: data
+    hint: "The frontier with per-host queues, robots rules per host, the seen sets, and the page store."
+    reference: |
+      ## Frontier
+      - Priority queues in front (by importance and recrawl time) feeding per-host queues behind, with a heap of (next allowed time, host). A fetcher takes the host whose time has come, fetches one URL, and puts the host back at now + delay. This is how one design gives both priority and politeness (the Mercator design).
+
+      ## Robots rules
+      - Per host, fetched from `/robots.txt` and cached for up to 24 hours (RFC 9309 says crawlers should not use a cached copy for more than 24 hours unless it is unreachable). The longest matching rule wins; on a tie, allow wins.
+
+      ```python
+      import heapq
+      from urllib.parse import urlsplit
+
+      def allowed(rules: list[tuple[str, str]], path: str) -> bool:
+          """rules: ("allow" | "disallow", prefix). Longest match wins; allow wins a tie (RFC 9309)."""
+          best_len, verdict = -1, True
+          for kind, prefix in rules:
+              if prefix and path.startswith(prefix):
+                  if len(prefix) > best_len or (len(prefix) == best_len and kind == "allow"):
+                      best_len, verdict = len(prefix), kind == "allow"
+          return verdict
+
+      class Frontier:
+          def __init__(self, delay: float) -> None:
+              self.delay = delay
+              self.queues: dict[str, list[str]] = {}
+              self.ready: list[tuple[float, str]] = []           # (next allowed time, host)
+              self.seen: set[str] = set()
+
+          def add(self, url: str, now: float) -> None:
+              if url in self.seen:
+                  return
+              self.seen.add(url)
+              host = urlsplit(url).netloc
+              if host not in self.queues:
+                  self.queues[host] = []
+                  heapq.heappush(self.ready, (now, host))
+              self.queues[host].append(url)
+
+          def next(self, now: float) -> str | None:
+              if not self.ready or self.ready[0][0] > now:
+                  return None                                    # no host is due yet
+              _, host = heapq.heappop(self.ready)
+              url = self.queues[host].pop(0)
+              if self.queues[host]:
+                  heapq.heappush(self.ready, (now + self.delay, host))
+              else:
+                  del self.queues[host]
+              return url
+
+      rules = [("disallow", "/private"), ("allow", "/private/press"), ("disallow", "/tmp")]
+      assert not allowed(rules, "/private/accounts")
+      assert allowed(rules, "/private/press/2026")            # the longer allow wins
+      assert allowed(rules, "/about")
+      assert allowed([("disallow", "/a"), ("allow", "/a")], "/a/b")   # a tie goes to allow
+
+      f = Frontier(delay=1.0)
+      for u in ["https://a.com/1", "https://a.com/2", "https://b.com/1", "https://a.com/1"]:
+          f.add(u, now=0.0)
+      got = [f.next(0.0), f.next(0.0), f.next(0.0)]
+      assert sorted(got[:2]) == ["https://a.com/1", "https://b.com/1"]   # one per host first
+      assert got[2] is None                                    # a.com must wait its delay
+      assert f.next(1.0) == "https://a.com/2"
+      assert f.next(1.0) is None and not f.queues               # the duplicate was never queued
+      ```
+
+      ## Seen sets and store
+      - Seen URLs: normalized URL (lower-case host, no fragment, sorted query) hashed, in a sharded set or Bloom filter.
+      - Seen content: a hash of the page body; an exact duplicate is not stored again. Near-duplicates (mirrors with a changed footer) need SimHash: mention as a follow-up.
+      - Pages in object storage keyed by content hash; a metadata table keyed by URL: last fetch, status, content hash, change count, next visit.
+  - id: design
+    hint: "The loop as services: frontier, DNS, fetchers, parser, dedupe, storage, and how work is split."
+    reference: |
+      ## The loop
+      Seeds -> frontier -> fetchers (async I/O, thousands of connections each) -> robots check (cached) -> DNS (own cache; DNS is a common bottleneck) -> HTTP fetch with timeout and size cap -> content dedupe -> object store + metadata + event to Kafka -> parser extracts and normalizes links -> URL filter (blocklist, robots, seen) -> frontier.
+
+      ## Splitting the work
+      - Partition the frontier by hash of the host, so each host lives on exactly one frontier shard and politeness needs no coordination across machines. Fetchers ask their shard for work.
+      - Parsers are stateless workers reading fetched pages from a queue; scale them on their own.
+
+      ## Recrawl
+      - After each fetch, compare the content hash with the last one. Changed: halve the revisit interval (down to a floor, say 1 hour); unchanged: double it (up to a ceiling, say 30 days). Store the next visit time; the frontier's priority queue orders by it.
+  - id: deep-dives
+    hint: "Crawler traps, politeness under failure, dedupe at scale, and recovering after a crash."
+    reference: |
+      ## Crawler traps
+      - Endless calendars, session ids in URLs, and auto-generated links. Cap URL length and path depth, cap pages per host per crawl, strip known session parameters, and watch for hosts whose new-URL rate never falls.
+
+      ## Politeness when sites struggle
+      - Honour `Retry-After` and back off on 429 and 5xx (double the host's delay). A 5xx or unreachable robots.txt: RFC 9309 says treat the site as fully disallowed for a while; a 404 robots.txt means everything is allowed.
+      - Respect crawl-delay where given, and identify the crawler in the User-Agent with a contact page.
+
+      ## Dedupe at scale
+      - URL seen-set sharded by URL hash, or a Bloom filter per shard (memory-cheap, and a false positive only skips a page). Content hashes in a key-value store; SimHash with a Hamming distance threshold for near-duplicates.
+
+      ## Crash recovery
+      - Frontier queues are persisted (disk-backed queues or a log per shard) with an in-memory head, so a restarted shard resumes where it stopped. Fetches are idempotent: re-fetching a page after a crash only costs bandwidth.
+rubric:
+  - { id: req-loop, part: requirements, text: "Described the crawl loop and listed robots.txt, per-host politeness and dedupe as requirements." }
+  - { id: req-nfr, part: requirements, text: "Stated scale, robustness to bad servers and traps, and freshness goals." }
+  - { id: est-rate, part: estimates, text: "Computed pages a second and bandwidth from 1 B pages a month." }
+  - { id: est-store, part: estimates, text: "Estimated page storage a month and the size of the seen-URL set." }
+  - { id: api-parts, part: api, text: "Defined clear interfaces between frontier, fetchers, parsers and storage." }
+  - { id: api-out, part: api, text: "Handed pages to indexing through a log or queue rather than a direct call." }
+  - { id: data-frontier, part: data, text: "Used per-host queues with a next-allowed-time heap to combine priority with politeness." }
+  - { id: data-robots, part: data, text: "Cached robots.txt per host and applied longest-match rules, plus URL and content seen sets." }
+  - { id: hld-loop, part: design, text: "Walked the pipeline including DNS caching, timeouts and size caps, and link normalization." }
+  - { id: hld-partition, part: design, text: "Partitioned the frontier by host and set recrawl intervals from observed change." }
+  - { id: dd-traps, part: deep-dives, text: "Handled crawler traps with depth, length and per-host caps." }
+  - { id: dd-other, part: deep-dives, text: "Covered backoff on 429 and 5xx, robots.txt errors, dedupe at scale, or crash recovery in depth." }
