@@ -21,7 +21,7 @@ Track = Literal["lld", "hld", "practice"]
 TaskKind = Literal["study", "problem", "design", "mock", "check", "drill"]
 Language = Literal["python", "java"]
 LEETCODE = "https://leetcode.com/problems/{id}/"
-WRITTEN_THROUGH_WEEK = 3  # guides for weeks up to this one must exist; raise it as each week is written
+WRITTEN_THROUGH_WEEK = 4  # guides for weeks up to this one must exist; raise it as each week is written
 
 
 class _Strict(BaseModel):
@@ -391,7 +391,7 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
             seen_designs.add(t.design_id)
             if t.kind != "design":
                 errors.append(f"task {t.id}: only design tasks may have a designId")
-            if t.design_id not in content.designs and w.week <= 2:
+            if t.design_id not in content.designs and w.week <= WRITTEN_THROUGH_WEEK:
                 errors.append(f"task {t.id}: designId {t.design_id} has no file in content/prep/designs")
     for did, d in content.designs.items():
         if did not in content.design_tasks:

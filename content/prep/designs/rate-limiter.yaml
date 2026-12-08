@@ -1,0 +1,150 @@
+schemaVersion: 1
+id: rate-limiter
+title: Rate limiter
+minutes: 45
+level: sde2-senior
+lastVerified: 2026-12-08
+prompt: |
+  Design a rate limiter for a public API. Each client (identified by API key, or by IP when anonymous) gets limits such as 100 requests a minute, and some endpoints have tighter limits of their own. Requests over the limit are rejected.
+
+  The interviewer adds, when asked: the API runs on about 50 stateless servers behind load balancers in one region, peak traffic is about 200,000 requests a second across about 1 million active keys, limits change per pricing plan without a deploy, and the limiter must add very little latency.
+
+  Write your answer in the six parts below. Keep to the clock.
+sources:
+  - title: "Alex Xu, System Design Interview: An Insider's Guide, Volume 1, chapter 4: Design a rate limiter"
+  - title: "RFC 6585, Additional HTTP Status Codes, section 4: 429 Too Many Requests"
+    url: https://www.rfc-editor.org/rfc/rfc6585#section-4
+  - title: "Redis docs, scripting with Lua (EVAL): scripts run atomically"
+    url: https://redis.io/docs/latest/develop/programmability/eval-intro/
+  - title: "Stripe engineering blog, Scaling your API with rate limiters (2017)"
+    url: https://stripe.com/blog/rate-limiters
+parts:
+  - id: requirements
+    hint: "Who is limited (key, IP, user), on what (all calls, per endpoint), how exact must it be, and what happens on reject and when the limiter itself fails?"
+    reference: |
+      ## In scope
+      - Limit by API key, falling back to client IP for anonymous calls. Rules per plan (free, pro) and per endpoint (for example POST /payments tighter than GET).
+      - Over the limit: reject with 429 and tell the client when to retry.
+      - Rules change through config, picked up within about a minute, no deploy.
+
+      ## Out of scope, said out loud
+      - Abuse detection and bot scoring, DDoS protection at the network edge (a CDN or cloud firewall does that), billing for usage.
+
+      ## Non-functional goals
+      - Low overhead: a few milliseconds at most added to each request at p99.
+      - Shared across all 50 servers: a client cannot get 50 times its limit by spreading calls.
+      - Approximately right is fine: letting through 1 to 2% over the limit for a moment is acceptable; rejecting good traffic is worse.
+      - Fail open: if the limiter's store is down, let requests through (and alert) rather than take the API down. Say this is a choice and name when you would fail closed (login attempts, payment creation).
+  - id: estimates
+    hint: "Checks a second, keys held, memory per key, and what one store node can serve."
+    reference: |
+      ## Traffic
+      - 200,000 requests a second at peak, so 200,000 limiter checks a second (one per request, or a few when several rules apply).
+
+      ## State
+      - About 1 million active keys. Token bucket state per key and rule: tokens plus last refill time, about 16 bytes of data; with the key name and store overhead call it about 100 bytes.
+      - 1 M keys x a few rules x 100 B is a few hundred MB: fits in memory on a small Redis cluster.
+
+      ## Store load
+      - One Redis node handles very roughly 100,000 simple operations a second. 200,000 checks a second therefore needs a handful of shards (say 4 to 6, with replicas), keyed by the client key so each check touches one shard.
+
+      ## What the numbers force
+      - A network round trip per request to a central store is affordable (sub-millisecond inside a region) but must be one round trip, not several.
+      - The check must be atomic per key, or concurrent requests on different servers will both read "1 token left".
+  - id: api
+    hint: "The limiter's own interface (check) and what the client sees (status code and headers)."
+    reference: |
+      ## Inside the system
+      `allow(client_key, rule_id, cost=1) -> { allowed, remaining, retry_after_ms }`
+      - Called by middleware in each API server (or in the API gateway) before the handler runs.
+
+      ## What clients see
+      - Allowed: the normal response, plus headers such as `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` so well-behaved clients can slow down. (Many APIs use `X-RateLimit-*`; an IETF draft standardises `RateLimit` header fields. Pick one and be consistent.)
+      - Rejected: `429 Too Many Requests` with a `Retry-After` header, as RFC 6585 describes. The body says which limit was hit.
+
+      ## Config
+      - Rules live in a config service or table: `{ plan, endpoint pattern, limit, window or rate, burst }`. Servers cache rules and refresh every 30 to 60 seconds.
+  - id: data
+    hint: "What exactly is stored per key for the algorithm you pick, and where?"
+    reference: |
+      ## Per key and rule (token bucket)
+      - Redis hash at key `rl:{client_key}:{rule_id}` with fields `tokens` (float) and `ts` (last refill, milliseconds). A TTL of a few windows so idle keys disappear on their own.
+
+      ## Rules
+      - A small table or config file: plan, endpoint pattern, rate per second, burst size. Read rarely, cached on every server.
+
+      ## Algorithms to compare (say why you picked one)
+      - Fixed window counter: one counter per key per minute. Simplest, but allows up to 2x the limit across a window boundary.
+      - Sliding window log: a sorted set of timestamps per key. Exact, but memory grows with the limit (100 timestamps per key at 100 a minute).
+      - Sliding window counter: current and previous window counts, weighted by how far into the window you are. Close to exact, two numbers per key.
+      - Token bucket: tokens refill at a steady rate up to a burst size; each request takes one. Two numbers per key, allows controlled bursts, easy to express per plan. Pick this, and say the sliding window counter is the close second.
+  - id: design
+    hint: "Where does the check run, where does state live, and how do you make the check atomic across 50 servers?"
+    reference: |
+      ## Request path
+      Client -> load balancer -> API server, where a rate-limit middleware runs first -> (allowed) handler, or (rejected) 429.
+      - The middleware finds the client key and the matching rules (from its cached config), then makes one call to Redis per request.
+
+      ## Shared state, atomic check
+      - Redis cluster, sharded by client key. The read-refill-take-write runs as one Lua script (Redis runs a script atomically), so two servers cannot both spend the last token.
+      - If several rules apply (per plan and per endpoint), check them in the same script when they hash to the same shard (use a hash tag like `{client_key}` in the key names) so it stays one round trip.
+
+      ## The token bucket logic (what the script does)
+
+      ```python
+      def take(state: dict | None, now_ms: int, rate_per_s: float, burst: int, cost: int = 1):
+          """Returns (allowed, new_state, retry_after_ms). state is {'tokens': float, 'ts': int} or None."""
+          tokens, ts = (burst, now_ms) if state is None else (state["tokens"], state["ts"])
+          tokens = min(burst, tokens + (now_ms - ts) / 1000 * rate_per_s)   # refill since last call
+          if tokens >= cost:
+              return True, {"tokens": tokens - cost, "ts": now_ms}, 0
+          wait_ms = int((cost - tokens) / rate_per_s * 1000) + 1
+          return False, {"tokens": tokens, "ts": now_ms}, wait_ms
+
+      s, allowed = None, []
+      for i in range(12):                     # 12 requests in the same millisecond, burst 10
+          ok, s, _ = take(s, 0, rate_per_s=5, burst=10)
+          allowed.append(ok)
+      assert allowed == [True] * 10 + [False] * 2
+      ok, s, wait = take(s, 0, 5, 10)
+      assert not ok and wait == 201          # one token takes 200 ms at 5 per second
+      ok, s, _ = take(s, 200, 5, 10)
+      assert ok                              # 200 ms later one token is back
+      ```
+
+      ## Where else it could run
+      - In the API gateway instead of each service: one place, consistent for every backend; the gateway becomes the thing to scale.
+      - In-memory per server with the limit divided by 50: no network call, but uneven load balancing makes it wrong, and adding servers changes every client's effective limit. Fine as a first coarse layer, not as the only one.
+  - id: deep-dives
+    hint: "The limiter store failing, hot keys, the cost of a round trip, and correctness across regions."
+    reference: |
+      ## The store fails or is slow
+      - Put a tight timeout (a few milliseconds) on the Redis call. On timeout or error, fail open for most endpoints and count it in metrics; fail closed for the few that protect money or security. A circuit breaker stops a dead Redis from adding the timeout to every request.
+
+      ## Cutting the round trip
+      - Local pre-check: each server keeps a small in-memory bucket per hot key and only asks Redis when that local bucket is unsure, or syncs counts in batches every 100 ms. You trade a little accuracy (brief over-admission) for much less Redis traffic. Say the number you would accept.
+
+      ## Hot keys
+      - One huge client on one shard: their checks all land on one Redis node. Give big tenants their own key spread (split their bucket into N sub-buckets with rate / N each, pick one at random), or give them a dedicated shard.
+
+      ## Clocks and races
+      - Use Redis's clock inside the script (`TIME`), not each server's, so skew between servers does not add tokens. The Lua script removes the read-modify-write race; without it, two servers can both see one token left.
+
+      ## Multi-region
+      - Global limits across regions need either a global store (slow, cross-region round trips) or per-region budgets (for example split the limit by each region's traffic share and rebalance every few seconds). Usually per-region limits are good enough; say what accuracy you give up.
+
+      ## Operating it
+      - Dashboards of 429s by key and rule, an alert when a large share of one plan is rejected (a bad config push), and a dry-run mode for new rules that logs would-be rejects without rejecting.
+rubric:
+  - { id: req-who, part: requirements, text: "Said who is limited (API key, IP fallback) and on what (per plan and per endpoint), and what a rejected request gets." }
+  - { id: req-nfr, part: requirements, text: "Named the non-functional goals: tiny added latency, shared across servers, approximate is acceptable, and an explicit fail-open or fail-closed choice." }
+  - { id: est-load, part: estimates, text: "Turned peak traffic into checks a second on the limiter store and sized the store in shards." }
+  - { id: est-memory, part: estimates, text: "Estimated state per key and total memory for about 1 M keys, and concluded it fits in memory." }
+  - { id: api-check, part: api, text: "Defined the internal check call (key, rule, cost) and where it is called from (middleware or gateway)." }
+  - { id: api-429, part: api, text: "Returned 429 with Retry-After and remaining-quota headers, and said how rules are configured without a deploy." }
+  - { id: data-state, part: data, text: "Stated exactly what is stored per key for the chosen algorithm, with a TTL so idle keys expire." }
+  - { id: data-algos, part: data, text: "Compared at least three algorithms (fixed window, sliding log, sliding counter, token bucket) and justified the choice, including the fixed-window boundary burst." }
+  - { id: hld-shared, part: design, text: "Put shared state in a central store sharded by client key, with one round trip per request." }
+  - { id: hld-atomic, part: design, text: "Made the check atomic (Lua script or equivalent) and explained the race it prevents." }
+  - { id: dd-failure, part: deep-dives, text: "Handled the store being down or slow: timeout, fail open or closed by endpoint, circuit breaker, alerting." }
+  - { id: dd-scale, part: deep-dives, text: "Covered one scale issue in depth (local pre-check, hot tenants, clock skew, or multi-region) with the accuracy given up." }

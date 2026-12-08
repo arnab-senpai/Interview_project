@@ -7,7 +7,7 @@
 #         | mock | check | drill
 # language: python unless a task says java; javaReason says why (see "Language choice" in the proposal).
 # topicId: an existing chapter or design in this app, when there is one.
-# guideId: a page in content/prep/guides (primer, LLD chapter or problem). Weeks 1-3 must exist; later weeks may be written ahead.
+# guideId: a page in content/prep/guides (primer, LLD chapter or problem). Weeks up to WRITTEN_THROUGH_WEEK (backend/app/content/prep.py) must exist; later weeks may be written ahead.
 # drillUpToWeek: a pattern recognition drill over patterns up to that week (content/prep/drills.yaml).
 # mockId: a mock interview in content/prep/mocks.yaml.
 # designId: a timed write-up in content/prep/designs (45 minutes, 6 parts, 12-point rubric, reference answer).
@@ -68,8 +68,8 @@ weeks:
     focus: Trees and BSTs; structural and behavioural patterns; service tier and caching
     dsaTarget: 12
     tasks:
-      - { id: w4-lld-structural, track: lld, kind: study, title: "Structural and behavioural patterns: decorator, adapter, state, command, chain of responsibility", minutes: 90 }
-      - { id: w4-lld-lru, track: lld, kind: problem, title: "LRU cache", minutes: 60 }
+      - { id: w4-lld-structural, track: lld, kind: study, title: "Structural and behavioural patterns: decorator, adapter, state, command, chain of responsibility", minutes: 90, guideId: lld-structural-behavioural }
+      - { id: w4-lld-lru, track: lld, kind: problem, title: "LRU cache", minutes: 60, guideId: lld-lru-cache }
       - { id: w4-hld-service, track: hld, kind: study, title: "Layer 3: stateless services, retries, idempotency, circuit breakers", minutes: 60, topicId: idempotency-and-circuit-breakers }
       - { id: w4-hld-cache, track: hld, kind: study, title: "Layer 4: caching and the stampede", minutes: 60, topicId: caching-and-stampede }
       - { id: w4-hld-url, track: hld, kind: design, title: "Timed design: URL shortener, 45 minutes", minutes: 60, designId: url-shortener, topicId: url-shortener }
