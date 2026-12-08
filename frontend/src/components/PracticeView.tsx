@@ -5,6 +5,7 @@ import type { Route } from "../router";
 import { api } from "../api/client";
 import { prepApi, type DrillStats, type MockSummary, type PrepDsa } from "../api/prep";
 import { ProblemRow, day } from "./PrepParts";
+import { SurveySheet } from "./SurveySheet";
 
 interface PracticeViewProps {
   onNavigate: (r: Route) => void;
@@ -67,7 +68,12 @@ export const PracticeView: React.FC<PracticeViewProps> = ({ onNavigate, onOpenGu
           <h2 id="practice-due">Due now</h2>
           <span className="today-block-min">{due.length + (reviewDue ?? 0) === 0 ? "All clear" : `${due.length + (reviewDue ?? 0)} item${due.length + (reviewDue ?? 0) === 1 ? "" : "s"}`}</span>
         </header>
-        {due.length === 0 && !reviewDue && <p className="today-empty">Nothing due. Re-solves come back 1, 3, 7 and 14 days after an attempt.</p>}
+        {due.length === 0 && !reviewDue && (
+          <>
+            <p className="today-empty">Nothing due. Re-solves come back 1, 3, 7 and 14 days after an attempt.</p>
+            <SurveySheet variant="rest" seed={`practice:${new Date().toDateString()}`} />
+          </>
+        )}
         {due.length > 0 && (
           <ul className="prep-list">
             <AnimatePresence initial={false}>
