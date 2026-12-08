@@ -48,7 +48,7 @@ export const MockView: React.FC<MockViewProps> = ({ mockId, onBack }) => {
     <div className="learn-home guide">
       <article className="guide-article mock">
         <button className="link-btn guide-back" onClick={onBack}>
-          <ArrowLeft size={14} aria-hidden /> Back to the plan
+          <ArrowLeft size={14} aria-hidden /> Back
         </button>
         <div className="learn-kicker">
           Week {overview.week} · Mock interview

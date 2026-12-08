@@ -357,3 +357,12 @@ def test_mock_run_self_and_peer_scores_set_task_confidence(client: TestClient) -
     assert task["confidence"] == "shaky"
     assert client.get(f"/api/prep/mock-runs/{run['id']}", headers=_signup(client, "nosy")[0]).status_code == 404
     assert [prep.mock_confidence(x) for x in (4, 3.5, 3.0, 2.75, 2.5)] == ["solid", "solid", "ok", "ok", "shaky"]
+
+
+def test_mock_list_is_in_plan_order_with_runs(client: TestClient) -> None:
+    h, _ = _signup(client, "mocklister")
+    client.post("/api/prep/mocks/mock-2/runs", headers=h)
+    mocks = client.get("/api/prep/mocks", headers=h).json()["mocks"]
+    assert [m["id"] for m in mocks] == ["mock-1", "mock-2", "mock-3", "mock-4"]
+    assert [m["week"] for m in mocks] == sorted(m["week"] for m in mocks)
+    assert mocks[0]["runs"] == [] and len(mocks[1]["runs"]) == 1 and mocks[1]["minutes"] > 0

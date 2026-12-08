@@ -251,6 +251,15 @@ class PeerScoreIn(RoundScoreIn):
     reviewer: str = Field(min_length=1, max_length=80)
 
 
+@router.get("/mocks")
+def list_mocks(user: dict = Depends(require_user)) -> dict:
+    """Every mock in plan order, with this learner's runs, for the Practice tab."""
+    content = get_prep()
+    return {"mocks": [{"id": m.id, "title": m.title, "summary": m.summary, "week": m.week,
+                       "minutes": sum(r.minutes for r in m.rounds), "runs": prep.mock_runs(user["id"], m.id)}
+                      for m in sorted(content.mocks.values(), key=lambda m: m.week)]}
+
+
 @router.get("/mocks/{mock_id}")
 def get_mock(mock_id: str, user: dict = Depends(require_user)) -> dict:
     content = get_prep()

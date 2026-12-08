@@ -86,7 +86,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ designId, onBack }) => {
     <div className="learn-home guide">
       <article className="guide-article writeup">
         <button className="link-btn guide-back" onClick={onBack}>
-          <ArrowLeft size={14} aria-hidden /> Back to the plan
+          <ArrowLeft size={14} aria-hidden /> Back
         </button>
         <div className="learn-kicker">
           HLD · Timed design

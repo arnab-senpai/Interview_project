@@ -4,27 +4,31 @@ import { useCallback, useEffect, useState } from "react";
  * A small History API router. The backend already serves index.html for unknown paths,
  * so every screen gets a real URL: refresh keeps your place, Back works, steps can be shared.
  *
- *   /plan                          the 12-week interview plan (home)
+ *   /, /today                      today's study session (home): continue, warm up, learn, practise, wrap up
+ *   /plan                          the 12-week map, one week's tasks, readiness by track
+ *   /practice                      re-solves, review cards, drills, mocks and the mistake journal
  *   /plan/guide/:id                a pattern primer, LLD chapter or LLD problem
  *   /plan/design/:id               a timed HLD design write-up
  *   /plan/drill[/:taskId]          a pattern recognition drill (for a plan task, or up to this week)
  *   /plan/mistakes                 the mistake journal
  *   /plan/mock/:id                 a mock interview
- *   /learn                         the HLD path
+ *   /learn                         the HLD path (shown under Library)
  *   /learn/:topicId[/:stepKey]     a chapter, optionally at one step
  *   /welcome                       the three onboarding questions
  *   /check/:stageId                "I already know this": the stage test-out
  *   /drill/:topicId                a five-minute refresher on one chapter
  *   /review[/all]                  due cards, or every card and quiz (?topic= filters to one chapter)
- *   /library[/:tab]                topics | designs | reading | playground
+ *   /library[/:tab]                dsa | lld | topics | designs | reading | playground (hld goes to /learn)
  *   /library/designs/:id           one guided design (case study)
  *   /library/playground/:lessonId  the simulator on one lesson
  *   /notes, /feedback
  */
-export type LibraryTab = "topics" | "designs" | "reading" | "playground";
+export type LibraryTab = "dsa" | "lld" | "topics" | "designs" | "reading" | "playground";
 
 export type Route =
+  | { name: "today" }
   | { name: "plan" }
+  | { name: "practice" }
   | { name: "guide"; id: string }
   | { name: "design"; id: string }
   | { name: "patternDrill"; taskId?: string }
@@ -40,13 +44,17 @@ export type Route =
   | { name: "notes" }
   | { name: "feedback" };
 
-const LIBRARY_TABS: LibraryTab[] = ["topics", "designs", "reading", "playground"];
+const LIBRARY_TABS: LibraryTab[] = ["dsa", "lld", "topics", "designs", "reading", "playground"];
 
 export function parseRoute(pathname: string, search = ""): Route {
   const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
   const [head, a, b] = parts;
   switch (head) {
     case undefined:
+    case "today":
+      return { name: "today" };
+    case "practice":
+      return { name: "practice" };
     case "plan":
       if (a === "guide" && b) return { name: "guide", id: b };
       if (a === "design" && b) return { name: "design", id: b };
@@ -61,7 +69,8 @@ export function parseRoute(pathname: string, search = ""): Route {
       return { name: "review", topicId, all: a === "all" };
     }
     case "library": {
-      const tab = (LIBRARY_TABS as string[]).includes(a ?? "") ? (a as LibraryTab) : "topics";
+      if (a === "hld") return { name: "learn" };
+      const tab = (LIBRARY_TABS as string[]).includes(a ?? "") ? (a as LibraryTab) : "dsa";
       return { name: "library", tab, id: b };
     }
     case "welcome":
@@ -75,13 +84,17 @@ export function parseRoute(pathname: string, search = ""): Route {
     case "feedback":
       return { name: "feedback" };
     default:
-      return { name: "plan" };
+      return { name: "today" };
   }
 }
 
 export function routeToPath(r: Route): string {
   const enc = encodeURIComponent;
   switch (r.name) {
+    case "today":
+      return "/today";
+    case "practice":
+      return "/practice";
     case "plan":
       return "/plan";
     case "guide":
@@ -115,11 +128,34 @@ export function routeToPath(r: Route): string {
   }
 }
 
+export type NavKey = "today" | "plan" | "practice" | "library" | "notes" | "feedback";
+
 /** The tab a route belongs to, for the top navigation. */
-export function navKey(r: Route): "plan" | "learn" | "review" | "library" | "notes" | "feedback" {
-  if (r.name === "chapter" || r.name === "welcome" || r.name === "check" || r.name === "drill") return "learn";
-  if (r.name === "guide" || r.name === "design" || r.name === "patternDrill" || r.name === "mistakes" || r.name === "mock") return "plan";
-  return r.name;
+export function navKey(r: Route): NavKey {
+  switch (r.name) {
+    case "today":
+    case "guide":
+      return "today";
+    case "plan":
+    case "welcome":
+      return "plan";
+    case "practice":
+    case "review":
+    case "patternDrill":
+    case "mistakes":
+    case "mock":
+    case "design":
+    case "check":
+    case "drill":
+      return "practice";
+    case "learn":
+    case "chapter":
+    case "library":
+      return "library";
+    case "notes":
+    case "feedback":
+      return r.name;
+  }
 }
 
 export function useRoute(): [Route, (r: Route, opts?: { replace?: boolean }) => void] {

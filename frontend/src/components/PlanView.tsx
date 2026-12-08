@@ -1,20 +1,8 @@
 import type { Route } from "../router";
 import React, { useCallback, useEffect, useState } from "react";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, RefreshCw, Target } from "lucide-react";
-import {
-  prepApi,
-  type MistakeTag,
-  type PrepCard,
-  type PrepConfidence,
-  type PrepDsa,
-  type PrepPlan,
-  type PrepPlanResponse,
-  type PrepProblem,
-  type PrepResult,
-  type PrepTask,
-  type PrepToday,
-  type PrepWeek,
-} from "../api/prep";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { prepApi, type PrepDsa, type PrepPlan, type PrepPlanResponse, type PrepWeek } from "../api/prep";
+import { ProblemRow, TRACK_LABEL, TaskRow, day } from "./PrepParts";
 
 interface PlanViewProps {
   /** Open a chapter or design of this app that a task points at. */
@@ -23,28 +11,6 @@ interface PlanViewProps {
   onOpenGuide: (guideId: string) => void;
   onOpenDesign: (designId: string) => void;
   onNavigate: (r: Route) => void;
-}
-
-const RESULT_LABEL: Record<PrepResult, string> = {
-  clean: "Solved clean",
-  hint: "With a hint",
-  solution: "Read the solution",
-  failed: "Couldn't solve",
-};
-const TRACK_LABEL = { dsa: "DSA", lld: "LLD", hld: "HLD", practice: "Practice" } as const;
-const KIND_LABEL: Record<PrepTask["kind"], string> = {
-  study: "Study",
-  problem: "Problem",
-  design: "Design",
-  mock: "Mock",
-  check: "Check",
-  drill: "Drill",
-};
-const PRACTICE = new Set<PrepTask["kind"]>(["problem", "design", "mock", "check", "drill"]);
-
-function day(iso: string | null | undefined): string {
-  if (!iso) return "";
-  return new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 }
 
 /** The coming Monday (today if it is Monday), as a local YYYY-MM-DD. */
@@ -120,229 +86,12 @@ function SetupCard({ defaults, onSaved }: { defaults: PrepPlanResponse["defaults
   );
 }
 
-function AttemptForm({ problem, tags, onDone }: { problem: PrepProblem; tags: MistakeTag[]; onDone: (msg: string) => void }) {
-  const [minutes, setMinutes] = useState(25);
-  const [result, setResult] = useState<PrepResult | null>(null);
-  const [mistake, setMistake] = useState("");
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const save = async () => {
-    if (!result) return;
-    setBusy(true);
-    try {
-      const r = await prepApi.logAttempt(problem.id, { minutes, result, mistake: mistake || null, note: note || null });
-      onDone(r.retired ? `${problem.title}: retired, two clean re-solves in a row` : `${problem.title}: back on ${day(r.nextDueOn)}`);
-    } catch (e) {
-      onDone((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="prep-attempt" role="group" aria-label={`Log ${problem.title}`}>
-      <div className="prep-results">
-        {(Object.keys(RESULT_LABEL) as PrepResult[]).map((r) => (
-          <button key={r} type="button" className="prep-chip" data-on={result === r} data-result={r} onClick={() => setResult(r)}>
-            {RESULT_LABEL[r]}
-          </button>
-        ))}
-      </div>
-      <div className="prep-form prep-form-tight">
-        <label>
-          <span>Minutes</span>
-          <input type="number" min={1} max={300} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} />
-        </label>
-        <label>
-          <span>Main mistake</span>
-          <select value={mistake} onChange={(e) => setMistake(e.target.value)}>
-            <option value="">None</option>
-            {tags.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="prep-wide">
-          <span>One line to remember</span>
-          <input type="text" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. sort first, then two pointers" />
-        </label>
-      </div>
-      <button className="btn-primary" onClick={save} disabled={!result || busy}>
-        Save attempt
-      </button>
-    </div>
-  );
-}
-
-function ProblemRow({ p, tags, onLogged }: { p: PrepProblem; tags: MistakeTag[]; onLogged: (msg: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const status = p.retired
-    ? "Retired"
-    : p.due
-      ? "Re-solve due"
-      : p.lastResult
-        ? `${RESULT_LABEL[p.lastResult]}${p.dueOn ? ` · back ${day(p.dueOn)}` : ""}`
-        : "";
-  return (
-    <li className="prep-problem">
-      <div className="prep-problem-line">
-        <span className="prep-diff" data-d={p.difficulty}>
-          {p.difficulty}
-        </span>
-        <a href={p.url} target="_blank" rel="noreferrer" className="prep-problem-title">
-          {p.title} <ExternalLink size={12} aria-hidden />
-        </a>
-        <span className="prep-problem-meta">{p.patternTitle}</span>
-        {status && <span className="prep-problem-status" data-due={Boolean(p.due)}>{status}</span>}
-        <button className="btn-secondary prep-log-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-          {open ? "Close" : "Log"}
-        </button>
-      </div>
-      {open && (
-        <AttemptForm
-          problem={p}
-          tags={tags}
-          onDone={(msg) => {
-            setOpen(false);
-            onLogged(msg);
-          }}
-        />
-      )}
-    </li>
-  );
-}
-
-function TaskRow({ t, onChanged, onOpenTopic, onOpenGuide, onOpenDesign, onNavigate }: {
-  t: PrepTask;
-  onChanged: () => void;
-  onOpenTopic: (id: string) => void;
-  onOpenGuide: (id: string) => void;
-  onOpenDesign: (id: string) => void;
-  onNavigate: (r: Route) => void;
-}) {
-  const [asking, setAsking] = useState(false);
-  const set = async (done: boolean, confidence: PrepConfidence | null = null) => {
-    setAsking(false);
-    await prepApi.setTask(t.id, { done, confidence });
-    onChanged();
-  };
-  const toggle = () => {
-    if (t.done) void set(false);
-    else if (PRACTICE.has(t.kind)) setAsking(true);
-    else void set(true);
-  };
-  return (
-    <li className="prep-task" data-done={Boolean(t.done)}>
-      <div className="prep-task-line">
-        <button className="prep-check" onClick={toggle} aria-pressed={Boolean(t.done)} aria-label={t.done ? `Mark ${t.title} not done` : `Mark ${t.title} done`}>
-          {t.done && <Check size={13} aria-hidden />}
-        </button>
-        <span className="prep-task-track" data-track={t.track}>
-          {TRACK_LABEL[t.track]} · {KIND_LABEL[t.kind]}
-        </span>
-        <span className="prep-task-title">{t.title}</span>
-        {t.language === "java" && (
-          <span className="prep-lang" title={t.javaReason ?? undefined}>
-            Java
-          </span>
-        )}
-        <span className="prep-task-min">{t.minutes} min</span>
-        {t.drillUpToWeek ? (
-          <button className="btn-primary prep-log-btn" onClick={() => onNavigate({ name: "patternDrill", taskId: t.id })}>
-            {t.done ? "Again" : "Start"}
-          </button>
-        ) : t.mockId ? (
-          <button className="btn-primary prep-log-btn" onClick={() => onNavigate({ name: "mock", id: t.mockId! })}>
-            {t.done ? "Open" : "Start"}
-          </button>
-        ) : t.designId ? (
-          <button className="btn-primary prep-log-btn" onClick={() => onOpenDesign(t.designId!)}>
-            {t.done ? "Again" : "Start"}
-          </button>
-        ) : (t.guideId || t.topicId) && (
-          <button className="btn-secondary prep-log-btn" onClick={() => (t.guideId ? onOpenGuide(t.guideId) : onOpenTopic(t.topicId!))}>
-            {t.guideId ? "Read" : "Open"}
-          </button>
-        )}
-      </div>
-      {t.language === "java" && t.javaReason && <p className="prep-java-why">Why Java: {t.javaReason}</p>}
-      {t.done && t.confidence && <p className="prep-java-why">Felt {t.confidence}</p>}
-      {asking && (
-        <div className="prep-results" role="group" aria-label="How did it go?">
-          <span className="prep-ask">How did it go?</span>
-          {(["shaky", "ok", "solid"] as PrepConfidence[]).map((c) => (
-            <button key={c} className="prep-chip" onClick={() => void set(true, c)}>
-              {c === "ok" ? "OK" : c[0].toUpperCase() + c.slice(1)}
-            </button>
-          ))}
-        </div>
-      )}
-    </li>
-  );
-}
-
-function TodayCard({ c, tags, onLogged, onChanged, onOpenTopic, onOpenGuide, onOpenDesign, onNavigate }: {
-  c: PrepCard;
-  tags: MistakeTag[];
-  onLogged: (msg: string) => void;
-  onChanged: () => void;
-  onOpenTopic: (id: string) => void;
-  onOpenGuide: (id: string) => void;
-  onOpenDesign: (id: string) => void;
-  onNavigate: (r: Route) => void;
-}) {
-  const primers = Array.from(new Set((c.problems ?? []).map((p) => p.primerId).filter((x): x is string => Boolean(x))));
-  return (
-    <section className="card prep-card" data-kind={c.kind}>
-      <header className="prep-card-head">
-        <span className="prep-card-icon" aria-hidden>
-          {c.kind === "resolve" ? <RefreshCw size={15} /> : c.kind === "dsa" ? <Target size={15} /> : <CalendarDays size={15} />}
-        </span>
-        <div>
-          <h3>{c.title}</h3>
-          <p>{c.reason}</p>
-        </div>
-        <span className="learn-next-time">
-          <Clock size={13} aria-hidden /> {c.minutes} min
-        </span>
-      </header>
-      {primers.length > 0 && c.kind === "dsa" && (
-        <div className="prep-primer-links">
-          {primers.map((id) => (
-            <button key={id} className="link-btn" onClick={() => onOpenGuide(id)}>
-              Read the primer first: {c.problems?.find((p) => p.primerId === id)?.patternTitle}
-            </button>
-          ))}
-        </div>
-      )}
-      {c.problems && (
-        <ul className="prep-list">
-          {c.problems.map((p) => (
-            <ProblemRow key={p.id} p={p} tags={tags} onLogged={onLogged} />
-          ))}
-        </ul>
-      )}
-      {c.tasks && (
-        <ul className="prep-list">
-          {c.tasks.map((t) => (
-            <TaskRow key={t.id} t={t} onChanged={onChanged} onOpenTopic={onOpenTopic} onOpenGuide={onOpenGuide} onOpenDesign={onOpenDesign} onNavigate={onNavigate} />
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
+/** The 12-week map: readiness by track, every week at a glance, and one week's tasks and problems. */
 export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, onOpenDesign, onNavigate }) => {
   const [plan, setPlan] = useState<PrepPlanResponse | null>(null);
-  const [today, setToday] = useState<PrepToday | null>(null);
   const [week, setWeek] = useState<PrepWeek | null>(null);
   const [weekN, setWeekN] = useState<number | null>(null);
   const [dsa, setDsa] = useState<PrepDsa | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -350,9 +99,7 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
       const p = await prepApi.plan();
       setPlan(p);
       if (!p.plan) return;
-      const [t, d] = await Promise.all([prepApi.today(), prepApi.dsa()]);
-      setToday(t);
-      setDsa(d);
+      setDsa(await prepApi.dsa());
     } catch (e) {
       setError((e as Error).message);
     }
@@ -362,14 +109,19 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (!plan?.plan) return;
-    const n = weekN ?? Math.min(12, Math.max(1, plan.currentWeek ?? 1));
-    prepApi.week(n).then(setWeek, (e) => setError((e as Error).message));
-  }, [plan, weekN]);
+  const cur = plan?.currentWeek ?? 0;
+  const shown = weekN ?? Math.min(12, Math.max(1, cur));
 
-  const refresh = (msg?: string) => {
-    if (msg) setToast(msg);
+  const loadWeek = useCallback(() => {
+    if (!plan?.plan) return;
+    prepApi.week(shown).then(setWeek, (e) => setError((e as Error).message));
+  }, [plan, shown]);
+
+  useEffect(() => {
+    loadWeek();
+  }, [loadWeek]);
+
+  const refresh = () => {
     void load();
   };
 
@@ -379,9 +131,8 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
 
   const tags = dsa?.mistakeTags ?? [];
   const r = plan.readiness;
-  const cur = plan.currentWeek ?? 0;
-  const shown = week?.week ?? Math.min(12, Math.max(1, cur));
   const summary = plan.weeks.find((w) => w.week === Math.min(12, Math.max(1, cur)));
+  const actions = { onOpenTopic, onOpenGuide, onOpenDesign, onNavigate };
 
   return (
     <div className="learn-home prep">
@@ -413,27 +164,31 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
         <p className="prep-note">Readiness is how much of the plan you have covered, times how well recent work went.</p>
       </section>
 
-      {toast && (
-        <div className="prep-toast" role="status">
-          {toast}
-          <button className="prep-toast-x" onClick={() => setToast(null)} aria-label="Dismiss">
-            ×
-          </button>
-        </div>
-      )}
-
-      <h2 className="prep-h2">
-        Today{today ? ` · ${today.minutes} min` : ""}
-        {today?.isBuffer ? " · catch-up day" : ""}
-      </h2>
-      {today?.state === "not_started" && <p className="prep-empty">Your plan starts on {day(today.startsOn)}. Week 1 is below so you can look ahead.</p>}
-      {today?.state === "finished" && <p className="prep-empty">All twelve weeks are done. Keep re-solving what comes due.</p>}
-      {today?.state === "active" && today.cards.length === 0 && <p className="prep-empty">Nothing left for today. The rest of the week is below.</p>}
-      <div className="prep-cards">
-        {today?.cards.map((c, i) => (
-          <TodayCard key={`${c.kind}-${i}`} c={c} tags={tags} onLogged={refresh} onChanged={() => refresh()} onOpenTopic={onOpenTopic} onOpenGuide={onOpenGuide} onOpenDesign={onOpenDesign} onNavigate={onNavigate} />
-        ))}
-      </div>
+      <section aria-labelledby="plan-map-title">
+        <h2 id="plan-map-title" className="prep-h2">
+          Twelve weeks
+        </h2>
+        <ol className="plan-map">
+          {plan.weeks.map((w) => (
+            <li key={w.week}>
+              <button
+                className="plan-map-week"
+                data-current={w.week === cur}
+                data-past={w.week < cur}
+                aria-current={w.week === shown ? "true" : undefined}
+                onClick={() => setWeekN(w.week)}
+              >
+                <span className="plan-map-n">
+                  Week {w.week}
+                  {w.week === cur ? " · now" : ""}
+                </span>
+                <span className="plan-map-phase">{w.phase}</span>
+                <span className="plan-map-focus">{w.focus}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </section>
 
       {week && (
         <>
@@ -458,7 +213,7 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
             <h3>Study and practice</h3>
             <ul className="prep-list">
               {week.tasks.map((t) => (
-                <TaskRow key={t.id} t={t} onChanged={() => refresh()} onOpenTopic={onOpenTopic} onOpenGuide={onOpenGuide} onOpenDesign={onOpenDesign} onNavigate={onNavigate} />
+                <TaskRow key={t.id} t={t} onChanged={refresh} actions={actions} />
               ))}
             </ul>
           </section>
@@ -496,31 +251,6 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
             )}
           </section>
         </>
-      )}
-
-      <section className="card prep-section prep-tools">
-        <div>
-          <h3>Practice tools</h3>
-          <p className="prep-java-why">A quick pattern drill any day, and the journal of what went wrong before a mock.</p>
-        </div>
-        <div className="prep-tools-btns">
-          <button className="btn-secondary" onClick={() => onNavigate({ name: "patternDrill" })}>Recognition drill</button>
-          <button className="btn-secondary" onClick={() => onNavigate({ name: "mistakes" })}>Mistake journal</button>
-        </div>
-      </section>
-
-      {dsa && dsa.mistakes.length > 0 && (
-        <section className="card prep-section">
-          <h3>Your most common mistakes</h3>
-          <ul className="prep-mistakes">
-            {dsa.mistakes.map((m) => (
-              <li key={m.id}>
-                <span>{m.label}</span>
-                <span className="prep-task-min">{m.count}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
       )}
     </div>
   );
