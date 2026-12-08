@@ -65,6 +65,8 @@ export interface PrepTask {
   designId?: string | null;
   drillUpToWeek?: number | null;
   mockId?: string | null;
+  /** For a task with no page of its own: the screen where it is done. */
+  link?: "practice" | "notes" | "library-dsa" | "library-lld" | null;
   language: "python" | "java";
   javaReason: string | null;
   done?: boolean;
