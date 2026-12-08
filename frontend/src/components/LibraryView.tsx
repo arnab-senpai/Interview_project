@@ -46,6 +46,8 @@ interface TopicRow {
 }
 
 /** Browse everything once you know your way around. The path on Learn stays the way in for beginners. */
+const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+
 /** The plan's HLD tasks grouped the way the plan teaches them: basics, layer by layer, patterns, then timed designs. */
 function hldGroups(tasks: PrepTask[]): Array<{ title: string; tasks: PrepTask[] }> {
   const groups = new Map<string, PrepTask[]>();
@@ -205,7 +207,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
                     : null;
                   return (
                     <button key={t.id} className="library-card" onClick={() => open?.()} disabled={!open}>
-                      <span className="library-card-title">{t.title.replace(/^Layer \d+: /, "").replace(/^Timed design: /, "")}</span>
+                      <span className="library-card-title">{cap(t.title.replace(/^Layer \d+: /, "").replace(/^Timed design: /, ""))}</span>
                       <span className="library-card-meta">
                         Week {t.week} · {t.minutes} min{t.done ? " · Done" : ""}
                         {!open && <span className="pill-preview">Coming soon</span>}
