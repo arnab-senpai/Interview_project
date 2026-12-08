@@ -43,7 +43,6 @@ import { NotesVaultView } from "./components/NotesVaultView";
 import { PracticeAndDdiaView } from "./components/PracticeAndDdiaView";
 import { SearchModal } from "./components/SearchModal";
 import { LandingView } from "./components/LandingView";
-import { LearnHome } from "./components/LearnHome";
 import { MistakesView } from "./components/MistakesView";
 import { MockView } from "./components/MockView";
 import { PatternDrillView } from "./components/PatternDrillView";
@@ -61,7 +60,6 @@ import { navKey, useRoute, type NavKey, type Route } from "./router";
 
 /** Chapter 3 holds what the Capacity Lab used to: the estimator inputs and the reference tables. */
 const NUMBERS_CHAPTER = "numbers-that-matter";
-const FIRST_CHAPTER = "how-to-approach-a-design-question";
 
 const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: typeof Map; route: Route }> = [
   { key: "today", label: NAV.today, icon: Sunrise, route: { name: "today" } },
@@ -114,7 +112,6 @@ export function App() {
 
   const activeCaseId = route.name === "library" && route.tab === "designs" && route.id ? route.id : "url-shortener";
   const [chapterInputs, setChapterInputs] = useState<{ inputs: Record<string, number>; label: string } | null>(null);
-  const [pathRefresh, setPathRefresh] = useState(0);
 
   const [showLeftPane, setShowLeftPane] = useState<boolean>(false);
   const [diagramOnly, setDiagramOnly] = useState<boolean>(false);
@@ -256,7 +253,6 @@ export function App() {
     if (signedIn) {
       await refreshSummary();
       api.getProfile().then(setProfile).catch(() => undefined);
-      setPathRefresh((n) => n + 1);
     } else {
       setSignedIn(true);
     }
@@ -267,25 +263,7 @@ export function App() {
     setAuthModalOpen(true);
   };
 
-  // New learners answer three short questions once. Skipping counts as answering, so this never nags.
-  useEffect(() => {
-    if (profile && !profile.onboarded && route.name === "learn") navigate({ name: "welcome" }, { replace: true });
-  }, [profile, route.name]);
-
-  /** "Start chapter 1" after onboarding opens wherever the plan says to begin. */
-  const startLearning = async () => {
-    setPathRefresh((n) => n + 1);
-    try {
-      const t = await api.getToday("hld");
-      if (t.continue) {
-        navigate({ name: "chapter", topicId: t.continue.topicId, stepKey: t.continue.stepKey ?? undefined });
-        return;
-      }
-    } catch {
-      /* fall through to chapter 1 */
-    }
-    navigate({ name: "chapter", topicId: FIRST_CHAPTER });
-  };
+  // The 12-week plan is the onboarding now: nothing redirects to /welcome, which stays reachable by URL only.
 
   const handleLogoutSession = async () => {
     authStorage.setToken(null);
@@ -344,6 +322,12 @@ export function App() {
     } else if (hit.kind === "pattern" || hit.kind === "ddia") {
       navigate({ name: "review" });
     }
+  };
+
+  /** A plan task's topic always opens in the chapter reader (older topics show there as a Preview). */
+  const openPlanTopic = (topicId: string) => {
+    setChapterInputs(null);
+    navigate({ name: "chapter", topicId });
   };
 
   const openChapter = (topicId: string, inputs: { inputs: Record<string, number>; label: string } | null = null) => {
@@ -502,7 +486,7 @@ export function App() {
           <LandingView
             onOpenAuth={openAuth}
             onAuthenticated={(session) => {
-              navigate({ name: "welcome" }, { replace: true });
+              navigate({ name: "today" }, { replace: true });
               handleAuthenticatedSession(session);
             }}
           />
@@ -524,10 +508,7 @@ export function App() {
             >
               {route.name === "today" ? (
                 <TodayView
-                  onOpenTopic={(id) => {
-                    setChapterInputs(null);
-                    navigate({ name: "chapter", topicId: id });
-                  }}
+                  onOpenTopic={openPlanTopic}
                   onOpenGuide={(id) => navigate({ name: "guide", id })}
                   onOpenDesign={(id) => navigate({ name: "design", id })}
                   onNavigate={(r) => navigate(r)}
@@ -536,10 +517,7 @@ export function App() {
                 <PracticeView onNavigate={(r) => navigate(r)} onOpenGuide={(id) => navigate({ name: "guide", id })} />
               ) : route.name === "plan" ? (
                 <PlanView
-                  onOpenTopic={(id) => {
-                    setChapterInputs(null);
-                    navigate({ name: "chapter", topicId: id });
-                  }}
+                  onOpenTopic={openPlanTopic}
                   onOpenGuide={(id) => navigate({ name: "guide", id })}
                   onOpenDesign={(id) => navigate({ name: "design", id })}
                   onNavigate={(r) => navigate(r)}
@@ -569,34 +547,18 @@ export function App() {
                   tab="hld"
                   onTab={goLibrary}
                   onOpenGuide={(id) => navigate({ name: "guide", id })}
-                  lessons={overview.lessons}
-                  caseStudies={overview.caseStudies}
+                  lessons={overview?.lessons ?? []}
+                  caseStudies={overview?.caseStudies ?? []}
                   onOpenChapter={openTopic}
                   onOpenDesign={setActiveCaseId}
-                >
-                <LearnHome
-                  refreshKey={pathRefresh}
-                  isGuest={Boolean(currentUser?.isGuest)}
-                  onboarded={Boolean(profile?.onboarded)}
-                  onOpenChapter={(id, stepKey) => {
-                    setChapterInputs(null);
-                    navigate({ name: "chapter", topicId: id, stepKey: stepKey ?? undefined });
-                  }}
-                  onOpenReview={() => navigate({ name: "review" })}
-                  onOpenPlan={() => navigate({ name: "welcome" })}
-                  onSaveProgress={() => openAuth("register")}
-                  onTestOut={(stageId) => navigate({ name: "check", stageId })}
-                  onDrill={(topicId) => navigate({ name: "drill", topicId })}
+                  onOpenPlanTopic={openPlanTopic}
+                  onOpenPlanDesign={(id) => navigate({ name: "design", id })}
                 />
-                </LibraryView>
               ) : route.name === "check" || route.name === "drill" ? (
                 <QuickCheckView
                   key={route.name === "check" ? `check:${route.stageId}` : `drill:${route.topicId}`}
                   mode={route.name === "check" ? { kind: "check", pathId: "start-here", stageId: route.stageId } : { kind: "drill", topicId: route.topicId }}
-                  onDone={() => {
-                    setPathRefresh((n) => n + 1);
-                    navigate({ name: "learn" });
-                  }}
+                  onDone={() => goBack({ name: "practice" })}
                   onOpenChapter={(id) => navigate({ name: "chapter", topicId: id })}
                 />
               ) : route.name === "welcome" ? (
@@ -606,11 +568,8 @@ export function App() {
                   onDone={(saved, start) => {
                     if (saved) setProfile(saved);
                     else setProfile((p) => (p ? { ...p, onboarded: true } : p));
-                    if (start) startLearning();
-                    else {
-                      setPathRefresh((n) => n + 1);
-                      navigate({ name: "learn" });
-                    }
+                    void start;
+                    navigate({ name: "plan" });
                   }}
                 />
               ) : route.name === "chapter" ? (
@@ -621,15 +580,9 @@ export function App() {
                   onStepChange={(stepKey) => navigate({ name: "chapter", topicId: route.topicId, stepKey }, { replace: true })}
                   initialInputs={chapterInputs?.inputs ?? null}
                   initialLabel={chapterInputs?.label ?? null}
-                  onBack={() => {
-                    setPathRefresh((n) => n + 1);
-                    navigate({ name: "learn" });
-                  }}
+                  onBack={() => goBack({ name: "plan" })}
                   onOpenSandbox={(lessonId) => setActiveLessonId(lessonId)}
-                  onOpenChapter={(id) => {
-                    setPathRefresh((n) => n + 1);
-                    openTopic(id);
-                  }}
+                  onOpenChapter={openPlanTopic}
                   onOpenReview={(id) => navigate({ name: "review", topicId: id, all: true })}
                   isGuest={Boolean(currentUser?.isGuest)}
                   onSaveProgress={() => openAuth("register")}
@@ -643,6 +596,8 @@ export function App() {
                   caseStudies={overview.caseStudies}
                   onOpenChapter={openTopic}
                   onOpenDesign={setActiveCaseId}
+                  onOpenPlanTopic={openPlanTopic}
+                  onOpenPlanDesign={(id) => navigate({ name: "design", id })}
                 >
                   {route.tab === "reading" ? (
                     <ModulesView
@@ -711,10 +666,7 @@ export function App() {
                   topicTitle={route.topicId ? topicMeta[route.topicId]?.title ?? null : null}
                   onTab={(all) => navigate({ name: "review", topicId: route.topicId, all })}
                   onClearTopic={() => navigate({ name: "review", all: route.all })}
-                  onContinueLearning={() => {
-                    setPathRefresh((n) => n + 1);
-                    navigate({ name: "learn" });
-                  }}
+                  onContinueLearning={() => navigate({ name: "practice" })}
                 >
                   {route.all && (
                     <PracticeAndDdiaView

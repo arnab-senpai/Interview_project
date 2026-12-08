@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { BookMarked, Boxes, Code2, Compass, Flag, Layers, LibraryBig } from "lucide-react";
 import { api, type CaseStudyIndexItem, type LessonIndexItem } from "../api/client";
-import { prepApi, type PrepDsa, type PrepGuide } from "../api/prep";
+import { prepApi, type PrepDsa, type PrepGuide, type PrepTask } from "../api/prep";
 import type { StudyPathResponse } from "../content/types";
 import { LIBRARY_TABS, levelLabel } from "../copy";
 import type { LibraryTab } from "../router";
@@ -9,7 +9,7 @@ import type { LibraryTab } from "../router";
 export type LibraryShelf = LibraryTab | "hld";
 
 interface LibraryViewProps {
-  /** "hld" is the HLD path, which lives at /learn and is passed in as children. */
+  /** "hld" lives at /learn: the plan's HLD tasks, layer by layer. */
   tab: LibraryShelf;
   onTab: (tab: LibraryShelf) => void;
   onOpenGuide: (id: string) => void;
@@ -17,6 +17,9 @@ interface LibraryViewProps {
   caseStudies: CaseStudyIndexItem[];
   onOpenChapter: (topicId: string) => void;
   onOpenDesign: (id: string) => void;
+  /** A plan task's chapter (opens in the reader) and timed design write-up. */
+  onOpenPlanTopic: (topicId: string) => void;
+  onOpenPlanDesign: (designId: string) => void;
   /** What to show on the tabs that host an existing screen (guided designs, reading list, playground). */
   children?: React.ReactNode;
 }
@@ -43,11 +46,31 @@ interface TopicRow {
 }
 
 /** Browse everything once you know your way around. The path on Learn stays the way in for beginners. */
-export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuide, lessons, caseStudies, onOpenChapter, onOpenDesign, children }) => {
+/** The plan's HLD tasks grouped the way the plan teaches them: basics, layer by layer, patterns, then timed designs. */
+function hldGroups(tasks: PrepTask[]): Array<{ title: string; tasks: PrepTask[] }> {
+  const groups = new Map<string, PrepTask[]>();
+  const add = (k: string, t: PrepTask) => groups.set(k, [...(groups.get(k) ?? []), t]);
+  for (const t of tasks) {
+    const layer = /^Layer (\d+):/.exec(t.title);
+    if (t.kind === "design") add("Timed designs", t);
+    else if (layer) add(`Layer ${layer[1]}`, t);
+    else if (t.week <= 1) add("Basics", t);
+    else add("Patterns and cheat sheets", t);
+  }
+  const order = (k: string) => (k === "Basics" ? 0 : k.startsWith("Layer") ? Number(k.slice(6)) : k === "Patterns and cheat sheets" ? 50 : 60);
+  return [...groups.entries()].sort((a, b) => order(a[0]) - order(b[0])).map(([title, list]) => ({ title, tasks: list }));
+}
+
+export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuide, lessons, caseStudies, onOpenChapter, onOpenDesign, onOpenPlanTopic, onOpenPlanDesign, children }) => {
   const [path, setPath] = useState<StudyPathResponse | null>(null);
   const [level, setLevel] = useState<Level>("all");
   const [dsa, setDsa] = useState<PrepDsa | null>(null);
   const [guides, setGuides] = useState<Array<Omit<PrepGuide, "body">> | null>(null);
+  const [hld, setHld] = useState<PrepTask[] | null>(null);
+
+  useEffect(() => {
+    if (tab === "hld" && !hld) prepApi.tasks("hld").then((r) => setHld(r.tasks), () => setHld([]));
+  }, [tab, hld]);
 
   useEffect(() => {
     if (tab === "dsa" && !dsa) prepApi.dsa().then(setDsa, () => setDsa(null));
@@ -165,9 +188,39 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
           })}
           {!guides && <div className="library-empty">Loading…</div>}
         </div>
+      ) : tab === "hld" ? (
+        <div className="library-body">
+          <p className="library-intro">The HLD part of your 12-week plan: the basics, then the system one layer at a time, then timed designs.</p>
+          {hldGroups(hld ?? []).map((g) => (
+            <div key={g.title} className="library-group">
+              <h2 className="library-group-title">{g.title}</h2>
+              <div className="library-grid">
+                {g.tasks.map((t) => {
+                  const open = t.designId
+                    ? () => onOpenPlanDesign(t.designId!)
+                    : t.guideId
+                    ? () => onOpenGuide(t.guideId!)
+                    : t.topicId
+                    ? () => onOpenPlanTopic(t.topicId!)
+                    : null;
+                  return (
+                    <button key={t.id} className="library-card" onClick={() => open?.()} disabled={!open}>
+                      <span className="library-card-title">{t.title.replace(/^Layer \d+: /, "").replace(/^Timed design: /, "")}</span>
+                      <span className="library-card-meta">
+                        Week {t.week} · {t.minutes} min{t.done ? " · Done" : ""}
+                        {!open && <span className="pill-preview">Coming soon</span>}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          {!hld && <div className="library-empty">Loading…</div>}
+        </div>
       ) : tab === "topics" ? (
         <div className="library-body">
-          <p className="library-intro">Every topic, for browsing. If you are new, the HLD path takes you through them in order.</p>
+          <p className="library-intro">Every topic, for browsing. The HLD path lists them in your plan's order.</p>
           <div className="library-grid">
             {visible.map((r) => (
               <button key={r.id} className="library-card" onClick={r.open}>

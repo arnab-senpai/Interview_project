@@ -321,6 +321,7 @@ export const prepApi = {
   today: () => fetchJson<PrepToday>("/api/prep/today"),
   week: (n?: number) => fetchJson<PrepWeek>(`/api/prep/week${n ? `?n=${n}` : ""}`),
   dsa: () => fetchJson<PrepDsa>("/api/prep/dsa"),
+  tasks: (track?: PrepTrack) => fetchJson<{ tasks: PrepTask[] }>(`/api/prep/tasks${track ? `?track=${track}` : ""}`),
   logAttempt: (problemId: string, body: { minutes: number; result: PrepResult; mistake?: string | null; note?: string | null }) =>
     fetchJson<AttemptLogged>(`/api/prep/problems/${encodeURIComponent(problemId)}/attempts`, {
       method: "POST",

@@ -468,7 +468,7 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
       {/* Steps */}
       <nav className="chapter-steps" aria-label="Chapter steps" data-open={railOpen}>
         <button className="btn-secondary chapter-back" onClick={onBack}>
-          <ArrowLeft size={12} /> Learn
+          <ArrowLeft size={12} /> Back
         </button>
         <div className="chapter-rail-head">
           <div className="chapter-rail-kicker">{chapterLabel}</div>
@@ -576,7 +576,7 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
                   </button>
                 ) : (
                   <button className="btn-primary" onClick={onBack}>
-                    Back to Learn <ArrowRight size={13} />
+                    Back <ArrowRight size={13} />
                   </button>
                 )}
                 {/* New chapters put their cards in Review (due from tomorrow). Older topics still have their own card bank. */}

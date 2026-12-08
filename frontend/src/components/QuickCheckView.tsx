@@ -161,7 +161,7 @@ export const QuickCheckView: React.FC<QuickCheckViewProps> = ({ mode, onDone, on
       <div className="review-head">
         <div>
           <button className="link-btn" onClick={onDone}>
-            <ArrowLeft size={12} /> Learn
+            <ArrowLeft size={12} /> Back
           </button>
           <h1 className="review-title">{heading}</h1>
           {!finished && (
@@ -180,7 +180,7 @@ export const QuickCheckView: React.FC<QuickCheckViewProps> = ({ mode, onDone, on
           <p>{error}</p>
           <div className="review-empty-actions">
             <button className="btn-primary" onClick={onDone}>
-              Back to Learn
+              Back
             </button>
           </div>
         </div>
@@ -222,7 +222,7 @@ export const QuickCheckView: React.FC<QuickCheckViewProps> = ({ mode, onDone, on
             )}
             <div className="review-empty-actions" style={{ justifyContent: "flex-start" }}>
               <button className="btn-primary" onClick={onDone}>
-                Back to Learn <ArrowRight size={13} />
+                Back <ArrowRight size={13} />
               </button>
             </div>
           </div>
@@ -239,7 +239,7 @@ export const QuickCheckView: React.FC<QuickCheckViewProps> = ({ mode, onDone, on
             </p>
             <div className="review-empty-actions">
               <button className="btn-primary" onClick={onDone}>
-                Back to Learn <ArrowRight size={13} />
+                Back <ArrowRight size={13} />
               </button>
               {mode.kind === "drill" && drillRight < total && (
                 <button className="btn-secondary" onClick={() => onOpenChapter(mode.topicId)}>

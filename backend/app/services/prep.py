@@ -71,6 +71,8 @@ def save_plan(user_id: str, start: date | None, hours: float | None, level: str 
             " updated_at = excluded.updated_at",
             (user_id, content.plan.id, start.isoformat(), hours, level, language, stamp, stamp),
         )
+        # Setting up the plan is the onboarding now: never send this learner to the old questions.
+        conn.execute("UPDATE users SET onboarded_at = COALESCE(onboarded_at, ?) WHERE id = ?", (stamp, user_id))
     plan = get_plan(user_id)
     assert plan is not None
     return plan
@@ -276,6 +278,21 @@ def week_view(user_id: str, plan: dict[str, Any], n: int, now: datetime | None =
         "tasks": tasks,
         "isCurrent": week_number(plan, today) == n,
     }
+
+
+def all_tasks(user_id: str, track: str | None = None) -> list[dict[str, Any]]:
+    """Every plan task in week order, with this learner's done state (for the Library's HLD list)."""
+    content = get_prep()
+    done = _tasks_done(user_id)
+    out = []
+    for w in content.plan.weeks:
+        for t in w.tasks:
+            if track and t.track != track:
+                continue
+            d = done.get(t.id)
+            out.append({**content.task_json(t.id), "done": bool(d), "doneOn": d["done_on"] if d else None,
+                        "confidence": d["confidence"] if d else None})
+    return out
 
 
 def dsa_view(user_id: str, now: datetime | None = None) -> dict[str, Any]:
