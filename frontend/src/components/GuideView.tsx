@@ -6,6 +6,7 @@ import { prepApi, type MistakeTag, type PrepGuide, type PrepProblem } from "../a
 import { extractFigures, headingId, renderMarkdown, type Figure } from "../utils/markdown";
 import { saveLastRead } from "../utils/lastRead";
 import { LogAttemptButton, problemStatus } from "./PrepParts";
+import { LessonBlockView } from "./chapter/LessonBlocks";
 
 const CodeBlock = lazy(() => import("./CodeBlock"));
 const ConceptScene = lazy(() => import("./chapter/ConceptScene"));
@@ -22,6 +23,19 @@ const KIND_LABEL: Record<PrepGuide["kind"], string> = {
   problem: "Problem",
   template: "Template",
 };
+
+type Layer = "learn" | "notes";
+
+/**
+ * A beginner lesson ends with an "## Interview notes" section, the short revision layer. Splits the body into
+ * its Learn layer and that notes layer (null when the guide has only one layer).
+ */
+function splitLayers(body: string): { learn: string; notes: string } | null {
+  const at = body.search(/^## Interview notes\s*$/m);
+  if (at < 0) return null;
+  return { learn: body.slice(0, at), notes: body.slice(at) };
+}
+
 const TRACK_LABEL: Record<PrepGuide["track"], string> = { dsa: "DSA", lld: "LLD", hld: "HLD" };
 
 function useWide(query = "(min-width: 1100px)"): boolean {
@@ -105,6 +119,18 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
   // A figure chip picked in the text shows its section's figures until the reader moves to another section.
   const [focusSection, setFocusSection] = useState<number | null>(null);
   const paneRef = useRef<HTMLDivElement | null>(null);
+  const [layer, setLayer] = useState<Layer>("learn");
+
+  useEffect(() => {
+    setLayer(safeStorage.getItem(`systemcraft-guide-layer:${guideId}`) === "notes" ? "notes" : "learn");
+  }, [guideId]);
+
+  const pickLayer = (l: Layer) => {
+    setLayer(l);
+    safeStorage.setItem(`systemcraft-guide-layer:${guideId}`, l);
+    setActive(0);
+    scrollRef.current?.scrollTo({ top: 0 });
+  };
 
   const loadProblems = useCallback(
     (g: PrepGuide) => {
@@ -137,12 +163,16 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     };
   }, [guideId, loadProblems]);
 
+  const layers = useMemo(() => splitLayers(guide?.body ?? ""), [guide]);
+  // The text on screen: the chosen layer of a two-layer lesson, or the whole guide.
+  const body = layers ? layers[layer] : (guide?.body ?? "");
+
   const sections = useMemo(
-    () => (guide?.body ?? "").split("\n").filter((l) => l.startsWith("## ")).map((l) => l.slice(3).trim()),
-    [guide],
+    () => body.split("\n").filter((l) => l.startsWith("## ")).map((l) => l.slice(3).trim()),
+    [body],
   );
 
-  const figures = useMemo(() => extractFigures(guide?.body ?? ""), [guide]);
+  const figures = useMemo(() => extractFigures(body), [body]);
   // On a wide screen the figures leave the text and sit in a pane beside it, so the diagram stays in view.
   const pinFigures = xwide && figures.length > 0;
 
@@ -225,6 +255,15 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     );
   };
 
+  const codeRenderer = (code: string, lang: string, key: string) =>
+    lang === "scene" ? (
+      renderScene(code.trim(), key)
+    ) : (
+      <Suspense key={key} fallback={<pre className="sc-code-plain">{code}</pre>}>
+        <CodeBlock code={code} lang={lang} />
+      </Suspense>
+    );
+
   const pct = sections.length ? Math.round(((active + 1) / sections.length) * 100) : 0;
   const hasApply = problems.length > 0;
   const refreshProblems = () => loadProblems(guide);
@@ -264,6 +303,23 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
       <h1 className="guide-title">{guide.title}</h1>
       <p className="guide-summary">{guide.summary}</p>
       {guide.language === "java" && guide.javaReason && <p className="prep-java-why">Why Java: {guide.javaReason}</p>}
+      {layers && (
+        <>
+          <div className="guide-layers" role="group" aria-label="Which layer to read">
+            <button className="guide-layer-btn" aria-pressed={layer === "learn"} onClick={() => pickLayer("learn")}>
+              Learn it
+            </button>
+            <button className="guide-layer-btn" aria-pressed={layer === "notes"} onClick={() => pickLayer("notes")}>
+              Interview notes
+            </button>
+          </div>
+          <p className="guide-layer-hint">
+            {layer === "learn"
+              ? "The full lesson, step by step. Read it once, in order, and do the boxes."
+              : "The short version for revision and the night before a round."}
+          </p>
+        </>
+      )}
       {guide.kind === "problem" && (
         <p className="guide-tip">
           Try it yourself first, with the{" "}
@@ -274,8 +330,11 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
         </p>
       )}
       <div className="guide-body">
-        {renderMarkdown(guide.body, {
+        {renderMarkdown(body, {
           headingIds: true,
+          lesson: (block, key) => (
+            <LessonBlockView key={key} block={block} guideId={guide.id} code={codeRenderer} />
+          ),
           figure: pinFigures
             ? (n, key) => {
                 const f = figures[n];
@@ -289,14 +348,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
                 );
               }
             : undefined,
-          code: (code, lang, key) =>
-            lang === "scene" ? (
-              renderScene(code.trim(), key)
-            ) : (
-              <Suspense key={key} fallback={<pre className="sc-code-plain">{code}</pre>}>
-                <CodeBlock code={code} lang={lang} />
-              </Suspense>
-            ),
+          code: codeRenderer,
         })}
       </div>
       <footer className="guide-sources">
