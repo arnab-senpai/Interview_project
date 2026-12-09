@@ -1,0 +1,68 @@
+id: solid-liskov
+guide: lld-solid
+title: "A child that breaks its parent's promise"
+grid: [3, 2]
+code: |
+  class OpenFeeCalculator:
+      def fee(self, vehicle, hours, weekend):
+          return self.rates[vehicle].per_hour() * hours
+
+  class PassHolderCalculator(OpenFeeCalculator):
+      def fee(self, vehicle, hours, weekend):
+          raise ValueError("pass holders don't pay")
+
+  class PassHolderCalculatorFixed(OpenFeeCalculator):
+      def fee(self, vehicle, hours, weekend):
+          return 0
+
+  def nightly_total(calculator, stays):
+      return sum(calculator.fee(v, h, False) for v, h in stays)
+cast:
+  - { id: report, name: "nightly_total()", note: "total = 0", kind: caller, at: [0, 0] }
+  - { id: calc, name: "OpenFeeCalculator", note: "parent", at: [2, 0] }
+  - { id: child, name: "PassHolderCalculator", note: "child", at: [2, 1] }
+  - { id: fixed, name: "PassHolderCalculatorFixed", note: "child", at: [1, 1] }
+steps:
+  - say: "The nightly report was written for any OpenFeeCalculator. It asks for each stay's fee and adds them up."
+    note: "The cast: one caller and the parent class."
+    code: [1, 2, 3, 13, 14]
+    show: [report, calc]
+    link: [{ from: report, to: calc }]
+    focus: [report]
+  - say: "A car for 2 hours: the parent answers 100."
+    code: [3, 14]
+    send: [{ from: report, to: calc, label: "fee(car, 2)", reply: "100" }]
+    set: { report: "total = 100" }
+    focus: [calc]
+  - say: "Now someone hands the same report a PassHolderCalculator. It is a subclass, so Python accepts it."
+    code: [5, 6, 7]
+    show: [child]
+    unlink: [{ from: report, to: calc }]
+    link:
+      - { from: child, to: calc, style: inherits }
+      - { from: report, to: child }
+    set: { report: "total = 0" }
+    focus: [child]
+    predict:
+      question: "nightly_total asks the child for fee(car, 2). What happens?"
+      options:
+        - "It returns 0, because pass holders are free"
+        - "It raises ValueError and the whole report crashes"
+        - "Python calls the parent's fee instead"
+      answer: 1
+      why: "The child's fee raises. The report did nothing wrong, yet it crashes: the child accepted less than the parent promised."
+  - say: "The child raises. The report, which was correct, crashes far from the subclass that caused it. That is a Liskov break."
+    code: [7, 14]
+    send: [{ from: report, to: child, label: "fee(car, 2)", fail: true }]
+    fail: [report]
+  - say: "The fixed child keeps the parent's promise: every vehicle gets a fee. For a pass holder that fee is simply 0."
+    note: "A child may accept more and promise more, never less."
+    code: [9, 10, 11, 14]
+    hide: [child]
+    show: [fixed]
+    link:
+      - { from: fixed, to: calc, style: inherits }
+      - { from: report, to: fixed }
+    send: [{ from: report, to: fixed, label: "fee(car, 2)", reply: "0" }]
+    set: { report: "total = 0, no crash" }
+    focus: [fixed]
