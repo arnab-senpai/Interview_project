@@ -5,6 +5,7 @@ Loaded and checked here, with no web imports, so the content lint can run it too
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
@@ -192,6 +193,8 @@ class GuideMeta(_Strict):
     language: Language = "python"
     java_reason: str | None = Field(default=None, alias="javaReason")
     pattern_id: str | None = Field(default=None, alias="patternId")
+    # "lesson": a beginner lesson (Learn layer with lesson blocks, then "## Interview notes"); see check_lesson.
+    format: Literal["notes", "lesson"] = "notes"
     sources: list[Source] = Field(min_length=1)
     last_verified: date = Field(alias="lastVerified")
 
@@ -507,6 +510,69 @@ def load_prep(prep_dir: Path = PREP_DIR) -> PrepContent:
 
 
 
+LESSON_OPEN = re.compile(r"^:::(\w+)\b")
+LESSON_KINDS = {"think", "qa", "exercise"}
+NOTES_HEADING = "## Interview notes"
+
+
+def check_lesson(gid: str, body: str, is_lesson: bool) -> list[str]:
+    """Lesson blocks (:::think, :::qa, :::exercise Title ... :::) must close and be well formed. A guide whose
+    format is "lesson" must use each kind and end with the Interview notes layer."""
+    errors: list[str] = []
+    kinds: list[str] = []
+    open_kind: str | None = None
+    block: list[str] = []
+    in_fence = False
+    seen_notes = False
+    for line in body.splitlines():
+        t = line.strip()
+        if t.startswith("```"):
+            in_fence = not in_fence
+        if in_fence and not t.startswith("```"):
+            if open_kind:
+                block.append(line)
+            continue
+        m = LESSON_OPEN.match(t)
+        if m and t != ":::":
+            if open_kind:
+                errors.append(f"guide {gid}: :::{m.group(1)} opens inside :::{open_kind}")
+            if m.group(1) not in LESSON_KINDS:
+                errors.append(f"guide {gid}: unknown lesson block :::{m.group(1)}")
+            open_kind, block = m.group(1), []
+            continue
+        if t == ":::":
+            if not open_kind:
+                errors.append(f"guide {gid}: a ::: closes no lesson block")
+                continue
+            text = "\n".join(block)
+            if open_kind == "qa" and not any(b.startswith("? ") for b in block):
+                errors.append(f"guide {gid}: a :::qa block has no '? ' question")
+            if open_kind == "exercise" and "--- answer" not in text:
+                errors.append(f"guide {gid}: an exercise has no '--- answer'")
+            if open_kind == "think" and not text.strip():
+                errors.append(f"guide {gid}: a :::think block is empty")
+            kinds.append(open_kind)
+            open_kind = None
+            continue
+        if open_kind:
+            block.append(line)
+        elif t == NOTES_HEADING:
+            seen_notes = True
+        elif t.startswith("## ") and seen_notes:
+            errors.append(f"guide {gid}: section '{t[3:]}' comes after Interview notes, which must be last")
+    if open_kind:
+        errors.append(f"guide {gid}: :::{open_kind} is not closed")
+    if is_lesson:
+        for k in sorted(LESSON_KINDS - set(kinds)):
+            errors.append(f"guide {gid}: a lesson needs at least one :::{k} block")
+        if sum(1 for line in body.splitlines() if line.strip() == NOTES_HEADING) != 1:
+            errors.append(f"guide {gid}: a lesson needs exactly one '{NOTES_HEADING}' section, at the end")
+        learn = body.split(NOTES_HEADING, 1)[0]
+        if any(sid not in learn for sid in scene_ids_in(body)):
+            errors.append(f"guide {gid}: scenes belong in the Learn layer, before Interview notes")
+    return errors
+
+
 def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[str]:
     """Cross-checks the models cannot make alone. Returns error strings (empty when fine)."""
     errors: list[str] = []
@@ -526,6 +592,7 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
             errors.append(f"guide {gid}: patternId {g.meta.pattern_id} is not a pattern in dsa.yaml")
         if g.body.count("```") % 2:
             errors.append(f"guide {gid}: a code fence is not closed")
+        errors += check_lesson(gid, g.body, g.meta.format == "lesson")
         for sid in scene_ids_in(g.body):
             sc = content.scenes.get(sid)
             if not sc:

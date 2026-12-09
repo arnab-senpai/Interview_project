@@ -35,7 +35,7 @@ export interface ContourColors {
   grid: string;
 }
 
-function hash(str: string): number {
+export function hash(str: string): number {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < str.length; i++) {
     h ^= str.charCodeAt(i);
@@ -44,7 +44,7 @@ function hash(str: string): number {
   return h >>> 0;
 }
 
-function mulberry32(a: number) {
+export function mulberry32(a: number) {
   return () => {
     a |= 0;
     a = (a + 0x6d2b79f5) | 0;
@@ -54,7 +54,7 @@ function mulberry32(a: number) {
   };
 }
 
-function makeNoise(rand: () => number) {
+export function makeNoise(rand: () => number) {
   const perm = new Uint8Array(512);
   const vals = new Float32Array(256);
   const p = Array.from({ length: 256 }, (_, i) => i);
@@ -155,40 +155,7 @@ export function drawContours(ctx: CanvasRenderingContext2D, w: number, h: number
   const span = hi - lo || 1;
   const levels = Math.max(3, Math.round(o.levels));
 
-  const trace = (t: number) => {
-    ctx.beginPath();
-    for (let j = 0; j < rows - 1; j++) {
-      for (let i = 0; i < cols - 1; i++) {
-        const a = field[j * cols + i];
-        const b = field[j * cols + i + 1];
-        const cc = field[(j + 1) * cols + i + 1];
-        const d = field[(j + 1) * cols + i];
-        const idx = (a > t ? 8 : 0) | (b > t ? 4 : 0) | (cc > t ? 2 : 0) | (d > t ? 1 : 0);
-        if (idx === 0 || idx === 15) continue;
-        const x = i * cell;
-        const y = j * cell;
-        const top: [number, number] = [x + ((t - a) / (b - a)) * cell, y];
-        const right: [number, number] = [x + cell, y + ((t - b) / (cc - b)) * cell];
-        const bottom: [number, number] = [x + ((t - d) / (cc - d)) * cell, y + cell];
-        const left: [number, number] = [x, y + ((t - a) / (d - a)) * cell];
-        const seg = (p: [number, number], q: [number, number]) => {
-          ctx.moveTo(p[0], p[1]);
-          ctx.lineTo(q[0], q[1]);
-        };
-        switch (idx) {
-          case 1: case 14: seg(left, bottom); break;
-          case 2: case 13: seg(bottom, right); break;
-          case 3: case 12: seg(left, right); break;
-          case 4: case 11: seg(top, right); break;
-          case 6: case 9: seg(top, bottom); break;
-          case 7: case 8: seg(left, top); break;
-          case 5: seg(left, top); seg(bottom, right); break;
-          case 10: seg(left, bottom); seg(top, right); break;
-        }
-      }
-    }
-    ctx.stroke();
-  };
+  const trace = (t: number) => traceIsoline(ctx, field, cols, rows, cell, t);
 
   ctx.lineCap = "round";
   ctx.strokeStyle = c.ink;
@@ -250,4 +217,36 @@ export function drawContours(ctx: CanvasRenderingContext2D, w: number, h: number
     ctx.fillRect(0, 0, w, h);
     ctx.globalCompositeOperation = "source-over";
   }
+}
+
+/** Strokes one isoline of a cols x rows height field sampled every `cell` px (marching squares). */
+export function traceIsoline(ctx: CanvasRenderingContext2D, field: Float32Array, cols: number, rows: number, cell: number, t: number) {
+  ctx.beginPath();
+  for (let j = 0; j < rows - 1; j++) {
+    for (let i = 0; i < cols - 1; i++) {
+      const a = field[j * cols + i];
+      const b = field[j * cols + i + 1];
+      const cc = field[(j + 1) * cols + i + 1];
+      const d = field[(j + 1) * cols + i];
+      const idx = (a > t ? 8 : 0) | (b > t ? 4 : 0) | (cc > t ? 2 : 0) | (d > t ? 1 : 0);
+      if (idx === 0 || idx === 15) continue;
+      const x = i * cell;
+      const y = j * cell;
+      const tx = x + ((t - a) / (b - a)) * cell;
+      const ry = y + ((t - b) / (cc - b)) * cell;
+      const bx = x + ((t - d) / (cc - d)) * cell;
+      const ly = y + ((t - a) / (d - a)) * cell;
+      switch (idx) {
+        case 1: case 14: ctx.moveTo(x, ly); ctx.lineTo(bx, y + cell); break;
+        case 2: case 13: ctx.moveTo(bx, y + cell); ctx.lineTo(x + cell, ry); break;
+        case 3: case 12: ctx.moveTo(x, ly); ctx.lineTo(x + cell, ry); break;
+        case 4: case 11: ctx.moveTo(tx, y); ctx.lineTo(x + cell, ry); break;
+        case 6: case 9: ctx.moveTo(tx, y); ctx.lineTo(bx, y + cell); break;
+        case 7: case 8: ctx.moveTo(x, ly); ctx.lineTo(tx, y); break;
+        case 5: ctx.moveTo(x, ly); ctx.lineTo(tx, y); ctx.moveTo(bx, y + cell); ctx.lineTo(x + cell, ry); break;
+        case 10: ctx.moveTo(x, ly); ctx.lineTo(bx, y + cell); ctx.moveTo(tx, y); ctx.lineTo(x + cell, ry); break;
+      }
+    }
+  }
+  ctx.stroke();
 }

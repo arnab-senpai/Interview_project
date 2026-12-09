@@ -3,36 +3,117 @@ id: lld-logger
 title: "LLD problem: logger with levels and sinks"
 track: lld
 kind: problem
+format: lesson
 minutes: 60
-summary: "A warm-up: strategy for formatters and sinks, and a singleton you can still test."
+summary: "Your first LLD problem, worked from the interviewer's question to tested code: requirements as a dialogue, nouns to classes, a plain first version, then sinks, formatters, an injected clock and a testable singleton as the change requests arrive."
 sources:
   - { title: "Python docs, logging: the standard library design this problem simplifies", url: "https://docs.python.org/3/library/logging.html" }
-lastVerified: 2026-12-08
+lastVerified: 2026-12-09
 ---
 
-## The problem
+## The ask, and try it first
 
-Design a logging library. Try it yourself for 45 minutes with the template before you read the reference below.
+> "Design a logging library our services can use."
 
-## Step 1: requirements
+This is your first full LLD problem, so it is worked end to end, at the pace you would think in a real round. The CityPark gate software from week 1 will be its first user. Before reading on, give it 20 minutes on your own with the seven-step template: requirements, classes, a sketch, then code. Then read the walkthrough and compare. The parts you missed are the parts that will stick.
 
-- Levels: DEBUG < INFO < WARNING < ERROR. A logger drops messages below its level.
-- Sinks (destinations): console, file, and an in-memory sink for tests. A logger can write to several.
-- Each line has a timestamp, level, logger name and message, in a format that can change.
-- Out of scope: rotation, network sinks, async writing (mention them as extensions).
+## Step 1: requirements, as a conversation
 
-## Steps 2 to 4: entities, diagram, flow
+Interviewers leave the question vague on purpose; asking good questions is part of the grade. Here is how the first five minutes might go:
 
-- `Level` (enum), `Record` (dataclass), `Formatter` (interface), `Sink` (interface) with `ConsoleSink`, `FileSink`, `MemorySink`, and `Logger` that has a level, a formatter and a list of sinks.
-- Logger 1 to * Sink (aggregation: sinks can be shared). Logger 1 to 1 Formatter.
-- Flow: `logger.info(msg)` makes a Record, returns early if the level is too low, formats it, and hands the text to each sink.
+- **You:** Who calls the logger, and what do they want to record?
+- **Interviewer:** Our services. Things like "gate 2 opened" or "payment failed".
+- **You:** Do messages have a severity? Should some be hidden in production?
+- **Interviewer:** Yes. Debug, info, warning, error. Production shows info and above.
+- **You:** Where do the lines go: the console, a file, somewhere remote?
+- **Interviewer:** Console and a file for now. Maybe more later.
+- **You:** Can one logger write to more than one place at once?
+- **Interviewer:** Yes, console and file together is common.
+- **You:** What does a line look like, and will that change?
+- **Interviewer:** Time, level, which component, the message. The ops team wants JSON one day.
+- **You:** Is it used from several threads?
+- **Interviewer:** Yes, our services are multi-threaded.
+- **You:** Should I handle file rotation or sending logs over the network?
+- **Interviewer:** Out of scope, but tell me how you would add them.
 
-## Step 5: patterns
+What you agreed, written at the top of your file:
 
-- **Strategy** for `Formatter` and `Sink`: swap behaviour without touching `Logger`.
-- **Singleton**, carefully: one shared logger per name is handy, but a hard-coded global is hard to test. Use a registry function, and let tests build their own `Logger`.
+- Levels DEBUG < INFO < WARNING < ERROR; a logger drops messages below its level.
+- Destinations ("sinks"): console and file now, more later; one logger can write to several.
+- Each line has time, level, logger name and message; the format will change (JSON).
+- Safe to call from several threads.
+- Out of scope: rotation, network sinks, async writing. Mention them as extensions.
+
+Notice which answers hint at change: "maybe more later" (sinks) and "JSON one day" (format). Those are the places your design needs seams.
+
+## Steps 2 to 4: nouns to classes, and a first sketch
+
+Underline the nouns in the requirements and decide what each one is:
+
+| Noun | Becomes | Why |
+| --- | --- | --- |
+| logger | class `Logger` | has behaviour: filter by level, hand off lines |
+| level | enum `Level` | a fixed, ordered set of values |
+| message, time, name | fields of a `Record` | plain data about one log call |
+| line format | interface `Formatter` | stated to change (JSON) |
+| destination (console, file) | interface `Sink`, one class per kind | stated to grow |
+| thread | not a class | a constraint: the file sink needs a lock |
+
+Verbs become methods: "log at a level" becomes `Logger.log(level, message)` with `info()`, `error()` shortcuts; "write a line" becomes `Sink.write(line)`; "format" becomes `Formatter.format(record)`.
+
+```text
+Logger 1 ---- 1 Formatter  <|-- PlainFormatter, JsonFormatter
+Logger 1 o--- 1..* Sink    <|-- ConsoleSink, FileSink, MemorySink
+Logger ..> Record           (builds one per call)
+```
+
+The flow for one call: `logger.info(msg)` makes a Record, returns early if the level is too low, formats it once, and hands the text to each sink.
+
+:::think
+Before reading on: which two of these classes would you leave out if you had only 30 minutes? Which two must stay, because the interviewer told you they will change?
+:::
+
+## Version 1: the plainest thing that works
+
+Start with something that runs. In a real round this is your safety net: if time runs out, you still have working code.
+
+```python
+class Level1Logger:
+    ORDER = {"DEBUG": 10, "INFO": 20, "WARNING": 30, "ERROR": 40}
+
+    def __init__(self, name: str, level: str = "INFO") -> None:
+        self.name, self.level = name, level
+        self.lines: list[str] = []                    # stands in for the console
+
+    def log(self, level: str, message: str) -> None:
+        if self.ORDER[level] < self.ORDER[self.level]:
+            return
+        self.lines.append(f"{level} {self.name}: {message}")
+
+v1 = Level1Logger("gate")
+v1.log("DEBUG", "sensor tick")
+v1.log("ERROR", "barrier stuck")
+assert v1.lines == ["ERROR gate: barrier stuck"]
+```
+
+It filters by level and it works. Now run the interviewer's follow-ups against it, one at a time, and let each one shape the design.
+
+## The change requests shape the design
+
+**"Write to a file as well as the console."** Version 1 has the destination welded in (`self.lines.append`). Adding a file means editing `log`, and adding a third destination means editing it again. That is the open/closed problem from SOLID. The fix: a `Sink` interface with `write(line)`, and the logger holds a list of sinks. A new destination is a new class.
+
+**"How do you test that an error was logged?"** With a list of sinks, a test passes a `MemorySink` that just keeps lines. But the timestamp still changes every run, so the exact line cannot be checked. The fix: inject the clock, a function that returns the time. Production passes the real clock; tests pass a fixed one. That is dependency inversion from SOLID, applied to time.
+
+**"Ops wants JSON lines."** If the format lives inside `log`, JSON means editing the logger. The fix: a `Formatter` interface. Plain text and JSON are two classes; the logger calls whichever it was given.
+
+**"Every part of the service should share one logger per name."** Here is the trap. The textbook answer is a Singleton, a class that allows only one instance, reached through a global. But a hard global is hard to test: every test shares its state. The better answer is a small registry function, `get_logger(name)`, that returns the same logger for the same name, while tests can still build their own `Logger` directly.
+
+**"Two threads log to the same file."** Two writes can interleave and produce half lines. The file sink takes a lock around each write. The logger itself needs no lock: it keeps no state that changes per call.
+
+Each request added one seam: sinks (Strategy, which you meet properly in week 3), formatters (also Strategy), an injected clock (dependency inversion), a registry instead of a hard singleton, and one lock where the shared resource is.
 
 ## Step 6: reference code
+
 
 ```python
 from __future__ import annotations
@@ -147,7 +228,86 @@ def test_logger_filters_and_formats() -> None:
 test_logger_filters_and_formats()
 ```
 
-## Step 7: extensions to rehearse
+
+## Mistakes reviewers see
+
+- **The format built inside `log`.** Then JSON means editing the logger. Keep formatting behind an interface.
+- **A Singleton class with a hidden global and no way to replace it in tests.** Say why you chose a registry function instead.
+- **`datetime.now()` called inside `log`.** The output cannot be tested exactly. Inject the clock.
+- **A lock around the whole logger.** Only the file is shared; lock the narrowest thing.
+- **Printing errors and carrying on.** A sink that fails should raise or report, not silently drop lines.
+
+:::qa
+? Isn't this over-designed for a logger?
+For a 20-line script, yes: Python's `print` is a logger. The interviewer told you sinks and formats will change and threads exist, so those three seams are earned. Rotation and network sinks were not asked for, so they stay extensions.
+? Why is `Level` an `IntEnum` and not strings?
+Levels have an order (DEBUG < INFO), and an `IntEnum` compares as numbers, so `level < self.level` just works. Strings would need the lookup table version 1 used.
+? Why does `MemorySink` exist if nobody uses it in production?
+It is for tests. Building a fake into the design, behind the same interface as the real thing, is normal and interviewers like seeing it.
+? Should `Logger` be a Singleton?
+Not as a class that forbids a second instance. "One logger per name" is a lookup rule, so a registry function gives you sharing without making tests share state.
+? Where exactly does the lock go, and why there?
+In `FileSink.write`, because the file is the only thing two threads share. `MemorySink.lines.append` is safe enough for tests in CPython; a production in-memory sink would lock too.
+:::
+
+:::exercise Add a JSON formatter
+Write `JsonFormatter(Formatter)` so that a record becomes one JSON object per line with keys `at`, `level`, `logger` and `message`. Check that the `Logger` class did not need any edit.
+--- hint
+`json.dumps` with a dict; `r.level.name` gives `"ERROR"`; `r.at.isoformat(timespec="seconds")` gives the time.
+--- answer
+```python
+import json
+
+class JsonFormatter(Formatter):
+    def format(self, r: Record) -> str:
+        return json.dumps({"at": r.at.isoformat(timespec="seconds"), "level": r.level.name,
+                           "logger": r.name, "message": r.message})
+
+at = datetime(2026, 12, 14, 9, 0, tzinfo=timezone.utc)
+mem = MemorySink()
+Logger("gate", Level.INFO, [mem], JsonFormatter(), clock=lambda: at).warning("queue long")
+assert json.loads(mem.lines[0]) == {"at": "2026-12-14T09:00:00+00:00", "level": "WARNING",
+                                    "logger": "gate", "message": "queue long"}
+```
+
+`Logger` was not edited: the formatter is a part it holds, so a new format is a new class.
+:::
+
+:::exercise Per-sink levels
+Ops wants errors sent to a pager while everything goes to the file. Without editing `Logger`, write a `LevelFilter(Sink)` that wraps another sink and only passes lines at or above its own level. Decide what it needs to know, given that a sink receives a formatted string, not a Record.
+--- hint
+A sink sees only text. Either give the wrapper a way to read the level back out of the line, or change what sinks receive. For this exercise, read the level from the plain format: it is the second space-separated word.
+--- answer
+```python
+class LevelFilter(Sink):
+    """Wraps a sink and passes on only lines at or above `level` (plain format: level is the second word)."""
+
+    def __init__(self, inner: Sink, level: Level) -> None:
+        self.inner, self.level = inner, level
+
+    def write(self, line: str) -> None:
+        if Level[line.split()[1]] >= self.level:
+            self.inner.write(line)
+
+pager, everything = MemorySink(), MemorySink()
+log = Logger("gate", Level.DEBUG, [everything, LevelFilter(pager, Level.ERROR)], clock=lambda: at)
+log.info("opened")
+log.error("barrier stuck")
+assert len(everything.lines) == 2 and len(pager.lines) == 1
+```
+
+This wrapper has the same interface as the thing it wraps and adds a rule: that is the Decorator pattern from week 4. Parsing the level back out of text is fragile, which is a good thing to say out loud; the cleaner fix is to pass the `Record` to sinks and format inside each sink.
+:::
+
+## Interview notes
+
+**Requirements:** levels DEBUG < INFO < WARNING < ERROR with a per-logger threshold; several sinks per logger (console, file, memory for tests); line = time, level, name, message, format will change; thread-safe. Out of scope: rotation, network sinks, async.
+
+**Classes:** `Level` (IntEnum), `Record` (frozen dataclass), `Formatter` interface (`PlainFormatter`, `JsonFormatter`), `Sink` interface (`ConsoleSink`, `FileSink`, `MemorySink`), `Logger` (level, formatter, sinks, injected clock), `get_logger(name)` registry.
+
+**Patterns:** Strategy for formatters and sinks; a registry instead of a hard Singleton, so tests can build their own logger; a lock only inside `FileSink`.
+
+**Extensions to rehearse:**
 
 - **Async writing:** a queue and one writer thread, so a slow sink does not slow the caller. What happens to queued lines on shutdown?
 - **Per-sink levels:** errors to a pager sink, everything to a file. Move the level check into the sink, or wrap a sink in a `LevelFilter` (a decorator).
