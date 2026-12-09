@@ -70,9 +70,11 @@ def get_plan(user: dict = Depends(require_user)) -> dict:
         today = user_today(user["id"])
         n = prep.week_number(plan, today)
         out["currentWeek"] = n
+        progress = prep.week_progress(user["id"], plan, content)
         for w in weeks:
             a, b = prep.week_dates(plan, w["week"])
             w["startDate"], w["endDate"] = a.isoformat(), b.isoformat()
+            w.update(progress[w["week"]])
         out["readiness"] = prep.readiness(user["id"], plan, today, content)
     return out
 

@@ -90,33 +90,120 @@ def test_week_one_monday_plan(client: TestClient) -> None:
     monday = date.fromisoformat(plan["startDate"])
     today = prep.plan_today(uid, plan, now=_at(monday))
     assert today["state"] == "active" and today["week"] == 1 and today["minutes"] == 120
-    kinds = [c["kind"] for c in today["cards"]]
-    assert kinds[0] == "dsa"
-    dsa = today["cards"][0]
-    # 8 problems over the 6 non-buffer days left in the week: 2 today, first ones in the catalog.
-    assert [p["id"] for p in dsa["problems"]] == ["contains-duplicate", "valid-anagram"]
-    assert dsa["problems"][0]["url"] == "https://leetcode.com/problems/contains-duplicate/"
-    assert kinds == ["dsa", "tasks"] and all(c["reason"] for c in today["cards"])
-    # Weekdays lead with study, weekends with timed practice.
-    assert today["cards"][1]["tasks"][0]["kind"] == "study"
+    assert today["day"]["day"] == 1 and today["day"]["label"] == "Mon" and not today["day"]["catchUp"]
+    content = prep.get_prep()
+    day1 = content.days(1)[0]
+    # Today is exactly day 1 of the week's split: its problems and its tasks, nothing from later days.
+    dsa = next(c for c in today["cards"] if c["kind"] == "dsa")
+    assert [p["id"] for p in dsa["problems"]] == day1.problems
+    assert dsa["problems"][0]["url"].startswith("https://leetcode.com/problems/")
+    tasks = next(c for c in today["cards"] if c["kind"] == "tasks")
+    assert [t["id"] for t in tasks["tasks"]] == day1.tasks
+    assert all(c["reason"] for c in today["cards"])
     saturday = prep.plan_today(uid, plan, now=_at(monday + timedelta(days=5)))
-    assert saturday["minutes"] == 150
-    assert next(c for c in saturday["cards"] if c["kind"] == "tasks")["tasks"][0]["kind"] in prep.PRACTICE_KINDS
+    assert saturday["minutes"] == 150 and saturday["day"]["day"] == 6
 
 
-def test_buffer_day_only_catches_up(client: TestClient) -> None:
-    h, uid = _signup(client, "buffer")
+def test_every_week_splits_into_seven_days(client: TestClient) -> None:
+    content = prep.get_prep()
+    for w in content.plan.weeks:
+        days = content.days(w.week)
+        assert [d.day for d in days] == list(range(1, 8))
+        assert sum(1 for d in days if d.catch_up) == 1
+        assert sorted(t for d in days for t in d.tasks) == sorted(t.id for t in w.tasks)
+        problems = [p for d in days for p in d.problems]
+        assert len(problems) == len(set(problems)) >= w.dsa_target
+        assert set(problems) <= set(content.week_pool(w.week))
+
+
+def test_missed_day_carries_over_and_catch_up_day_gathers(client: TestClient) -> None:
+    h, uid = _signup(client, "carry")
     monday = _this_monday() - timedelta(days=7)
     client.put("/api/prep/plan", headers=h, json={"startDate": monday.isoformat()})
     plan = prep.get_plan(uid)
-    friday = monday + timedelta(days=11)  # week 2
-    today = prep.plan_today(uid, plan, now=_at(friday))
-    assert today["isBuffer"] is True and today["week"] == 2
-    dsa = next(c for c in today["cards"] if c["kind"] == "dsa")
-    assert dsa["problems"][0]["patternId"] == "arrays-hashing"  # week 1 leftovers, not week 2's
-    card = next(c for c in today["cards"] if c["kind"] == "tasks")
-    assert card["tasks"][0]["week"] == 1 and card["reason"] == "Left over from week 1"
-    assert today["backlog"] == {"problems": 8, "tasks": 8}
+    content = prep.get_prep()
+    w2 = content.days(2)
+    # Nothing done on week 2's Monday: on Tuesday its work comes back, marked as carried over, not missed.
+    tuesday = prep.plan_today(uid, plan, now=_at(monday + timedelta(days=8)))
+    assert tuesday["day"]["day"] == 2 and tuesday["day"]["carried"] == len(w2[0].tasks) + len(w2[0].problems)
+    # Carried work fits beside today's own as far as today's minutes allow; the rest waits, counted.
+    assert 0 <= tuesday["day"]["carriedShown"] <= tuesday["day"]["carried"]
+    # With room to spare (40 h a week), all of Monday's leftovers join Tuesday, labelled.
+    client.put("/api/prep/plan", headers=h, json={"hoursPerWeek": 40})
+    roomy = prep.plan_today(uid, prep.get_plan(uid), now=_at(monday + timedelta(days=8)))
+    assert roomy["day"]["carriedShown"] == roomy["day"]["carried"]
+    whys = [i.get("why") for c in roomy["cards"] for i in c.get("problems", []) + c.get("tasks", [])]
+    assert whys.count("Carried over from Mon") == len(w2[0].tasks) + len(w2[0].problems)
+    client.put("/api/prep/plan", headers=h, json={"hoursPerWeek": 15})
+    week = prep.week_view(uid, plan, 2, now=_at(monday + timedelta(days=8)))
+    assert [d["state"] for d in week["days"]][:3] == ["behind", "today", "upcoming"]
+    # Friday is the catch-up day: nothing new, week 1's leftovers first, then this week's.
+    friday = prep.plan_today(uid, plan, now=_at(monday + timedelta(days=11)))
+    assert friday["isBuffer"] is True and friday["week"] == 2 and friday["day"]["catchUp"]
+    card = next(c for c in friday["cards"] if c["kind"] == "tasks")
+    assert card["tasks"][0]["week"] == 1 and card["tasks"][0]["why"] == "Left over from week 1"
+    assert friday["backlog"] == {"problems": 8, "tasks": 8}
+
+
+def test_done_day_offers_the_next_one(client: TestClient) -> None:
+    h, uid = _signup(client, "ahead")
+    monday = _this_monday()
+    client.put("/api/prep/plan", headers=h, json={"startDate": monday.isoformat()})
+    plan = prep.get_plan(uid)
+    day1 = prep.get_prep().days(1)[0]
+    for t in day1.tasks:
+        client.put(f"/api/prep/tasks/{t}", headers=h, json={"done": True, "confidence": "ok"})
+    for p in day1.problems:
+        client.post(f"/api/prep/problems/{p}/attempts", headers=h, json={"minutes": 20, "result": "clean"})
+    today = prep.plan_today(uid, plan, now=_at(monday))
+    assert not [c for c in today["cards"] if c["kind"] in ("dsa", "tasks")]
+    assert today["day"]["ahead"]["day"] == 2
+    week = client.get("/api/prep/week?n=1", headers=h).json()
+    assert week["days"][0]["left"] == 0 and week["days"][0]["state"] in ("today", "done")
+    tiles = client.get("/api/prep/plan", headers=h).json()["weeks"]
+    assert tiles[0]["done"] == len(day1.tasks) + len(day1.problems) and tiles[0]["total"] > tiles[0]["done"]
+
+
+def test_trimmed_week_drops_problems_from_the_end() -> None:
+    content = prep.get_prep()
+    n = next(w.week for w in content.plan.weeks if w.mixed)
+    full = [p for d in prep.week_days(None, n, content) for p in d["problems"]]
+    plan = {"dsaTargets": {n: len(full) - 2}}
+    cut = [p for d in prep.week_days(plan, n, content) for p in d["problems"]]
+    assert cut == full[:-2]
+
+
+def test_stretched_stage_spreads_days(client: TestClient) -> None:
+    plan = {"startDate": "2027-01-04", "totalDays": 7 * 18, "dsaTargets": {}}
+    ranges = prep.day_ranges(plan, 1)
+    a, b = prep.week_dates(plan, 1)
+    assert ranges[0][0] == a and ranges[-1][1] == b and len(ranges) == 7
+    assert all(r[0] <= r[1] for r in ranges)
+    assert prep.day_number(plan, 1, b) == 7
+
+
+def test_days_yaml_is_checked(tmp_path: Path) -> None:
+    src = Path(__file__).resolve().parents[1] / "content" / "prep"
+    for f in ("plan.yaml", "dsa.yaml"):
+        shutil.copy(src / f, tmp_path / f)
+    content = load_prep(tmp_path)
+    w1 = [t.id for t in content.weeks[1].tasks]
+    pool = content.week_pool(1)
+    days = [{"day": k, "title": f"Day {k}", "tasks": [], "problems": []} for k in range(1, 8)]
+    days[4] = {"day": 5, "title": "Catch up", "catchUp": True}
+    days[0]["tasks"] = w1[1:] + ["w2-lld-solid"]
+    days[0]["problems"] = pool[:3] + ["min-stack"]
+    import yaml
+
+    (tmp_path / "days.yaml").write_text(yaml.safe_dump({"schemaVersion": 1, "weeks": [{"week": 1, "days": days}]}))
+    content = load_prep(tmp_path)
+    assert content.is_curated(1) and not content.is_curated(2)
+    errors = "\n".join(check_prep(content))
+    assert f"task {w1[0]} is on no day" in errors
+    assert "task w2-lld-solid is not a week 1 task" in errors
+    assert "problem min-stack is not in week 1's pool" in errors
+    assert "fewer than dsaTarget" in errors
+    assert "too much for one day" in errors
 
 
 def test_attempts_schedule_resolves_and_feed_readiness(client: TestClient) -> None:

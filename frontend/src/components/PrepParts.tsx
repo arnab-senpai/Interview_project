@@ -232,6 +232,7 @@ export function TaskRow({ t, onChanged, actions }: { t: PrepTask & { why?: strin
           {TRACK_LABEL[t.track]} · {KIND_LABEL[t.kind]}
         </span>
         <span className="prep-task-title">{t.title}</span>
+        {t.why && <span className="prep-why">{t.why}</span>}
         {t.language === "java" && (
           <span className="prep-lang" title={t.javaReason ?? undefined}>
             Java

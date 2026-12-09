@@ -246,6 +246,110 @@ def day_minutes(plan: dict[str, Any], day: date, content: PrepContent) -> int:
     return round(unit * (share if day.weekday() >= 5 else 2))
 
 
+# ---------- days of a week ----------
+
+DAYS_PER_WEEK = 7
+WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def day_ranges(plan: dict[str, Any], n: int) -> list[tuple[date, date]]:
+    """Calendar days of each of stage n's 7 days. At the designed pace day k is one date; a stretched stage
+    spreads the 7 days over its longer span, so a day may cover two dates."""
+    a, b = week_dates(plan, n)
+    span = (b - a).days + 1
+    out = []
+    for k in range(DAYS_PER_WEEK):
+        lo = k * span // DAYS_PER_WEEK
+        hi = max(lo, (k + 1) * span // DAYS_PER_WEEK - 1)
+        out.append((a + timedelta(days=lo), a + timedelta(days=hi)))
+    return out
+
+
+def day_number(plan: dict[str, Any], n: int, day: date) -> int:
+    """1-based day of stage n that holds ``day`` (clamped to 1..7)."""
+    for k, (lo, hi) in enumerate(day_ranges(plan, n), start=1):
+        if lo <= day <= hi:
+            return k
+    return 1 if day < day_ranges(plan, n)[0][0] else DAYS_PER_WEEK
+
+
+def week_days(plan: dict[str, Any] | None, n: int, content: PrepContent) -> list[dict[str, Any]]:
+    """Stage n's days as plain dicts. When an interview date trims the week's target, problems drop from the end
+    of the week's day order, so the hardest, least essential ones go first."""
+    days = content.days(n)
+    goal = target(plan, n) if plan else content.weeks[n].dsa_target
+    keep = goal
+    out = []
+    for d in days:
+        probs = []
+        for pid in d.problems:
+            if keep > 0:
+                probs.append(pid)
+                keep -= 1
+        out.append({"day": d.day, "title": d.title, "level": d.level, "note": d.note, "catchUp": d.catch_up,
+                    "tasks": list(d.tasks), "problems": probs})
+    return out
+
+
+def _item_json(content: PrepContent, kind: str, iid: str, status: dict[str, dict[str, Any]],
+               done: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    if kind == "task":
+        d = done.get(iid)
+        return {"type": "task", **content.task_json(iid), "done": bool(d), "doneOn": d["done_on"] if d else None,
+                "confidence": d["confidence"] if d else None}
+    return {"type": "problem", **content.problem_json(iid), **status.get(iid, {}), "done": iid in status}
+
+
+def _day_label(lo: date, hi: date, k: int) -> str:
+    return WEEKDAY_SHORT[lo.weekday()] if lo == hi else f"Day {k}"
+
+
+def days_view(plan: dict[str, Any], n: int, today: date, content: PrepContent, status: dict[str, dict[str, Any]],
+              done: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each day of stage n with its items and a state the page can show without judging:
+
+    done (every item done), today, behind (a past day with work left: it carries over, nothing is lost),
+    upcoming, or catchup (the week's catch-up day when it is not today)."""
+    out = []
+    ranges = day_ranges(plan, n)
+    for d in week_days(plan, n, content):
+        lo, hi = ranges[d["day"] - 1]
+        items = [_item_json(content, "task", t, status, done) for t in d["tasks"] if t in content.tasks] + \
+                [_item_json(content, "problem", p, status, done) for p in d["problems"] if p in content.problems]
+        left = sum(1 for i in items if not i["done"])
+        minutes = sum(i["minutes"] for i in items if i["type"] == "task") + NEW_PROBLEM_MINUTES * \
+            sum(1 for i in items if i["type"] == "problem")
+        if lo <= today <= hi:
+            state = "today"
+        elif items and left == 0:
+            state = "done"
+        elif d["catchUp"]:
+            state = "catchup"
+        elif hi < today:
+            state = "behind"
+        else:
+            state = "upcoming"
+        out.append({**{k: v for k, v in d.items() if k not in ("tasks", "problems")},
+                    "startDate": lo.isoformat(), "endDate": hi.isoformat(), "label": _day_label(lo, hi, d["day"]),
+                    "state": state, "minutes": minutes, "total": len(items), "left": left, "items": items})
+    return out
+
+
+def week_progress(user_id: str, plan: dict[str, Any], content: PrepContent | None = None) -> dict[int, dict[str, int]]:
+    """Per stage: items on its days (tasks and new problems) and how many are done, for the week tiles."""
+    content = content or get_prep()
+    done = _tasks_done(user_id)
+    tried = {a["problem_id"] for a in _attempts(user_id)}
+    out = {}
+    for w in content.plan.weeks:
+        days = week_days(plan, w.week, content)
+        tasks = [t for d in days for t in d["tasks"]]
+        probs = [p for d in days for p in d["problems"]]
+        out[w.week] = {"done": sum(1 for t in tasks if t in done) + sum(1 for p in probs if p in tried),
+                       "total": len(tasks) + len(probs)}
+    return out
+
+
 # ---------- what the learner logged ----------
 
 def _attempts(user_id: str) -> list[dict[str, Any]]:
@@ -343,15 +447,7 @@ def _problem_status(content: PrepContent, attempts: list[dict[str, Any]], resolv
 
 def _week_problem_pool(content: PrepContent, n: int) -> list[str]:
     """Problems that count toward week n's target, in the order to do them."""
-    w = content.weeks[n]
-    if not w.mixed:
-        return [pr.id for p in content.dsa.patterns if p.week == n for pr in p.problems if pr.tier == "core"]
-    # Mixed weeks: stretch problems, one pattern after another so a sitting mixes patterns.
-    lanes = [[pr.id for pr in p.problems if pr.tier == "stretch"] for p in content.dsa.patterns]
-    pool: list[str] = []
-    for i in range(max(len(l) for l in lanes)):
-        pool += [l[i] for l in lanes if i < len(l)]
-    return pool
+    return content.week_pool(n)
 
 
 def _new_in_range(attempts: list[dict[str, Any]], a: date, b: date) -> int:
@@ -425,6 +521,11 @@ def week_view(user_id: str, plan: dict[str, Any], n: int, now: datetime | None =
                                                 for pid in _week_problem_pool(content, n)]},
         "tasks": tasks,
         "isCurrent": week_number(plan, today) == n,
+        "curated": content.is_curated(n),
+        "days": days_view(plan, n, today, content, status, done),
+        "extras": [] if w.mixed else [{**content.problem_json(pr.id), **status.get(pr.id, {})}
+                                      for p in content.dsa.patterns if p.week == n for pr in p.problems
+                                      if pr.tier == "stretch"],
     }
 
 
@@ -456,9 +557,10 @@ def dsa_view(user_id: str, now: datetime | None = None) -> dict[str, Any]:
 
 
 def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
-    """Today's work: re-solves first, then new problems at the pace the week needs, then the week's tasks.
+    """Today's work: re-solves first, then this day's tasks and problems from the week's day split, then anything
+    earlier days left undone, as far as today's time allows.
 
-    The buffer day (Friday) only catches up: earlier weeks' unsolved problems and unfinished tasks."""
+    The catch-up day has nothing new: it gathers this week's and earlier weeks' leftovers."""
     content = get_prep()
     today = user_today(user_id, now)
     wk = week_number(plan, today)
@@ -476,7 +578,6 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None) 
     resolves = _resolves(user_id)
     status = _problem_status(content, attempts, resolves, today)
     done = _tasks_done(user_id)
-    is_buffer = today.weekday() == content.plan.defaults.buffer_weekday
     left = budget
     cards: list[dict[str, Any]] = []
 
@@ -496,53 +597,80 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None) 
 
     a, b = week_dates(plan, wk)
     w = content.weeks[wk]
-    backlog = [pid for n in range(1, wk) for pid in _week_problem_pool(content, n) if pid not in status]
-    week_pool = [pid for pid in _week_problem_pool(content, wk) if pid not in status]
-    done_this_week = _new_in_range(attempts, a, b)
-    if is_buffer:
-        picks = backlog[:3]
-        reason = "Buffer day: problems left over from earlier weeks" if picks else ""
-    else:
-        days_left = sum(1 for i in range((b - today).days + 1)
-                        if (today + timedelta(days=i)).weekday() != content.plan.defaults.buffer_weekday)
-        need = max(0, target(plan, wk) - done_this_week)
-        per_day = math.ceil(need / max(1, days_left)) if need else 0
-        per_day = min(per_day, max(1, int(left * 0.6) // NEW_PROBLEM_MINUTES)) if per_day else 0
-        picks = week_pool[:per_day]
-        reason = f"{done_this_week} of {target(plan, wk)} new problems done this week"
-    if picks:
-        mins = NEW_PROBLEM_MINUTES * len(picks)
-        cards.append({"kind": "dsa", "title": f"Solve {len(picks)} new problem{'s' if len(picks) != 1 else ''}",
-                      "reason": reason, "minutes": mins,
-                      "problems": [content.problem_json(pid) for pid in picks]})
-        left -= mins
+    k = day_number(plan, wk, today)
+    days = days_view(plan, wk, today, content, status, done)
+    todays = days[k - 1]
+    ranges = day_ranges(plan, wk)
 
-    weekend = today.weekday() >= 5
-    pending = [t for t in w.tasks if t.id not in done]
-    overdue = [t for n in range(1, wk) for t in content.weeks[n].tasks if t.id not in done]
-    if is_buffer:
-        queue = overdue + pending
-    else:
-        queue = sorted(pending, key=lambda t: (0 if (t.kind in PRACTICE_KINDS) == weekend else 1))
-    picked: list[dict[str, Any]] = []
-    for t in queue:
-        if len(picked) >= 2 or (picked and t.minutes > left):
-            break
-        week_of_task = content.tasks[t.id][0]
-        picked.append({**content.task_json(t.id), "done": False,
-                       "why": (f"Left over from week {week_of_task}" if week_of_task < wk
-                               else ("Weekend: timed practice" if weekend and t.kind in PRACTICE_KINDS else None))})
-        left -= t.minutes
-    if picked:
-        reasons = [p["why"] for p in picked if p["why"]]
+    # Today's own items, then anything earlier this week left undone ("carried over", never "missed").
+    # The catch-up day also gathers earlier weeks' leftovers.
+    mine = [dict(i, why=None) for i in todays["items"] if not i["done"]]
+    carried: list[dict[str, Any]] = []
+    if todays["catchUp"]:  # oldest first: earlier weeks' material comes before what builds on it
+        for n in range(1, wk):
+            for d in days_view(plan, n, today, content, status, done):
+                for i in d["items"]:
+                    if not i["done"]:
+                        carried.append(dict(i, why=f"Left over from week {n}"))
+    for d in days[: k - 1]:
+        for i in d["items"]:
+            if not i["done"]:
+                carried.append(dict(i, why=f"Carried over from {d['label']}"))
+
+    def cost(i: dict[str, Any]) -> int:
+        return NEW_PROBLEM_MINUTES if i["type"] == "problem" else int(i["minutes"])
+
+    picked = list(mine)
+    left -= sum(cost(i) for i in mine)
+    shown_carried = 0
+    for i in carried:
+        # Fit carried work into what is left of today's time; always offer one item when today has nothing of its own.
+        if cost(i) <= left + 10 or (not picked and shown_carried == 0):
+            picked.append(i)
+            left -= cost(i)
+            shown_carried += 1
+
+    problems = [i for i in picked if i["type"] == "problem"]
+    tasks = [i for i in picked if i["type"] == "task"]
+    label = todays["title"]
+    if problems:
+        mins = NEW_PROBLEM_MINUTES * len(problems)
+        new_today = sum(1 for i in problems if not i["why"])
+        cards.append({"kind": "dsa", "title": f"Solve {len(problems)} problem{'s' if len(problems) != 1 else ''}",
+                      "reason": (f"Day {k}: {label}" if new_today else "Problems carried over from earlier days"),
+                      "minutes": mins,
+                      "problems": [{k2: v for k2, v in i.items() if k2 not in ("type", "done")} for i in problems]})
+    if tasks:
+        reasons = [t["why"] for t in tasks if t["why"]]
         cards.append({"kind": "tasks", "title": "Study and practice",
-                      "reason": reasons[0] if reasons else f"Week {wk}: {w.focus}",
-                      "minutes": sum(p["minutes"] for p in picked), "tasks": picked})
+                      "reason": f"Week {wk}, day {k}: {label}" if len(reasons) < len(tasks) else reasons[0],
+                      "minutes": sum(t["minutes"] for t in tasks),
+                      "tasks": [{k2: v for k2, v in t.items() if k2 != "type"} for t in tasks]})
 
-    return {**base, "state": "active", "isBuffer": is_buffer, "cards": cards, "minutesLeft": max(0, left),
-            "weekProgress": {"dsaDone": done_this_week, "dsaTarget": target(plan, wk),
-                             "tasksDone": sum(1 for t in w.tasks if t.id in done), "tasksTotal": len(w.tasks)},
-            "backlog": {"problems": len(backlog), "tasks": len(overdue)}}
+    # Nothing left today: offer the next day with work, so a free evening can get ahead.
+    ahead = None
+    if not mine and not carried:
+        nxt = next((d for d in days[k:] if d["left"] > 0), None)
+        if nxt:
+            ahead = {"day": nxt["day"], "label": nxt["label"], "title": nxt["title"], "left": nxt["left"],
+                     "startDate": nxt["startDate"]}
+
+    backlog_problems = sum(1 for n in range(1, wk) for pid in _week_problem_pool(content, n)[: target(plan, n)]
+                           if pid not in status)
+    overdue = [t for n in range(1, wk) for t in content.weeks[n].tasks if t.id not in done]
+    total_items = sum(d["total"] for d in days)
+    return {**base, "state": "active", "isBuffer": bool(todays["catchUp"]), "cards": cards,
+            "minutesLeft": max(0, left),
+            "day": {"week": wk, "day": k, "label": todays["label"], "title": todays["title"], "level": todays["level"],
+                    "note": todays["note"], "catchUp": todays["catchUp"], "startDate": ranges[k - 1][0].isoformat(),
+                    "endDate": ranges[k - 1][1].isoformat(), "carried": len(carried), "carriedShown": shown_carried,
+                    "ahead": ahead},
+            "weekProgress": {"dsaDone": _new_in_range(attempts, a, b), "dsaTarget": target(plan, wk),
+                             "tasksDone": sum(1 for t in w.tasks if t.id in done), "tasksTotal": len(w.tasks),
+                             "itemsDone": total_items - sum(d["left"] for d in days), "itemsTotal": total_items,
+                             "days": [{"day": d["day"], "label": d["label"], "state": d["state"], "left": d["left"],
+                                       "total": d["total"], "catchUp": d["catchUp"]} for d in days]},
+            "backlog": {"problems": backlog_problems, "tasks": len(overdue)}}
 
 
 def problem_attempts(user_id: str, problem_id: str) -> list[dict[str, Any]]:
