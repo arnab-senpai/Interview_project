@@ -33,7 +33,7 @@ code: |
               self.channel.send(to, text)
 
   n = Notifier(EmailChannel())
-  n.notify("asha", "order shipped")
+  n.notify("KA-01", "receipt: Rs 150")
   n = Notifier(SmsChannel())       # swap: nothing else changes
 cast:
   - { id: en, name: "EmailNow", note: "class", at: [0, 0], narrowAt: [0, 0] }
@@ -76,7 +76,7 @@ steps:
     send:
       - { from: app, to: notifier, label: "notify()" }
       - { from: notifier, to: email, label: "send()" }
-    set: { email: "sent to asha" }
+    set: { email: "sent to KA-01" }
     focus: [email]
   - say: "Swapping email for SMS is Notifier(SmsChannel()). The Notifier class is unchanged, and a test can pass a fake channel the same way."
     note: "Prefer has a over is a when the behaviour must vary."
@@ -87,5 +87,5 @@ steps:
     send:
       - { from: app, to: notifier, label: "notify()" }
       - { from: notifier, to: sms, label: "send()" }
-    set: { sms: "sent to asha" }
+    set: { sms: "sent to KA-01" }
     focus: [sms]

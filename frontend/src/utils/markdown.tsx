@@ -12,6 +12,11 @@ function renderInlineFormatting(line: string): React.ReactNode {
   });
 }
 
+/** **bold** and `code` inside one line of text, such as a heading or a question. */
+export function renderInline(line: string): React.ReactNode {
+  return renderInlineFormatting(line);
+}
+
 export interface MarkdownOptions {
   /** Render fenced code with this instead of the plain block (guides use syntax colour). */
   code?: (code: string, lang: string, key: string) => React.ReactNode;
@@ -23,6 +28,42 @@ export interface MarkdownOptions {
    * Return null to render the figure as usual.
    */
   figure?: (n: number, key: string) => React.ReactNode | null;
+  /**
+   * Draw a lesson block (`:::think`, `:::qa`, `:::exercise Title` up to a closing `:::`). Without it the
+   * block's inside renders as plain Markdown. Lesson blocks are never figures: an exercise's answer must
+   * not show up in the side pane.
+   */
+  lesson?: (block: LessonBlock, key: string) => React.ReactNode;
+}
+
+export const LESSON_BLOCKS = ["think", "qa", "exercise"] as const;
+export interface LessonBlock {
+  kind: (typeof LESSON_BLOCKS)[number];
+  /** Text after the block name on the opening line, such as an exercise's title. */
+  title: string;
+  /** The Markdown inside the block. */
+  body: string;
+  /** The block's position among the lesson blocks of the same document, from 0. */
+  n: number;
+}
+
+const LESSON_OPEN = /^:::(think|qa|exercise)\b\s*(.*)$/;
+
+/** Reads a lesson block that opens at lines[i]; returns it and the index after its closing `:::`. */
+function readLessonBlock(lines: string[], i: number, n: number): { block: LessonBlock; next: number } | null {
+  const m = LESSON_OPEN.exec(lines[i].trim());
+  if (!m) return null;
+  const body: string[] = [];
+  let j = i + 1;
+  let inFence = false;
+  while (j < lines.length) {
+    const t = lines[j].trim();
+    if (t.startsWith("```")) inFence = !inFence;
+    if (!inFence && t === ":::") break;
+    body.push(lines[j]);
+    j++;
+  }
+  return { block: { kind: m[1] as LessonBlock["kind"], title: m[2].trim(), body: body.join("\n"), n }, next: j + 1 };
 }
 
 export interface Figure {
@@ -43,6 +84,11 @@ export function extractFigures(md: string): Figure[] {
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
+    const lessonBlock = readLessonBlock(lines, i, 0);
+    if (lessonBlock) {
+      i = lessonBlock.next;
+      continue;
+    }
     if (line.trim().startsWith("```")) {
       const lang = line.trim().slice(3).trim();
       const body: string[] = [];
@@ -84,9 +130,23 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
   const blocks: React.ReactNode[] = [];
   let i = 0;
   let figureN = 0;
+  let lessonN = 0;
 
   while (i < lines.length) {
     const line = lines[i];
+
+    const lessonBlock = readLessonBlock(lines, i, lessonN);
+    if (lessonBlock) {
+      lessonN++;
+      const key = `lesson-${i}`;
+      blocks.push(
+        <React.Fragment key={key}>
+          {opts.lesson ? opts.lesson(lessonBlock.block, key) : renderMarkdown(lessonBlock.block.body, { code: opts.code })}
+        </React.Fragment>,
+      );
+      i = lessonBlock.next;
+      continue;
+    }
 
     // Fenced code block ```lang
     if (line.trim().startsWith("```")) {

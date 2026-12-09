@@ -4,71 +4,70 @@ title: "Methods guard the invariant"
 grid: [3, 3]
 narrowGrid: [2, 3]
 code: |
-  class Account:
-      def __init__(self, owner: str) -> None:
-          self.owner = owner
-          self._balance = 0
+  class Spot:
+      def __init__(self, spot_id: str, size: int) -> None:
+          self.spot_id = spot_id
+          self.size = size
+          self._plate = None
 
       @property
-      def balance(self) -> int:
-          return self._balance
+      def plate(self) -> str | None:
+          return self._plate
 
-      def deposit(self, amount: int) -> None:
-          if amount <= 0:
-              raise ValueError("deposit must be positive")
-          self._balance += amount
+      def park(self, plate: str) -> None:
+          if self._plate is not None:
+              raise ValueError("spot already taken")
+          self._plate = plate
 
-      def withdraw(self, amount: int) -> None:
-          if amount > self._balance:
-              raise ValueError("insufficient funds")
-          self._balance -= amount
+      def leave(self) -> None:
+          self._plate = None
 
-  acct = Account("asha")
-  acct.deposit(300)
-  acct.withdraw(500)        # raises ValueError
-  acct._balance = -50       # Python allows it. Don't.
+  a1 = Spot("A1", 2)
+  a1.park("KA-01")
+  a1.park("KA-02")          # raises ValueError
+  a1._plate = "KA-02"       # Python allows it. Don't.
 cast:
-  - { id: you, name: "your code", note: "caller", kind: caller, at: [0, 0], narrowAt: [0, 0] }
-  - { id: acct, name: "Account", note: "_balance = 0", at: [2, 1], narrowAt: [1, 1] }
+  - { id: you, name: "gate code", note: "caller", kind: caller, at: [0, 0], narrowAt: [0, 0] }
+  - { id: spot, name: "Spot A1", note: "_plate = None", at: [2, 1], narrowAt: [1, 1] }
   - { id: outside, name: "other code", note: "reaches past the methods", kind: caller, at: [0, 2], narrowAt: [0, 2] }
 steps:
-  - say: "An Account keeps _balance private and guards one rule, its invariant: the balance never goes negative."
-    note: "The cast: your code and one Account."
-    code: [1, 2, 3, 4, 20]
-    show: [you, acct]
-    link: [{ from: you, to: acct }]
-    focus: [acct]
-  - say: "deposit(300) checks the amount, then changes the balance. Only the Account's own method touches _balance."
-    code: [10, 11, 13, 21]
-    send: [{ from: you, to: acct, label: "deposit(300)" }]
-    set: { acct: "_balance = 300" }
-    focus: [acct]
-  - say: "Now your code asks to withdraw more than the account holds."
-    code: [15, 22]
+  - say: "A Spot keeps _plate private and guards one rule, its invariant: a spot holds at most one car."
+    note: "The cast: the gate's code and one Spot."
+    code: [1, 2, 3, 4, 5, 19]
+    show: [you, spot]
+    link: [{ from: you, to: spot }]
+    focus: [spot]
+  - say: "park(\"KA-01\") checks the rule, then fills the spot. Only the Spot's own method touches _plate."
+    code: [11, 12, 14, 20]
+    send: [{ from: you, to: spot, label: "park(KA-01)" }]
+    set: { spot: "_plate = KA-01" }
+    focus: [spot]
+  - say: "A second gate, not knowing, tries to park another car in the same spot."
+    code: [11, 21]
     focus: [you]
     predict:
-      question: "withdraw(500) with a balance of 300. What happens?"
+      question: "park(\"KA-02\") on a spot that already holds KA-01. What happens?"
       options:
-        - "The balance becomes -200"
-        - "The guard raises ValueError and the balance stays 300"
-        - "It withdraws 300 and stops"
+        - "KA-02 replaces KA-01"
+        - "The guard raises ValueError and the spot still holds KA-01"
+        - "Both cars are stored in the spot"
       answer: 1
-      why: "withdraw checks the rule before it changes anything, so the bad state never exists."
-  - say: "The guard raises before anything changes. The caller gets a ValueError and the balance is still 300."
-    code: [16, 17, 22]
-    send: [{ from: you, to: acct, label: "withdraw(500)", fail: true }]
-    set: { acct: "_balance = 300, safe" }
-    focus: [acct]
-  - say: "Callers read through the balance property. It has no setter, so acct.balance = 5 raises AttributeError."
-    code: [6, 7, 8]
-    send: [{ from: you, to: acct, label: "balance", reply: "300" }]
-    set: { acct: "_balance = 300" }
-    focus: [acct]
-  - say: "Python does not stop code that reaches past the underscore. No method ran, no rule was checked, and the invariant is broken. In Java, private makes this line a compile error."
+      why: "park checks the rule before it changes anything, so the broken state never exists."
+  - say: "The guard raises before anything changes. The gate gets a ValueError and the spot still holds KA-01."
+    code: [12, 13, 21]
+    send: [{ from: you, to: spot, label: "park(KA-02)", fail: true }]
+    set: { spot: "_plate = KA-01, safe" }
+    focus: [spot]
+  - say: "Callers read through the plate property. It has no setter, so a1.plate = \"X\" raises AttributeError."
+    code: [7, 8, 9]
+    send: [{ from: you, to: spot, label: "plate", reply: "KA-01" }]
+    set: { spot: "_plate = KA-01" }
+    focus: [spot]
+  - say: "Python does not stop code that reaches past the underscore. No method ran, no rule was checked, and the system now says KA-02 is in a spot where KA-01 is parked. In Java, private makes this line a compile error."
     note: "Change state only through methods that check the rule."
-    code: [23]
+    code: [22]
     show: [outside]
-    link: [{ from: outside, to: acct }]
-    send: [{ from: outside, to: acct, label: "_balance = -50" }]
-    set: { acct: "_balance = -50" }
-    fail: [acct]
+    link: [{ from: outside, to: spot }]
+    send: [{ from: outside, to: spot, label: "_plate = KA-02" }]
+    set: { spot: "_plate = KA-02" }
+    fail: [spot]
