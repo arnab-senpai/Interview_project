@@ -1,0 +1,167 @@
+schemaVersion: 1
+id: payment-ledger
+title: Payment system and ledger
+minutes: 45
+level: sde2-senior
+lastVerified: 2026-12-08
+prompt: |
+  Design the payment backend for a marketplace: buyers pay for orders, the platform keeps a fee, and sellers are paid out later. Money moves through an external payment provider (a card processor), and the company needs a ledger that always says who owes whom.
+
+  The interviewer adds, when asked: 5 million payments a day, peaks of about 10x on sale days; card data never touches our servers (the provider hosts the card form and gives us a token); a buyer must never be charged twice for one order; finance must be able to explain every rupee at month end; the provider sometimes times out without telling us whether the charge happened.
+
+  Write your answer in the six parts below. Keep to the clock.
+sources:
+  - title: "Stripe engineering blog, Designing robust and predictable APIs with idempotency (Brandur Leach, 2017)"
+    url: https://stripe.com/blog/idempotency
+  - title: "Alex Xu and Sahn Lam, System Design Interview: An Insider's Guide, Volume 2, chapter 11: Payment system"
+  - title: "Martin Kleppmann, Designing Data-Intensive Applications, chapter 7: Transactions"
+parts:
+  - id: requirements
+    hint: "Pay-in, fee, payout, refunds; then the money rules: exactly once, and every movement explained."
+    reference: |
+      ## In scope
+      - Pay-in: charge the buyer for an order through the provider.
+      - Split: record the seller's share and the platform's fee.
+      - Payout: pay sellers on a schedule (daily) to their bank accounts through the provider.
+      - Refunds, full or partial.
+      - A ledger that can answer "what is this seller's balance" and "where did this rupee go".
+
+      ## Out of scope, said out loud
+      - Fraud scoring, tax, multi-currency FX (mention as follow-ups), storing card numbers (the provider does that; we keep a token).
+
+      ## Non-functional goals
+      - Correctness over speed: no double charge, no lost payment, no money created or destroyed in the ledger.
+      - Every state change is auditable and never edited in place.
+      - Pay-in latency a few seconds is fine; payouts are batch.
+  - id: estimates
+    hint: "Payments a second at peak, ledger rows per payment, and how much storage a year."
+    reference: |
+      ## Traffic
+      - 5 M payments a day is about 60 a second on average; sale-day peaks of 10x, about 600 a second. Modest. The hard part is correctness, not scale.
+
+      ## Ledger rows
+      - Each payment writes one journal entry with about 3 lines (buyer pays, seller earns, platform fee). 5 M x 3 = 15 M lines a day.
+      - A line is about 200 bytes with ids and timestamps: 3 GB a day, about 1 TB a year. One well-indexed relational database holds years of it; partition by month for archival.
+
+      ## Provider calls
+      - At least one call per payment, plus retries and webhooks. Rate limits on the provider side matter more than our own capacity.
+  - id: api
+    hint: "An idempotent create-payment call, the provider's webhook, refunds and a balance query."
+    reference: |
+      ## Our API
+      - `POST /v1/payments { order_id, amount_paise, currency, payment_token }` with header `Idempotency-Key: <uuid from the client>` -> `{ payment_id, status: pending | succeeded | failed }`.
+      - The same key and same body returns the stored result. The same key with a different body is a 422 error.
+      - `POST /v1/payments/{id}/refunds { amount_paise, idempotency_key }`.
+      - `GET /v1/accounts/{seller_id}/balance -> { available_paise, pending_paise }`.
+
+      ## From the provider
+      - `POST /webhooks/provider` with a signed event (`charge.succeeded`, `charge.failed`, `payout.paid`). Verify the signature, store the event id, and ignore an event id seen before.
+
+      ## Amounts
+      - Integers in the smallest unit (paise), never floats, everywhere: API, database and code.
+  - id: data
+    hint: "Payment state machine, idempotency keys, and a double-entry ledger whose lines always sum to zero."
+    reference: |
+      ## Tables
+      - `payments`: id, order_id (unique), amount, status (created, pending, succeeded, failed, refunded), provider_ref, timestamps.
+      - `idempotency_keys`: key (primary key), request hash, response, created_at; kept 24 h or more.
+      - `accounts`: one per party and purpose: buyer funding, seller payable, platform fees, cash at provider.
+      - `journal_entries` and `journal_lines`: an entry groups lines; each line is (account, amount), debit positive and credit negative. Every entry's lines sum to zero. Lines are insert-only; a mistake is fixed with a new reversing entry.
+      - A balance is the sum of an account's lines (cached in a balance row updated in the same transaction, for speed).
+
+      ```python
+      from collections import defaultdict
+
+      class Ledger:
+          def __init__(self) -> None:
+              self.lines: list[tuple[str, str, int]] = []      # (entry_id, account, paise)
+              self.entries: set[str] = set()
+
+          def post(self, entry_id: str, lines: list[tuple[str, int]]) -> bool:
+              """Insert-only double entry. Returns False if this entry was already posted."""
+              if sum(amount for _, amount in lines) != 0:
+                  raise ValueError("an entry must balance to zero")
+              if entry_id in self.entries:
+                  return False                                   # idempotent: posting twice changes nothing
+              self.entries.add(entry_id)
+              self.lines += [(entry_id, account, amount) for account, amount in lines]
+              return True
+
+          def balance(self, account: str) -> int:
+              return sum(a for _, acc, a in self.lines if acc == account)
+
+          def total(self) -> int:
+              return sum(a for _, _, a in self.lines)
+
+      def charge_succeeded(ledger: Ledger, payment_id: str, amount: int, fee: int, seller: str) -> None:
+          ledger.post(f"charge:{payment_id}", [
+              ("cash_at_provider", amount),                        # money we now hold at the provider
+              (f"seller_payable:{seller}", -(amount - fee)),       # what we owe the seller
+              ("platform_fees", -fee),                             # our revenue
+          ])
+
+      led = Ledger()
+      charge_succeeded(led, "p1", 100_000, 10_000, "s1")           # Rs 1,000 order, 10% fee
+      charge_succeeded(led, "p1", 100_000, 10_000, "s1")           # the webhook arrives twice
+      assert led.balance("seller_payable:s1") == -90_000            # owed once, not twice
+      assert led.balance("platform_fees") == -10_000
+      led.post("refund:p1:r1", [("cash_at_provider", -30_000), ("seller_payable:s1", 27_000), ("platform_fees", 3_000)])
+      assert led.balance("seller_payable:s1") == -63_000
+      assert led.total() == 0                                       # money is never created or destroyed
+      try:
+          led.post("bad", [("cash_at_provider", 1)])
+          raise AssertionError("an unbalanced entry must be rejected")
+      except ValueError:
+          pass
+      ```
+
+      Sign convention: a credit balance (negative) on a payable account is money we owe.
+  - id: design
+    hint: "Follow one payment: key check, record intent, call the provider, settle by webhook, post to the ledger."
+    reference: |
+      ## Pay-in flow
+      - Client -> payment service with an idempotency key.
+      - In one database transaction: insert the key (unique; a duplicate returns the saved response) and the payment row as `pending`.
+      - Call the provider with our payment id as the provider's own idempotency key, so a retry cannot charge twice on their side either.
+      - On a clear answer: update the status, post the ledger entry, save the response against the key, all in one transaction.
+      - The provider's webhook may arrive before, after, or instead of our response. Both paths run the same `settle(payment_id, outcome)` that is safe to run twice (the ledger entry id is derived from the payment id).
+
+      ## Payouts
+      - A daily job: for each seller with an available balance, create a payout row, post an entry (seller payable -> payout in transit), call the provider's payout API with the payout id as the key, and settle when `payout.paid` arrives.
+
+      ## Reconciliation
+      - Every night, fetch the provider's settlement report and match each line to our payments and payouts by provider reference. Mismatches (they have it, we do not, or amounts differ) go to a queue for a person, and are fixed with new ledger entries, never edits.
+
+      ## Around it
+      - The order service learns of payment results through an outbox event (week 8 pattern), so "payment succeeded" is never lost between our database and the message bus.
+  - id: deep-dives
+    hint: "The timeout with an unknown result, exactly-once from at-least-once, and keeping the ledger honest."
+    reference: |
+      ## Provider timeout: unknown outcome
+      - Never assume failure and never charge again with a new key. Leave the payment `pending`, then ask the provider (`GET charge by our idempotency key`) with backoff, or retry the same call with the same key, which the provider deduplicates. The webhook or the nightly reconciliation closes anything still open.
+
+      ## Exactly once, built from pieces
+      - Client retries are safe because of our idempotency key. Our retries to the provider are safe because of their idempotency key. Duplicate webhooks are safe because event ids are stored and the ledger entry id is unique. Each hop is at-least-once delivery plus a dedupe.
+
+      ## Concurrency on one payment
+      - A user double-clicks and the webhook lands at the same moment. A unique constraint on `order_id`, and `UPDATE payments SET status = ... WHERE id = ? AND status = 'pending'` (check the row count) make only one transition win.
+
+      ## Keeping the ledger honest
+      - Insert-only lines, a check that each entry sums to zero (in code and as a database constraint or nightly check), and that all accounts together sum to zero.
+      - Store amounts as integers in paise; round fees once, with a stated rule, and let the platform absorb the remainder.
+
+      ## Scale, if pushed
+      - Shard by merchant or seller id when one database is not enough; keep each journal entry within one shard by choosing accounts that live together, or use a two-step transfer through a clearing account.
+rubric:
+  - { id: req-flows, part: requirements, text: "Covered pay-in, fee split, payouts and refunds, with card data left to the provider." }
+  - { id: req-money, part: requirements, text: "Stated no double charge, no lost payment, and an auditable ledger as the main goals." }
+  - { id: est-tps, part: estimates, text: "Computed payments a second at peak and concluded scale is modest and correctness is the hard part." }
+  - { id: est-rows, part: estimates, text: "Estimated ledger lines and storage a year." }
+  - { id: api-idem, part: api, text: "Made create-payment idempotent with a client key, including the same-key-different-body case." }
+  - { id: api-webhook, part: api, text: "Handled signed, possibly duplicate provider webhooks and used integer minor units." }
+  - { id: data-double, part: data, text: "Used a double-entry ledger whose entries sum to zero, with insert-only lines." }
+  - { id: data-state, part: data, text: "Modelled the payment state machine and stored idempotency keys with responses." }
+  - { id: hld-flow, part: design, text: "Walked the pay-in flow with our payment id as the provider's idempotency key and one settle path for response and webhook." }
+  - { id: hld-recon, part: design, text: "Included payouts and a nightly reconciliation against the provider's report." }
+  - { id: dd-timeout, part: deep-dives, text: "Handled a provider timeout without assuming failure or charging again with a new key." }
+  - { id: dd-other, part: deep-dives, text: "Covered exactly-once from at-least-once plus dedupe, concurrent transitions, or ledger checks in depth." }

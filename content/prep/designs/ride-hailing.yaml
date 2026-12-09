@@ -1,0 +1,167 @@
+schemaVersion: 1
+id: ride-hailing
+title: Ride hailing
+minutes: 45
+level: sde2-senior
+lastVerified: 2026-12-08
+prompt: |
+  Design the core of a ride-hailing app: riders request a ride, the system finds a nearby driver, the driver accepts, and both see each other's position live until the trip ends and is paid.
+
+  The interviewer adds, when asked: 20 million rides a day across many cities; about 1 million drivers online at peak, each sending a location every 4 seconds; a rider should be matched within about 10 seconds; a driver must never be given two rides at once; pricing and surge are a separate team, so take the fare as an input; payments go through an existing payment service.
+
+  Write your answer in the six parts below. Keep to the clock.
+sources:
+  - title: "Uber engineering blog, H3: Uber's hexagonal hierarchical spatial index (2018)"
+    url: https://www.uber.com/en/blog/h3/
+  - title: "Redis docs, geospatial indexes (GEOADD, GEOSEARCH)"
+    url: https://redis.io/docs/latest/develop/data-types/geospatial/
+  - title: "Alex Xu and Sahn Lam, System Design Interview: An Insider's Guide, Volume 2, chapter 1: Proximity service"
+parts:
+  - id: requirements
+    hint: "The trip lifecycle, live locations, matching speed, and the one thing that must never happen."
+    reference: |
+      ## In scope
+      - Drivers go online and stream their location; riders request a ride from A to B.
+      - Matching: offer the ride to a good nearby driver; on decline or timeout, offer it to the next.
+      - Trip lifecycle: requested, matched, driver arriving, in progress, completed (or cancelled), then payment.
+      - Live location of the driver shown to the rider during pickup and the trip.
+
+      ## Out of scope, said out loud
+      - Pricing and surge (an input), routing and ETAs (an external maps service), ratings, pooling.
+
+      ## Non-functional goals
+      - Match within about 10 seconds; location updates visible within a couple of seconds.
+      - A driver is never assigned two trips; a trip never has two drivers.
+      - Trips and payments are durable; location data is high-volume and can be lossy (the next update replaces it).
+  - id: estimates
+    hint: "Location writes a second, ride requests a second, and how big the live driver index is."
+    reference: |
+      ## Location updates
+      - 1 M drivers / 4 s = 250,000 location writes a second at peak. Each is tiny (driver id, lat, lng, time). This is the dominant write load, and it is ephemeral.
+
+      ## Rides
+      - 20 M rides a day is about 230 a second on average; peaks of about 3x, 700 a second. Each request triggers a nearby-driver search and a few offers.
+
+      ## Live index size
+      - 1 M drivers x about 100 bytes = 100 MB: the whole live index fits in memory. Shard it by city or region for load and locality, not for size.
+
+      ## Trip storage
+      - 20 M trips a day x a few KB (with the route summary) is tens of GB a day: a sharded relational or wide-column store.
+  - id: api
+    hint: "Driver location stream, ride request, offers and accept, and trip updates to the rider."
+    reference: |
+      ## Driver
+      - A persistent connection (WebSocket) for sending `location { lat, lng, heading, ts }` every 4 s and receiving `offer { trip_id, pickup, expires_in: 15 }`.
+      - `POST /v1/offers/{trip_id}/accept`, `/decline`; `POST /v1/trips/{id}/arrived | start | complete`.
+      - `PUT /v1/drivers/me/status { online | offline }`.
+
+      ## Rider
+      - `POST /v1/trips { pickup, dropoff, fare_quote_id, idempotency_key } -> { trip_id, status: matching }`.
+      - Updates over the rider's connection: `matched { driver, car, eta }`, `driver_location { lat, lng }`, status changes.
+      - `POST /v1/trips/{id}/cancel`.
+  - id: data
+    hint: "The live driver index (by location) versus durable trips, and how a nearby search works."
+    reference: |
+      ## Live driver index (in memory)
+      - Cell id -> set of available drivers, using a grid such as geohash or H3 hexagons at a resolution of a few hundred metres; plus driver id -> (cell, position, status, last seen). A location update moves the driver between cells if needed. Drivers not heard from in 30 s drop out.
+      - Search: the rider's cell plus its neighbours, then widen ring by ring until enough candidates; rank by road ETA from the maps service, not straight-line distance.
+
+      ```python
+      import math
+      from collections import defaultdict
+
+      CELL = 0.01                                          # degrees; about 1 km, for illustration
+
+      def cell(lat: float, lng: float) -> tuple[int, int]:
+          return (math.floor(lat / CELL), math.floor(lng / CELL))
+
+      class DriverIndex:
+          def __init__(self) -> None:
+              self.cells: dict[tuple[int, int], set[str]] = defaultdict(set)
+              self.where: dict[str, tuple[tuple[int, int], float, float]] = {}
+              self.busy: set[str] = set()
+
+          def update(self, driver: str, lat: float, lng: float) -> None:
+              c = cell(lat, lng)
+              old = self.where.get(driver)
+              if old and old[0] != c:
+                  self.cells[old[0]].discard(driver)
+              self.cells[c].add(driver)
+              self.where[driver] = (c, lat, lng)
+
+          def nearby(self, lat: float, lng: float, want: int, max_rings: int = 5) -> list[str]:
+              cx, cy = cell(lat, lng)
+              found: list[str] = []
+              for ring in range(max_rings + 1):
+                  for dx in range(-ring, ring + 1):
+                      for dy in range(-ring, ring + 1):
+                          if max(abs(dx), abs(dy)) != ring:
+                              continue                         # only the new outer ring
+                          found += [d for d in self.cells[(cx + dx, cy + dy)] if d not in self.busy]
+                  if len(found) >= want:
+                      break
+              return sorted(found, key=lambda d: math.dist(self.where[d][1:], (lat, lng)))[:want]
+
+          def claim(self, driver: str) -> bool:
+              """In production: SET driver:{id}:trip {trip} NX, or a conditional update. One trip per driver."""
+              if driver in self.busy:
+                  return False
+              self.busy.add(driver)
+              return True
+
+      idx = DriverIndex()
+      idx.update("d1", 12.9716, 77.5946)                       # near the rider
+      idx.update("d2", 12.9900, 77.6100)                       # a couple of km away
+      idx.update("d3", 13.2000, 77.7000)                       # far
+      assert idx.nearby(12.9720, 77.5950, want=2) == ["d1", "d2"]
+      assert idx.claim("d1") and not idx.claim("d1")           # a second trip cannot take d1
+      assert idx.nearby(12.9720, 77.5950, want=1) == ["d2"]    # busy drivers are skipped
+      idx.update("d2", 12.9717, 77.5947)                       # d2 drives into the rider's cell
+      assert "d2" in idx.cells[cell(12.9717, 77.5947)]
+      ```
+
+      ## Durable data
+      - Trips: trip id, rider, driver, status, timestamps, pickup and dropoff, fare, payment status, in a sharded store keyed by trip id, with rider and driver history indexes.
+      - Location history for trips (for receipts and disputes): sampled and written in batches to cheap storage, not on the hot path.
+  - id: design
+    hint: "Follow a request from the rider's tap to a driver's accept, and then the live trip."
+    reference: |
+      ## Location path
+      Driver app -> gateway (WebSocket) -> location service, partitioned by city -> updates the in-memory driver index for that city -> (during a trip) forwards the position to the rider's gateway through pub-sub.
+
+      ## Matching path
+      Rider app -> trip service: create the trip (status matching, idempotent by key) -> matching service for that city: nearby available drivers -> rank by ETA -> offer to the best driver with a 15-second timeout (claim the driver first, so no one else can offer to them) -> on accept: trip matched, notify both; on decline or timeout: release the claim, offer to the next. Give up after about 60 s and tell the rider.
+
+      ## Trip
+      - Status changes go through the trip service (a state machine like week 9's food-delivery order) and are pushed to both apps. On completion, the trip service calls the payment service with the trip id as the idempotency key.
+
+      ## Partitioning
+      - By city or region: matching and location for Bengaluru never touch Mumbai's servers. A city's matching runs on a few nodes with its index in memory, replicated so a node loss is a quick failover (the index rebuilds from the next round of location updates within seconds).
+  - id: deep-dives
+    hint: "Never double-booking a driver, the location write load, a city's hot spot, and failures mid-trip."
+    reference: |
+      ## One trip per driver
+      - Claim before offering: an atomic set-if-absent on `driver:{id}:trip` with a TTL slightly longer than the offer timeout. Accept checks that the claim is still this trip's. Two matching workers can never offer the same driver at once; a crashed worker's claim expires.
+
+      ## 250,000 location writes a second
+      - Keep them in memory only, overwrite in place, and never write each one to a database. Batch-sample positions for trips to storage. Partition gateways and the location service by city so no node sees the whole world.
+
+      ## Hot spots
+      - An airport or stadium at event end: many riders, a dense cell. Use finer cells there (H3 resolutions are hierarchical, so you can zoom), and batch-match several riders against several drivers at once to improve total pickup time instead of greedy one-by-one matching.
+
+      ## Failures
+      - Driver's phone drops mid-trip: the trip continues on the server's state; the app reconnects and resumes. Matching node dies: trips in "matching" are re-queued from the durable trip table; claims expire.
+      - Payment fails after the trip: the trip is complete regardless; payment retries asynchronously with the same idempotency key, and the rider is asked to update their method.
+rubric:
+  - { id: req-life, part: requirements, text: "Covered location streaming, request, offer and accept with fallback to the next driver, the trip lifecycle and live tracking." }
+  - { id: req-guarantee, part: requirements, text: "Stated one trip per driver and match-time goals, and that location data is ephemeral while trips are durable." }
+  - { id: est-loc, part: estimates, text: "Computed location writes a second and concluded they must stay in memory." }
+  - { id: est-index, part: estimates, text: "Sized the live driver index and ride request rate, and chose partitioning by city." }
+  - { id: api-driver, part: api, text: "Used a persistent connection for driver locations and offers, with accept and decline calls." }
+  - { id: api-rider, part: api, text: "Defined an idempotent ride request and pushed match and location updates to the rider." }
+  - { id: data-geo, part: data, text: "Indexed drivers by grid cell (geohash or H3) and searched outward ring by ring." }
+  - { id: data-durable, part: data, text: "Stored trips durably and kept location history off the hot path." }
+  - { id: hld-match, part: design, text: "Walked matching: nearby search, rank, offer with timeout, next driver on decline." }
+  - { id: hld-partition, part: design, text: "Partitioned location and matching by city with failover for the in-memory index." }
+  - { id: dd-claim, part: deep-dives, text: "Prevented double assignment with an atomic claim with TTL checked on accept." }
+  - { id: dd-other, part: deep-dives, text: "Covered hot spots, the location write load, or failures mid-trip and payment retries in depth." }
