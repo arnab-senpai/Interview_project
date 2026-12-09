@@ -1,0 +1,77 @@
+id: parking-race
+guide: lld-parking-lot
+title: "Two gates, one spot"
+grid: [3, 3]
+code: |
+  def enter(self, plate: str) -> Spot:
+      with self._lock:                    # without this line: the race
+          spot = self.find_free()
+          if spot is None:
+              raise LotFull()
+          spot.plate = plate
+      return spot
+cast:
+  - { id: north, name: "north gate", note: "KA-01 waiting", kind: caller, at: [0, 0] }
+  - { id: south, name: "south gate", note: "KA-02 waiting", kind: caller, at: [0, 2] }
+  - { id: spot, name: "Spot 0-C1", note: "free", at: [2, 1] }
+  - { id: lock, name: "lot lock", note: "free", at: [1, 1] }
+steps:
+  - say: "One compact spot is left. Two cars arrive at two gates at the same moment. First, no lock."
+    note: "Two threads, one shared spot."
+    code: [3, 6]
+    show: [north, south, spot]
+    link:
+      - { from: north, to: spot }
+      - { from: south, to: spot }
+    focus: [spot]
+  - say: "The north gate looks: the spot is free."
+    code: [3]
+    send: [{ from: north, to: spot, label: "free?", reply: "yes" }]
+    set: { north: "saw 0-C1 free" }
+    focus: [north]
+  - say: "Before north writes anything, the south gate looks too. The spot is still free."
+    code: [3]
+    send: [{ from: south, to: spot, label: "free?", reply: "yes" }]
+    set: { south: "saw 0-C1 free" }
+    focus: [south]
+    predict:
+      question: "Both gates now write their plate into 0-C1. What is the result?"
+      options:
+        - "The second write fails because the spot is taken"
+        - "Both cars get tickets for 0-C1, and the system remembers only KA-02"
+        - "Python's GIL stops the second gate"
+      answer: 1
+      why: "Nothing checks again before writing. The second write simply overwrites the first, and both drivers hold a ticket for the same spot."
+  - say: "North takes the spot."
+    code: [6]
+    send: [{ from: north, to: spot, label: "plate = KA-01" }]
+    set: { spot: "KA-01", north: "ticket 0-C1" }
+    focus: [spot]
+  - say: "South takes it too, overwriting KA-01. Two tickets for one spot, and KA-01 has vanished from the system."
+    code: [6]
+    send: [{ from: south, to: spot, label: "plate = KA-02" }]
+    set: { spot: "KA-02 (KA-01 lost)", south: "ticket 0-C1" }
+    fail: [spot]
+  - say: "Replay with a lock around find-and-take. North gets the lock first, so its look and its write happen as one step."
+    code: [2, 3, 6]
+    show: [lock]
+    unlink:
+      - { from: north, to: spot }
+      - { from: south, to: spot }
+    link:
+      - { from: north, to: lock }
+      - { from: south, to: lock }
+      - { from: lock, to: spot }
+    send:
+      - { from: north, to: lock, label: "enter(KA-01)" }
+      - { from: lock, to: spot, label: "find + take" }
+    set: { lock: "held by north", spot: "KA-01", north: "ticket 0-C1", south: "waiting for lock" }
+    focus: [lock]
+  - say: "Only when north releases the lock can south look. The spot is taken now, so south is told the lot is full instead of double-booking."
+    note: "The check and the action must be one step: one lock around find-and-take."
+    code: [2, 3, 4, 5, 7]
+    send:
+      - { from: south, to: lock, label: "enter(KA-02)" }
+      - { from: lock, to: spot, label: "free?", reply: "no" }
+    set: { lock: "held by south", south: "LotFull: no spot" }
+    focus: [south]

@@ -1,0 +1,76 @@
+id: strategy-pricing
+guide: lld-strategy-observer
+title: "Swap the rule, keep the checkout"
+grid: [3, 3]
+code: |
+  class PricingRule(Protocol):
+      def fee(self, vehicle: str, hours: int) -> int: ...
+
+  class HourlyRate:
+      def fee(self, vehicle: str, hours: int) -> int:
+          return RATES[vehicle] * hours
+
+  class WeekendRate:
+      def fee(self, vehicle: str, hours: int) -> int:
+          base = RATES[vehicle] * hours
+          return base + base // 2
+
+  class Checkout:
+      def __init__(self, rule: PricingRule) -> None:
+          self.rule = rule
+
+      def charge(self, vehicle: str, hours: int) -> int:
+          return self.rule.fee(vehicle, hours)
+
+  gate = Checkout(HourlyRate())
+  gate.charge("car", 3)          # 150
+  gate.rule = WeekendRate()      # Saturday
+  gate.charge("car", 3)          # 225
+cast:
+  - { id: gate, name: "exit gate", note: "caller", kind: caller, at: [0, 0] }
+  - { id: checkout, name: "Checkout", note: "rule = HourlyRate", at: [1, 1] }
+  - { id: rule, name: "PricingRule", note: "interface: fee()", kind: abstract, at: [2, 0] }
+  - { id: hourly, name: "HourlyRate", note: "Rs 50 an hour", at: [2, 1] }
+  - { id: weekend, name: "WeekendRate", note: "+50%", at: [2, 2] }
+steps:
+  - say: "The checkout holds one pricing rule. It only knows the interface: every rule can answer fee()."
+    note: "The cast: a caller, the context, and one strategy."
+    code: [1, 2, 13, 14, 15, 20]
+    show: [gate, checkout, rule, hourly]
+    link:
+      - { from: gate, to: checkout }
+      - { from: hourly, to: rule, style: inherits }
+      - { from: checkout, to: hourly }
+    focus: [checkout]
+  - say: "charge(car, 3) goes to the checkout, which asks its rule for the fee. HourlyRate answers 150."
+    code: [4, 5, 6, 17, 18, 21]
+    send:
+      - { from: gate, to: checkout, label: "charge(car, 3)" }
+      - { from: checkout, to: hourly, label: "fee(car, 3)", reply: "150" }
+    focus: [hourly]
+  - say: "It is Saturday. The weekend rule has to apply."
+    code: [22]
+    focus: [checkout]
+    predict:
+      question: "What has to change inside Checkout for the weekend price?"
+      options:
+        - "A new if for weekends in charge()"
+        - "A new is_weekend parameter"
+        - "Nothing: a different rule object is plugged in"
+      answer: 2
+      why: "Checkout only calls self.rule.fee(). Swapping the object it holds changes the price without touching its code."
+  - say: "WeekendRate plugs into the same socket. The checkout's code did not change; only the object it holds did."
+    code: [8, 9, 10, 11, 22]
+    show: [weekend]
+    link: [{ from: weekend, to: rule, style: inherits }]
+    unlink: [{ from: checkout, to: hourly }]
+    set: { checkout: "rule = WeekendRate" }
+    focus: [weekend]
+  - say: "The same call now returns 225. A night rate or an early-bird rate would be one more class in the same socket."
+    note: "Hold the varying rule behind an interface; swap it, don't edit the caller."
+    code: [10, 11, 18, 23]
+    link: [{ from: checkout, to: weekend }]
+    send:
+      - { from: gate, to: checkout, label: "charge(car, 3)" }
+      - { from: checkout, to: weekend, label: "fee(car, 3)", reply: "225" }
+    focus: [weekend]
