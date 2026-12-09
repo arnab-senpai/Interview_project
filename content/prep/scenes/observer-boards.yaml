@@ -1,0 +1,75 @@
+id: observer-boards
+guide: lld-strategy-observer
+title: "One event, every listener"
+grid: [3, 3]
+code: |
+  class ObservableLot:
+      def __init__(self, capacity: int) -> None:
+          self.free = capacity
+          self._listeners = []
+
+      def subscribe(self, listener) -> None:
+          self._listeners.append(listener)
+
+      def park(self) -> None:
+          self.free -= 1
+          for listener in list(self._listeners):
+              listener.on_change(self.free)
+
+  lot = ObservableLot(10)
+  lot.subscribe(FloorBoard())
+  lot.subscribe(AppFeed())
+  lot.park()
+  lot.subscribe(Analytics())     # added later
+  lot.park()
+cast:
+  - { id: gate, name: "entry gate", note: "caller", kind: caller, at: [0, 0] }
+  - { id: lot, name: "ObservableLot", note: "free = 10", at: [0, 2] }
+  - { id: board, name: "FloorBoard", note: "shows 10", at: [2, 0] }
+  - { id: app, name: "AppFeed", note: "no messages", at: [2, 1] }
+  - { id: stats, name: "Analytics", note: "no samples", at: [2, 2] }
+steps:
+  - say: "The lot keeps a list of listeners. It knows only that each one has on_change(free)."
+    note: "The subject and its observers."
+    code: [1, 2, 3, 4, 6, 7, 14, 15, 16]
+    show: [gate, lot, board, app]
+    link:
+      - { from: gate, to: lot }
+      - { from: lot, to: board }
+      - { from: lot, to: app }
+    focus: [lot]
+  - say: "A car parks. The lot changes its own count first."
+    code: [9, 10, 17]
+    send: [{ from: gate, to: lot, label: "park()" }]
+    set: { lot: "free = 9" }
+    focus: [lot]
+  - say: "Then it calls every listener on its list with the news. It does not know that one is a board and one is an app."
+    code: [11, 12]
+    send:
+      - { from: lot, to: board, label: "on_change(9)" }
+      - { from: lot, to: app, label: "on_change(9)" }
+    set: { board: "shows 9", app: "9 spots free" }
+    focus: [board, app]
+  - say: "Analytics wants the updates too."
+    code: [18]
+    focus: [lot]
+    predict:
+      question: "What changes in ObservableLot to add Analytics?"
+      options:
+        - "A new line in park() that calls analytics"
+        - "Nothing: Analytics subscribes itself"
+        - "A new subclass of ObservableLot"
+      answer: 1
+      why: "The lot loops over whatever is on its list. Subscribing adds Analytics to the list; the lot's code is unchanged."
+  - say: "Analytics subscribes. The next car reaches all three listeners, and the lot's code never changed."
+    note: "New listeners join the list; the subject is not edited."
+    code: [11, 12, 18, 19]
+    show: [stats]
+    link: [{ from: lot, to: stats }]
+    send:
+      - { from: gate, to: lot, label: "park()" }
+      - { from: lot, to: board, label: "on_change(8)" }
+      - { from: lot, to: app, label: "on_change(8)" }
+      - { from: lot, to: stats, label: "on_change(8)" }
+    set: { lot: "free = 8", board: "shows 8", app: "8 spots free", stats: "samples: [8]" }
+    focus: [stats]

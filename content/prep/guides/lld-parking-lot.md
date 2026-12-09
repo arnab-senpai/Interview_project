@@ -3,54 +3,129 @@ id: lld-parking-lot
 title: "LLD problem: parking lot"
 track: lld
 kind: problem
+format: lesson
 minutes: 90
-summary: "The most asked LLD problem: spot types and vehicle sizes, tickets, a pricing Strategy, a spot-allocation Strategy, display boards as Observers, and one lock so two cars never get the same spot."
+summary: "The most asked LLD problem, built from CityPark's week 1 code: spot sizes and vehicle types, tickets, a pricing Strategy, an allocation Strategy, display boards as Observers, and one lock so two gates never hand out the same spot."
 sources:
   - { title: "Gamma, Helm, Johnson, Vlissides, Design Patterns (1994), Strategy and Observer" }
   - { title: "Python docs, threading.Lock", url: "https://docs.python.org/3/library/threading.html#lock-objects" }
   - { title: "Python docs, datetime", url: "https://docs.python.org/3/library/datetime.html" }
-lastVerified: 2026-12-08
+lastVerified: 2026-12-09
 ---
 
-## The problem
+## The ask, and try it first
 
-Design a multi-floor parking lot. Vehicles enter, get a ticket and a spot, leave, and pay by how long they stayed. Try it for 75 minutes with the template first, then compare.
+> "Design a multi-floor parking lot."
 
-## Step 1: requirements
+This is the most asked LLD problem, and you have been building it for three weeks: CityPark's spots and vehicles (week 1), its exit desk (week 2), its pricing rules and display boards (this week). Today you put it together the way a real round would. Give it 75 minutes on your own with the seven-step template first, then read this walkthrough and compare.
 
-Ask, then write down what you agreed:
+## Step 1: requirements, as a conversation
 
-- Vehicle types: motorcycle, car, truck. Spot sizes: small, compact, large.
-- A motorcycle fits any spot, a car fits compact or large, a truck needs large. Use the smallest spot that fits, so big spots stay free for big vehicles.
-- Several floors; each floor has a display board showing free spots by size.
-- Entry issues a ticket with the spot and the entry time. Exit takes the ticket, computes the fee, frees the spot.
-- Pricing: per started hour by vehicle type, and it will change (weekend rates, flat night rates).
-- Two entry gates run at once, so two cars must never get the same spot.
-- Out of scope: payments (assume paid), reservations, EV charging. Mention them as extensions.
+- **You:** What vehicles, and what spot sizes?
+- **Interviewer:** Motorcycles, cars, trucks. Small, compact and large spots.
+- **You:** Which vehicle fits which spot?
+- **Interviewer:** A motorcycle fits any spot, a car compact or large, a truck only large.
+- **You:** If a car could take a compact or a large spot, which should it get?
+- **Interviewer:** You tell me.
+- **You:** The smallest that fits, so large spots stay free for trucks. And the nearest floor first?
+- **Interviewer:** Fine. That rule might change, though.
+- **You:** How does the driver pay?
+- **Interviewer:** Per started hour by vehicle type. Weekend and night rates are coming.
+- **You:** Anything shown to drivers?
+- **Interviewer:** Each floor has a board with free spots by size.
+- **You:** How many entry gates?
+- **Interviewer:** Two, running at the same time.
+- **You:** Payments, reservations, EV charging?
+- **Interviewer:** Out of scope for now. Tell me how you would add them.
 
-## Steps 2 to 4: entities and relationships
+Agreed, written at the top of the file:
 
-- `VehicleType` and `SpotSize` enums, with a "fits" table between them.
-- `Spot` (id, floor, size, the vehicle in it or none). `Floor` owns its spots.
-- `Ticket` (id, plate, vehicle type, spot, entry time, exit time, fee).
-- `ParkingLot` owns floors, issues tickets, and holds the strategies and the observers.
-- `AllocationStrategy`: picks a spot for a vehicle. `PricingStrategy`: fee for a ticket.
-- `SpotListener`: anything that wants to hear when a spot is taken or freed (display boards).
+- Vehicle types: motorcycle, car, truck. Spot sizes: small, compact, large. Motorcycle fits any, car fits compact or large, truck needs large. Use the smallest spot that fits, nearest floor first; this rule may change.
+- Several floors, each with a display board showing free spots by size.
+- Entry issues a ticket with the spot and entry time. Exit takes the ticket, computes the fee, frees the spot.
+- Pricing per started hour by vehicle type; it will change.
+- Two entry gates at once: two cars must never get the same spot.
+- Out of scope: payments, reservations, EV charging. Mention them as extensions.
 
+Three answers hint at change ("might change", "rates are coming", "show on boards") and one at concurrency ("two gates"). Those four are where your design will need its seams.
+
+## Steps 2 to 4: nouns to classes
+
+| Noun | Becomes | Why |
+| --- | --- | --- |
+| vehicle type, spot size | enums `VehicleType`, `SpotSize`, and a "fits" table | fixed sets of values |
+| spot | class `Spot` (id, floor, size, plate or none) | guards "one vehicle" |
+| floor | a list of spots | no behaviour beyond holding spots |
+| ticket | class `Ticket` (id, plate, vehicle, spot, entry, exit, fee) | ties a stay together |
+| parking lot | class `ParkingLot` | issues tickets, holds the rules and the listeners |
+| "which spot" rule | interface `AllocationStrategy` | stated to change |
+| price | interface `PricingStrategy` | stated to change |
+| display board | class `DisplayBoard`, an observer | reacts to spot changes |
+| gate | not a class | an actor calling `enter`; its concurrency is a lock |
+
+```text
+ParkingLot 1 *--- 1..* Floor 1 *--- 1..* Spot
+ParkingLot ---> AllocationStrategy, PricingStrategy   (Strategy)
+ParkingLot ---> SpotListener *  <|.. DisplayBoard      (Observer)
+ParkingLot 1 --- * Ticket ---> 1 Spot
 ```
-ParkingLot 1--* Floor 1--* Spot
-ParkingLot --> AllocationStrategy, PricingStrategy (Strategy)
-ParkingLot --> SpotListener* (Observer)  <|-- DisplayBoard
-ParkingLot 1--* Ticket --> Spot
+
+Notice "floor" did not become a class. It has no rules of its own; a list of spots is enough. If floors later get their own behaviour (closed for cleaning), promote it then.
+
+## Version 1: week 1's CityPark, on several floors
+
+Start from what works. Week 1 ended with a `CityPark` class: spots that guard their own plate, vehicles that know their size, `enter` and `exit`. The first version here is the same idea with floors and the fits table: a loop over floors and sizes, take the first free spot. It works for one gate, a fixed price and no boards.
+
+Then the follow-ups arrive, and each one adds a seam you already know.
+
+## The change requests shape the design
+
+**"The allocation rule might change."** Nearest-floor-first today; spreading cars across floors tomorrow. The loop that picks a spot moves behind `AllocationStrategy.pick(floors, vehicle)`, with `NearestFirst` as the first implementation. The lot calls whichever it holds. That is this week's Strategy.
+
+**"Weekend and night rates are coming."** Same move for the fee: `PricingStrategy.fee(ticket, exited)`, with `HourlyPricing` first and `WeekendPricing` as the second. The lot never contains an `if weekend`.
+
+**"Boards show free spots by size."** The lot announces "this spot changed" to a list of `SpotListener`s; each `DisplayBoard` keeps its own counts. An app or analytics feed joins the list later without touching the lot. That is Observer.
+
+**"Two gates run at the same time."** This is the one that bites, so it gets its own section.
+
+## The race between two gates
+
+Finding a spot and taking it are two steps: look for a free spot, then write the plate into it. If two gates run those steps at the same time, both can see the same spot free before either takes it.
+
+Here is that interleaving, slowed down so it happens every time. Each gate finds, then (after the other has also found) takes:
+
+```python
+class RaceSpot:
+    def __init__(self, spot_id: str) -> None:
+        self.spot_id, self.plate = spot_id, None
+
+def find_free(spots: list[RaceSpot]) -> RaceSpot | None:
+    return next((s for s in spots if s.plate is None), None)
+
+spots = [RaceSpot("0-C1")]                    # one compact spot left
+north_sees = find_free(spots)                 # north gate: "0-C1 is free"
+south_sees = find_free(spots)                 # south gate, a moment later: "0-C1 is free"
+north_sees.plate = "KA-01"                    # north takes it
+south_sees.plate = "KA-02"                    # south takes it too, overwriting KA-01
+assert north_sees is south_sees and spots[0].plate == "KA-02"   # two tickets, one spot, KA-01 lost
 ```
 
-## Step 5: patterns and why
+:::think
+Before reading on: which two lines must never be separated by another gate's work? What is the smallest change that guarantees it?
+:::
 
-- **Strategy** for allocation (nearest floor first, or spread across floors) and for pricing (hourly, weekend). Both are stated to change.
-- **Observer** for display boards: the lot announces spot changes; boards keep their own counts. A new listener (an app, an analytics feed) is added without touching the lot.
-- **One lock around "find a spot and take it"**: the check and the take must be one step, or two gates can both see the same spot free. The fee calculation needs no lock.
+The check ("is it free?") and the action ("take it") must happen as one step that no other gate can split. A **lock** does exactly that: only one thread at a time can hold it, so the second gate waits until the first has found **and** taken. The second gate then finds the next free spot, or none.
+
+Step through the race, then the same two gates with a lock.
+
+```scene
+parking-race
+```
+
+In the reference code, `ParkingLot.enter` does `with self._lock:` around find-and-take. The fee calculation and the board announcements stay **outside** the lock: they touch nothing shared, and holding a lock longer than needed makes every gate wait. In week 5 you will meet the full toolbox (atomics, read-write locks, lock ordering); for this problem one lock is the right answer.
 
 ## Step 6: reference code
+
 
 ```python
 import itertools
@@ -184,7 +259,9 @@ class ParkingLot:
         return ticket
 ```
 
+
 ## Step 6b: tests that prove the rules
+
 
 ```python
 def make_lot(pricing: PricingStrategy | None = None) -> tuple[ParkingLot, list[DisplayBoard]]:
@@ -247,7 +324,81 @@ for th in threads:
 assert sorted(got) == ["0-C1", "0-L1", "1-C1", "1-C2"] and len(full) == 16
 ```
 
-## Step 7: extensions to rehearse
+
+## Mistakes reviewers see
+
+- **A `Vehicle` subclass per type with nothing in it.** An enum and a fits table say the same in three lines. Use classes when types have behaviour.
+- **Pricing inside `ParkingLot.leave`.** Then weekend rates edit the lot. Keep it behind `PricingStrategy`.
+- **The lock around the whole of `enter` and `leave`, including the board updates.** Correct but slow; lock only find-and-take and free.
+- **No lock at all,** or "I'd use a database transaction" without saying what it protects. Name the race first.
+- **Floats for money and minutes.** Whole rupees; started hours with an explicit rounding rule, tested.
+- **A ticket that can be used twice.** `leave` must refuse an unknown or already used ticket.
+
+:::qa
+? Why is `Spot.plate` a public field here, when week 1 made it private?
+In week 1 the spot guarded its own rule. Here the lot's lock guards find-and-take for all spots at once, so the lot is the only writer, and the rule lives in `enter`. Both are defensible; say which object owns the rule and why. A private field with `take()` and `release()` methods is also fine.
+? Why `Protocol` for the strategies instead of `ABC`?
+Either works. `Protocol` lets any object with a `pick` method be a strategy without subclassing; `ABC` fails earlier if a method is missing. Pick one and be consistent.
+? Should `DisplayBoard` recount all spots on every change?
+It could, but then every change costs a full scan. Adjusting its own counts by one is cheaper, and correct because it starts from the true counts and hears every change.
+? Is one lock enough with two floors and two gates?
+Yes, for this scale. One lock for the whole lot is simple and obviously correct. If gates waited too long, you could lock per floor, at the cost of a harder "find the nearest spot across floors" step. Say that trade-off; don't build it.
+? Why Python here, when concurrency questions in this plan use Java?
+The only concurrency point is one lock around find-and-take, and Python's `threading.Lock` expresses it exactly. The test with 20 threads proves it. The Java version maps one to one with `ReentrantLock` and `ConcurrentHashMap`.
+:::
+
+:::exercise Spread the load
+Write `LeastFullFloor`, an allocation strategy that picks the floor with the most free spots that fit, and the smallest fitting spot on that floor. Show that `ParkingLot` needs no edit.
+--- hint
+For each floor, count free spots that fit the vehicle (sizes from `FITS[vehicle]`). Pick the floor with the highest count, then reuse `NearestFirst().pick([that_floor], vehicle)`.
+--- answer
+```python
+class LeastFullFloor:
+    def pick(self, floors: list[list[Spot]], vehicle: VehicleType) -> Spot | None:
+        fits = set(FITS[vehicle])
+        best = max(floors, key=lambda spots: sum(1 for s in spots if s.free and s.size in fits), default=None)
+        return NearestFirst().pick([best], vehicle) if best else None
+
+floors = [[Spot("0-C1", 0, SpotSize.COMPACT)],
+          [Spot("1-C1", 1, SpotSize.COMPACT), Spot("1-C2", 1, SpotSize.COMPACT)]]
+spread = ParkingLot(floors, LeastFullFloor(), HourlyPricing())
+assert spread.enter("KA-11", VehicleType.CAR, mon).spot.floor == 1   # floor 1 has more room
+```
+
+`ParkingLot` was not edited: allocation is a part it holds.
+:::
+
+:::exercise A lot-wide board
+The entrance wants one big board for the whole lot, showing total free spots by size across all floors. Write `LotBoard` as a new listener and subscribe it.
+--- hint
+It is a `DisplayBoard` that does not filter by floor: start from all spots on all floors, and adjust on every change.
+--- answer
+```python
+class LotBoard:
+    def __init__(self, floors: list[list[Spot]]) -> None:
+        all_spots = [s for f in floors for s in f]
+        self.free = {size: sum(1 for s in all_spots if s.size is size and s.free) for size in SpotSize}
+
+    def spot_changed(self, spot: Spot) -> None:
+        self.free[spot.size] += 1 if spot.free else -1
+
+lot4, _ = make_lot()
+entrance = LotBoard(lot4.floors)
+lot4.subscribe(entrance)
+lot4.enter("KA-21", VehicleType.CAR, mon)
+assert entrance.free[SpotSize.COMPACT] == 2                         # 3 compact spots in all, one taken
+```
+:::
+
+## Interview notes
+
+**Requirements:** motorcycle, car, truck; small, compact, large; smallest fit, nearest floor first (may change); floors with display boards; ticket on entry, fee on exit per started hour (rates will change); two gates at once. Out of scope: payments, reservations, EV.
+
+**Classes:** `VehicleType`, `SpotSize` enums and a `FITS` table; `Spot`; `Ticket`; `ParkingLot` (floors, strategies, listeners, active tickets, a lock); `AllocationStrategy` (`NearestFirst`); `PricingStrategy` (`HourlyPricing`, `WeekendPricing`); `SpotListener` (`DisplayBoard`).
+
+**Patterns:** Strategy for allocation and pricing (both stated to change); Observer for boards; one lock around find-and-take, none around fees.
+
+**Extensions to rehearse:**
 
 - **Spread the load:** a `LeastFullFloor` allocation strategy. Show that `ParkingLot` does not change.
 - **Reservations:** a spot can be held for a plate until a time. That is a new spot state (free, held, taken) and a check in allocation.
@@ -256,7 +407,7 @@ assert sorted(got) == ["0-C1", "0-L1", "1-C1", "1-C2"] and len(full) == 16
 - **Payment:** `leave` returns the fee; a `PaymentStrategy` (cash, card, UPI) takes it. Exit should not free the spot until payment succeeds; say how you would order those two steps.
 - **Java:** the same design maps directly, with `ReentrantLock` or `synchronized` on `enter` and `leave`, and `ConcurrentHashMap` for active tickets. Python is enough here because the lock is the only concurrency point.
 
-## Self-review against the template
+**Self-review:**
 
 - Requirements written down, including what is out of scope.
 - Rules that vary are behind interfaces (allocation, pricing); events go to listeners (boards).
