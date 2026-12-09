@@ -2636,6 +2636,44 @@ svg text.mono,
 .cs-dots i[data-on="true"] { background: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .cs-card rect, .cs-code span { transition: none; } }
 
+/* ── Focus sound + moving background ───────────────────────────── */
+/* Lines stay faint where text usually sits (the middle) and fuller in the margins. */
+.ambient-field { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; pointer-events: none; -webkit-mask-image: radial-gradient(ellipse 58% 75% at 46% 50%, rgba(0,0,0,0.3) 40%, #000 100%); mask-image: radial-gradient(ellipse 58% 75% at 46% 50%, rgba(0,0,0,0.3) 40%, #000 100%); }
+.focus-trigger.active { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.eq-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; width: 13px; }
+.eq-bars i { display: block; width: 3px; border-radius: 1px; background: currentColor; height: 40%; animation: eq-bob 1.6s ease-in-out infinite; }
+.eq-bars i:nth-child(2) { animation-delay: -0.5s; animation-duration: 1.9s; }
+.eq-bars i:nth-child(3) { animation-delay: -1.1s; animation-duration: 1.4s; }
+@keyframes eq-bob { 0%, 100% { height: 35%; } 50% { height: 100%; } }
+@media (prefers-reduced-motion: reduce) { .eq-bars i { animation: none; } .eq-bars i:nth-child(2) { height: 90%; } .eq-bars i:nth-child(3) { height: 60%; } }
+
+.focus-pos { z-index: 70; }
+.focus-pop { width: 300px; max-width: calc(100vw - 24px); background: var(--bg-surface-solid); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-md); padding: 14px; display: flex; flex-direction: column; gap: 12px; transform-origin: var(--transform-origin); transition: opacity 0.14s, transform 0.14s; outline: none; }
+.focus-pop[data-starting-style], .focus-pop[data-ending-style] { opacity: 0; transform: scale(0.97) translateY(-2px); }
+.focus-head { display: flex; flex-direction: column; gap: 4px; }
+.focus-title { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--ink-primary); }
+.focus-desc { display: block; margin: 0; font-size: 12px; line-height: 1.45; color: var(--ink-muted); }
+.focus-play { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.focus-play:hover { background: color-mix(in srgb, var(--accent) 16%, var(--bg-surface-solid)); }
+.focus-play:disabled { opacity: 0.5; cursor: not-allowed; }
+.focus-play kbd { margin-left: auto; font-family: var(--font-mono); font-size: 10px; }
+.focus-play:focus-visible, .focus-switch:focus-visible, .focus-slider-thumb:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.focus-layers { display: flex; gap: 6px; }
+.focus-layers .chip-btn { display: inline-flex; align-items: center; gap: 6px; flex: 1; justify-content: center; }
+.focus-vol { display: flex; align-items: center; gap: 10px; }
+.focus-slider { flex: 1; }
+.focus-slider-control { display: flex; align-items: center; height: 20px; touch-action: none; cursor: pointer; }
+.focus-slider-track { position: relative; width: 100%; height: 4px; border-radius: 99px; background: var(--bg-subtle); }
+.focus-slider-fill { height: 100%; border-radius: 99px; background: var(--accent); }
+.focus-slider-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--bg-surface-solid); border: 2px solid var(--accent); box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.15)); }
+.focus-rule { border: 0; border-top: 1px solid var(--border); margin: 2px 0; }
+.focus-switch-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; cursor: pointer; }
+.focus-switch-label { display: block; font-size: 13px; font-weight: 600; color: var(--ink-primary); margin-bottom: 2px; }
+.focus-switch { flex-shrink: 0; position: relative; width: 34px; height: 20px; margin-top: 2px; border-radius: 99px; border: 1px solid var(--border-strong, var(--border)); background: var(--bg-subtle); padding: 0; cursor: pointer; transition: background 0.15s; }
+.focus-switch[data-checked] { background: var(--accent); border-color: var(--accent); }
+.focus-switch-thumb { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--bg-surface-solid); transition: transform 0.15s; }
+.focus-switch-thumb[data-checked] { transform: translateX(14px); }
+.ambient-field.quiet { opacity: 0.55; transition: opacity 0.4s; }
 /* Beginner lesson blocks (LessonBlocks.tsx) and the Learn / Interview notes switch in GuideView. */
 .guide-layers { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--bg-subtle); border: 1px solid var(--border-soft); margin: 4px 0 2px; }
 .guide-layer-btn { border: 0; background: transparent; font: 500 13px var(--font-sans); color: var(--ink-muted); padding: 5px 12px; border-radius: 7px; cursor: pointer; }
