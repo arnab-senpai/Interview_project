@@ -318,6 +318,30 @@ def test_user_auth_tokens_isolation_streak_and_notes(isolated_db) -> None:
     assert notes_router.remove_note("outbox-and-cdc", user=alice)["deleted"] is True
 
 
+def test_note_autosave_counts_once_a_day(isolated_db) -> None:
+    """The editor saves on every pause, so the heatmap counts a note once a day, and only for real text."""
+    from backend.app.routers import notes as notes_router
+
+    user = _register("autosave_dev")["user"]
+
+    def save(body: str, title: str = "Windows") -> None:
+        notes_router.save_note(
+            "scratch-1", notes_router.NoteSaveIn.model_validate({"title": title, "contentMd": body}), user=user
+        )
+
+    def notes_today() -> int:
+        return practice.get_daily_streak(user=user)["todayActions"]
+
+    save("")
+    assert notes_today() == 0  # a blank new note is not study
+    save("Shrink with a while")
+    assert notes_today() == 1
+    for body in ("Shrink with a while,", "Shrink with a while, not an if"):
+        save(body)
+    save("Shrink with a while, not an if", title="Sliding window")  # a retitle is not study either
+    assert notes_today() == 1
+
+
 def test_legacy_db_migration_preserves_guest_progress(tmp_path: Path) -> None:
     """A pre-Alembic, single-user SQLite file is upgraded and then adopted by Alembic."""
     import sqlite3

@@ -49,6 +49,17 @@ def user_today(user_id: str, now: datetime | None = None) -> date:
     return (now or datetime.now(timezone.utc)).astimezone(tz).date()
 
 
+def _local_date(user_id: str, stamp: str) -> date | None:
+    """The learner's local date of a stored UTC ISO time, or None if it does not parse."""
+    try:
+        parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return user_today(user_id, parsed)
+
+
 def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
     rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
     return {r[1] for r in rows}
@@ -399,7 +410,12 @@ def upsert_user_note(
 ) -> dict[str, Any]:
     now = utc_now_iso()
     clean_tags = sorted({t.strip() for t in tags if t.strip()})
+    today = user_today(user_id)
     with get_conn() as conn:
+        before = conn.execute(
+            "SELECT content_md, updated_at FROM user_notes WHERE user_id = ? AND topic_id = ?",
+            (user_id, topic_id),
+        ).fetchone()
         conn.execute(
             """
             INSERT INTO user_notes (user_id, topic_id, title, content_md, tags_json, pinned, created_at, updated_at)
@@ -417,8 +433,11 @@ def upsert_user_note(
             "SELECT * FROM user_notes WHERE user_id = ? AND topic_id = ?",
             (user_id, topic_id),
         ).fetchone()
-    if content_md.strip():
-        record_daily_activity(user_id, "note")  # a blank new note is not study
+    # The editor saves as you type, so count a note once a day, and only when its text changed:
+    # a blank new note, a pin or a retitle is not study.
+    if content_md.strip() and (before is None or before["content_md"] != content_md):
+        if before is None or not before["content_md"].strip() or _local_date(user_id, before["updated_at"]) != today:
+            record_daily_activity(user_id, "note")
     assert row is not None
     return _serialize_note(row)
 
