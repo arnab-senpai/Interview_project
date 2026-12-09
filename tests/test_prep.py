@@ -585,3 +585,25 @@ def test_interview_date_is_saved_kept_and_cleared(client: TestClient) -> None:
     assert p["interviewDate"] is None and p["totalDays"] == 84
     bad = client.put("/api/prep/plan", headers=h, json={"startDate": start.isoformat(), "interviewDate": start.isoformat()})
     assert bad.status_code == 400
+
+
+def test_lesson_blocks_are_checked() -> None:
+    """Beginner lessons: blocks close, exercises carry an answer, and Interview notes comes last."""
+    from backend.app.content.prep import check_lesson
+
+    good = (
+        "## Situation\n\n:::think\nWhere would it go?\n:::\n\n:::qa\n? Why?\nBecause.\n:::\n\n"
+        ":::exercise Try it\nDo it.\n```python\nx = 1\n:::\n```\n--- hint\nLook up.\n--- answer\nDone.\n:::\n\n"
+        "## Interview notes\n\nShort.\n"
+    )
+    assert check_lesson("g", good, is_lesson=True) == []
+    # A guide in the old format may use no blocks at all.
+    assert check_lesson("g", "## One\n\ntext\n", is_lesson=False) == []
+    errors = check_lesson("g", good.replace("--- answer\n", "").replace("? Why?", "Why?"), is_lesson=True)
+    assert any("no '--- answer'" in e for e in errors) and any("no '? ' question" in e for e in errors)
+    assert any("not closed" in e for e in check_lesson("g", ":::think\nopen\n", is_lesson=False))
+    assert any("unknown lesson block" in e for e in check_lesson("g", ":::tip\nx\n:::\n", is_lesson=False))
+    late = good + "\n## After\n\ntext\n"
+    assert any("must be last" in e for e in check_lesson("g", late, is_lesson=True))
+    missing = check_lesson("g", "## Only\n\ntext\n", is_lesson=True)
+    assert len([e for e in missing if "needs at least one" in e]) == 3 and any("Interview notes" in e for e in missing)
