@@ -51,6 +51,10 @@ import { PlanView } from "./components/PlanView";
 import { PracticeView } from "./components/PracticeView";
 import { TodayView } from "./components/TodayView";
 import { ReviewView } from "./components/ReviewView";
+import { FocusControl } from "./components/FocusControl";
+import { AmbientField } from "./components/AmbientField";
+import { toggleFocus } from "./audio/focusPlayer";
+import { useFocusPrefs } from "./utils/focusPrefs";
 import type { HldCaseStudy, HldExplorerLesson, PatternPlaybook } from "./types/hld";
 import { NAV } from "./copy";
 import { clearLastRead } from "./utils/lastRead";
@@ -86,6 +90,7 @@ function systemTheme(): Theme {
 const MOD_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl";
 
 export function App() {
+  const focusPrefs = useFocusPrefs();
   const [themeChoice, setThemeChoice] = useState<Theme | null>(readThemeChoice);
   const [sysTheme, setSysTheme] = useState<Theme>(systemTheme);
   const theme: Theme = themeChoice ?? sysTheme;
@@ -190,6 +195,8 @@ export function App() {
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.key === "?") {
         setShortcutsOpen((prev) => !prev);
+      } else if (e.key.toLowerCase() === "m" && !e.ctrlKey && !e.metaKey && !e.altKey && !isPlayground) {
+        void toggleFocus();
       } else if (e.key.toLowerCase() === "n" && !e.ctrlKey && !e.metaKey && !e.altKey && !isPlayground) {
         navigate({ name: "notes" });
       } else if (isPlayground && e.key.toLowerCase() === "l") {
@@ -384,6 +391,7 @@ export function App() {
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
+      {signedIn && focusPrefs.ambient && <AmbientField quiet={route.name === "guide" || route.name === "design" || route.name === "chapter"} />}
       <div className="app-shell">
         {/* Studio 1 Frosted Glass Command Top Bar */}
         <header className="top-bar">
@@ -444,6 +452,8 @@ export function App() {
                 <Maximize2 size={13} />
               </button>
             )}
+
+            {signedIn && <FocusControl />}
 
             <button className="icon-btn hide-narrow" aria-label="Keyboard shortcuts" onClick={() => setShortcutsOpen(true)} title="Keyboard shortcuts (?)">
               <Keyboard size={13} />
@@ -701,6 +711,7 @@ export function App() {
                 <tbody>
                   <tr><td>{MOD_KEY} + K</td><td>Search</td></tr>
                   <tr><td>N</td><td>Open notes</td></tr>
+                  <tr><td>M</td><td>Play or pause focus sound</td></tr>
                   <tr><td>?</td><td>Show this list</td></tr>
                   <tr><td colSpan={2} style={{ color: "var(--ink-muted)" }}>In the Library playground</td></tr>
                   <tr><td>Space</td><td>Play or pause requests</td></tr>
