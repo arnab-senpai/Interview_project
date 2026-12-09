@@ -1,0 +1,81 @@
+id: oop-polymorphism
+guide: lld-oop-pillars
+title: "One call, many behaviours"
+grid: [3, 4]
+narrowGrid: [3, 3]
+code: |
+  class Vehicle(ABC):
+      @abstractmethod
+      def size(self) -> int: ...
+
+  class Bike(Vehicle):
+      def size(self) -> int:
+          return 1
+
+  class Car(Vehicle):
+      def size(self) -> int:
+          return 2
+
+  class Truck(Vehicle):          # added later
+      def size(self) -> int:
+          return 4
+
+  def spots_needed(vehicles: list[Vehicle]) -> int:
+      return sum(v.size() for v in vehicles)
+cast:
+  - { id: fn, name: "spots_needed()", note: "caller", kind: caller, at: [0, 2], narrowAt: [1, 0] }
+  - { id: vehicle, name: "Vehicle", note: "abstract: size()", kind: abstract, at: [1, 0], narrowAt: [0, 2] }
+  - { id: bike, name: "Bike", note: "KA-01", at: [1, 1], narrowAt: [0, 1] }
+  - { id: car1, name: "Car", note: "KA-02", at: [1, 2], narrowAt: [1, 1] }
+  - { id: car2, name: "Car", note: "KA-03", at: [1, 3], narrowAt: [2, 1] }
+  - { id: truck, name: "Truck", note: "KA-04", at: [2, 3], narrowAt: [2, 2] }
+steps:
+  - say: "The caller holds a list of vehicles. It only knows the Vehicle contract: every vehicle can answer size()."
+    note: "The cast: one caller, three objects, one abstract type."
+    code: [1, 2, 3, 17]
+    show: [fn, vehicle, bike, car1, car2]
+    link:
+      - { from: bike, to: vehicle, style: inherits }
+      - { from: car1, to: vehicle, style: inherits }
+      - { from: car2, to: vehicle, style: inherits }
+      - { from: fn, to: bike }
+      - { from: fn, to: car1 }
+      - { from: fn, to: car2 }
+    set: { fn: "total = 0" }
+    focus: [fn]
+  - say: "The loop reaches the Bike and calls v.size()."
+    code: [18]
+    focus: [fn, bike]
+    predict:
+      question: "Which size() runs?"
+      options:
+        - "Vehicle.size, because the list is typed as Vehicle"
+        - "Bike.size, because the object is a Bike"
+        - "An if/elif inside spots_needed picks one"
+      answer: 1
+      why: "Python looks the method up on the object's own class when the call happens. The caller never checks the type."
+  - say: "Bike answers with its own size(): 1."
+    code: [5, 6, 7, 18]
+    send: [{ from: fn, to: bike, label: "size()", reply: "1" }]
+    set: { fn: "total = 1" }
+    focus: [bike]
+  - say: "Same call, different object. Car answers 2."
+    code: [9, 10, 11, 18]
+    send: [{ from: fn, to: car1, label: "size()", reply: "2" }]
+    set: { fn: "total = 3" }
+    focus: [car1]
+  - say: "The second Car answers 2 as well. The caller has no isinstance checks and no if/elif chain."
+    code: [9, 10, 11, 18]
+    send: [{ from: fn, to: car2, label: "size()", reply: "2" }]
+    set: { fn: "total = 5" }
+    focus: [car2]
+  - say: "A Truck class is added later. The caller's code is unchanged and still works. That is polymorphism, and it is the open/closed idea you meet again in SOLID."
+    note: "A new kind of thing is a new class, not an edit to the caller."
+    code: [13, 14, 15, 18]
+    show: [truck]
+    link:
+      - { from: truck, to: vehicle, style: inherits }
+      - { from: fn, to: truck }
+    send: [{ from: fn, to: truck, label: "size()", reply: "4" }]
+    set: { fn: "total = 9, unchanged" }
+    focus: [truck]

@@ -224,6 +224,59 @@ export interface PrepGuide {
   sources: Array<{ title: string; url: string | null }>;
   lastVerified: string;
   body: string;
+  /** Concept scenes the body places with a ```scene fence, by id. */
+  scenes?: Record<string, SceneSpec>;
+}
+
+export interface SceneActor {
+  id: string;
+  name: string;
+  note: string;
+  kind: "object" | "abstract" | "caller";
+  at: [number, number];
+  narrowAt: [number, number] | null;
+}
+
+export interface SceneLink {
+  from: string;
+  to: string;
+  style: "ref" | "inherits";
+}
+
+export interface SceneSend {
+  from: string;
+  to: string;
+  label: string;
+  reply: string | null;
+  fail: boolean;
+}
+
+export interface SceneStep {
+  say: string;
+  note: string | null;
+  code: number[];
+  show: string[];
+  hide: string[];
+  link: SceneLink[];
+  unlink: SceneLink[];
+  set: Record<string, string>;
+  focus: string[];
+  fail: string[];
+  send: SceneSend[];
+  predict: { question: string; options: string[]; answer: number; why: string } | null;
+}
+
+/** A step-through animation of objects messaging each other (content/prep/scenes/<id>.yaml). */
+export interface SceneSpec {
+  id: string;
+  guide: string;
+  title: string;
+  grid: [number, number];
+  narrowGrid: [number, number] | null;
+  language: "python" | "java";
+  code: string;
+  cast: SceneActor[];
+  steps: SceneStep[];
 }
 
 export type WriteupPartId = "requirements" | "estimates" | "api" | "data" | "design" | "deep-dives";

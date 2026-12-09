@@ -2588,3 +2588,50 @@ svg text.mono,
 @media (min-width: 3000px) {
   .app-shell { zoom: 1.35; height: calc(100vh / 1.35); }
 }
+
+/* Concept scenes: objects as cards, calls as tokens, the lit code line beside them (ConceptScene.tsx). */
+.cs { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); padding: 12px 14px 10px; margin: 10px 0; }
+.cs-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.cs-title { font-weight: 600; font-size: 14px; color: var(--ink-primary); }
+.cs-count { font-size: 12px; color: var(--ink-muted); white-space: nowrap; }
+.cs-stage { width: 100%; min-width: 0; }
+.cs-stage svg { display: block; overflow: visible; font-family: var(--font-sans); }
+.cs-link { stroke: var(--ink-muted); stroke-width: 1.4; }
+.cs-link[data-style="inherits"] { stroke: var(--border-strong); stroke-width: 1.1; stroke-dasharray: 2 4; }
+.cs-arrowhead { fill: var(--ink-muted); }
+.cs-card rect { fill: var(--bg-surface); stroke: var(--ink-secondary); stroke-width: 1.2; transition: fill 0.3s, stroke 0.3s; }
+.cs-card[data-kind="abstract"] rect { fill: transparent; stroke: var(--ink-muted); stroke-dasharray: 5 4; }
+.cs-card[data-kind="caller"] rect { fill: var(--bg-subtle); }
+.cs-card[data-state="focus"] rect { fill: var(--highlight-fill); stroke: var(--highlight); stroke-width: 2; }
+.cs-card[data-state="fail"] rect { fill: var(--danger-bg); stroke: var(--danger); stroke-width: 2; }
+.cs-name { font-weight: 600; fill: var(--ink-primary); }
+.cs-note { fill: var(--ink-secondary); }
+.cs-card[data-state="fail"] .cs-note { fill: var(--danger); }
+.cs-token circle { fill: var(--accent); }
+.cs-token text { font-size: 12.5px; font-weight: 600; fill: var(--accent); paint-order: stroke; stroke: var(--bg-surface); stroke-width: 4px; }
+.cs-token[data-tone="reply"] circle { fill: var(--bg-surface); stroke: var(--accent); stroke-width: 2.5; }
+.cs-token[data-tone="fail"] circle { fill: var(--danger); }
+.cs-token[data-tone="fail"] text { fill: var(--danger); }
+.cs-caption { display: flex; flex-direction: column; gap: 6px; }
+.cs-say { margin: 0; font-size: 15px; line-height: 1.55; color: var(--ink-primary); min-height: 3.1em; }
+.cs-margin { margin: 0; font-family: var(--font-hand); color: var(--highlight); font-size: 15px; line-height: 1.35; }
+.cs-predict { display: grid; gap: 6px; }
+.cs-q { margin: 2px 0 0; font-weight: 600; font-size: 14px; }
+.cs-option { all: unset; box-sizing: border-box; cursor: pointer; padding: 9px 12px; min-height: 42px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-canvas); font-size: 14px; color: var(--ink-primary); }
+.cs-option:hover { border-color: var(--accent); }
+.cs-option:focus-visible, .cs-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cs-option[data-result="right"] { border-color: var(--success); background: var(--success-bg); }
+.cs-option[data-result="wrong"] { border-color: var(--danger); background: var(--danger-bg); }
+.cs-why { margin: 0; font-size: 13.5px; color: var(--ink-secondary); }
+.cs-code { margin: 0; max-height: 228px; overflow: auto; font: 12.5px/1.65 var(--font-mono); background: var(--bg-canvas); border: 1px solid var(--border-soft); border-radius: var(--radius-md); padding: 8px 0; position: relative; }
+.cs-code span { display: block; padding: 0 12px; white-space: pre; border-left: 3px solid transparent; transition: background 0.25s, opacity 0.25s; }
+.cs-code span[data-on="true"] { background: var(--highlight-fill); border-left-color: var(--highlight); }
+.cs-code span[data-dim="true"] { opacity: 0.45; }
+.cs-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cs-btn { all: unset; box-sizing: border-box; cursor: pointer; min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-canvas); font-size: 14px; font-weight: 500; color: var(--ink-primary); }
+.cs-btn[data-primary] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.cs-btn:disabled { opacity: 0.4; cursor: default; }
+.cs-dots { display: flex; gap: 5px; margin-left: auto; }
+.cs-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+.cs-dots i[data-on="true"] { background: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .cs-card rect, .cs-code span { transition: none; } }

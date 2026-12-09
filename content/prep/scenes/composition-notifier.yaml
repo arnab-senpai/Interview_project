@@ -1,0 +1,91 @@
+id: composition-notifier
+guide: lld-interfaces-composition
+title: "Has a channel, not is an EmailNotifier"
+grid: [4, 3]
+narrowGrid: [2, 3]
+code: |
+  # Inheritance: one class per combination
+  class EmailNow(Notification): ...
+  class EmailBatched(Notification): ...
+  class SmsNow(Notification): ...
+  class SmsBatched(Notification): ...
+  class PushNow(Notification): ...
+  class PushBatched(Notification): ...
+
+  # Composition: one Notifier that has a channel
+  class Channel(ABC):
+      @abstractmethod
+      def send(self, to: str, text: str) -> None: ...
+
+  class EmailChannel(Channel): ...
+  class SmsChannel(Channel): ...
+
+  @dataclass
+  class Notifier:
+      channel: Channel               # has a channel, chosen when built
+      batch: bool = False
+      outbox: list = field(default_factory=list)
+
+      def notify(self, to: str, text: str) -> None:
+          if self.batch:
+              self.outbox.append((to, text))
+          else:
+              self.channel.send(to, text)
+
+  n = Notifier(EmailChannel())
+  n.notify("asha", "order shipped")
+  n = Notifier(SmsChannel())       # swap: nothing else changes
+cast:
+  - { id: en, name: "EmailNow", note: "class", at: [0, 0], narrowAt: [0, 0] }
+  - { id: eb, name: "EmailBatched", note: "class", at: [1, 0], narrowAt: [1, 0] }
+  - { id: sn, name: "SmsNow", note: "class", at: [2, 0], narrowAt: [0, 1] }
+  - { id: sb, name: "SmsBatched", note: "class", at: [3, 0], narrowAt: [1, 1] }
+  - { id: pn, name: "PushNow", note: "class", at: [0, 1], narrowAt: [0, 2] }
+  - { id: pb, name: "PushBatched", note: "class", at: [1, 1], narrowAt: [1, 2] }
+  - { id: app, name: "your code", note: "caller", kind: caller, at: [0, 1], narrowAt: [0, 0] }
+  - { id: notifier, name: "Notifier", note: "batch = False", at: [1, 1], narrowAt: [1, 1] }
+  - { id: email, name: "EmailChannel", note: "a Channel", at: [3, 0], narrowAt: [0, 2] }
+  - { id: sms, name: "SmsChannel", note: "a Channel", at: [3, 2], narrowAt: [1, 2] }
+steps:
+  - say: "Notifications go by email or SMS, and are sent now or batched. With inheritance each combination is its own class: 2 channels times 2 policies is 4 classes."
+    note: "Two independent choices multiply."
+    code: [1, 2, 3, 4, 5]
+    show: [en, eb, sn, sb]
+    focus: [en, eb, sn, sb]
+  - say: "Product asks for push notifications."
+    code: [1]
+    predict:
+      question: "How many classes does the inheritance design need now?"
+      options: ["5", "6", "9"]
+      answer: 1
+      why: "Each new channel needs a Now and a Batched class: 3 channels times 2 policies is 6. A third policy would make it 9."
+  - say: "Two more classes. Any change to how batching works now has to be made in three places."
+    code: [6, 7]
+    show: [pn, pb]
+    focus: [pn, pb]
+  - say: "With composition there is one Notifier. It has a channel, passed in when it is built, and a batch flag for the policy."
+    code: [9, 10, 11, 12, 14, 18, 19, 20, 29]
+    hide: [en, eb, sn, sb, pn, pb]
+    show: [app, notifier, email]
+    link:
+      - { from: app, to: notifier }
+      - { from: notifier, to: email }
+    focus: [notifier]
+  - say: "notify() checks the policy, then hands the message to whatever channel it holds. The Notifier never knows it is email."
+    code: [23, 24, 26, 27, 30]
+    send:
+      - { from: app, to: notifier, label: "notify()" }
+      - { from: notifier, to: email, label: "send()" }
+    set: { email: "sent to asha" }
+    focus: [email]
+  - say: "Swapping email for SMS is Notifier(SmsChannel()). The Notifier class is unchanged, and a test can pass a fake channel the same way."
+    note: "Prefer has a over is a when the behaviour must vary."
+    code: [15, 31]
+    show: [sms]
+    unlink: [{ from: notifier, to: email }]
+    link: [{ from: notifier, to: sms }]
+    send:
+      - { from: app, to: notifier, label: "notify()" }
+      - { from: notifier, to: sms, label: "send()" }
+    set: { sms: "sent to asha" }
+    focus: [sms]

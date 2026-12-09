@@ -58,6 +58,12 @@ class Notifier:
 
 Swapping email for SMS is now `Notifier(SmsChannel())`. Nothing else changes, and a test can pass a fake channel.
 
+Step through both designs: count the classes as channels are added, then swap the channel on a running Notifier.
+
+```scene
+composition-notifier
+```
+
 ## ABC or Protocol?
 
 Both describe a contract. They differ in whether the implementer must say so.

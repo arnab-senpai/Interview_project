@@ -13,6 +13,8 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .scenes import Scene, scene_ids_in
+
 PREP_DIR = Path(__file__).resolve().parents[3] / "content" / "prep"
 
 Difficulty = Literal["easy", "medium", "hard"]
@@ -341,6 +343,10 @@ class Guide:
             out["body"] = self.body
         return out
 
+    @property
+    def scene_ids(self) -> list[str]:
+        return scene_ids_in(self.body)
+
 
 def parse_guide(path: Path) -> Guide:
     text = path.read_text(encoding="utf-8")
@@ -356,8 +362,10 @@ def parse_guide(path: Path) -> Guide:
 class PrepContent:
     def __init__(self, plan: PrepPlan, dsa: DsaCatalog, guides: dict[str, Guide] | None = None,
                  designs: dict[str, Design] | None = None, drills: DrillSet | None = None,
-                 mocks: MockSet | None = None, days: DaySet | None = None) -> None:
+                 mocks: MockSet | None = None, days: DaySet | None = None,
+                 scenes: dict[str, Scene] | None = None) -> None:
         self.plan = plan
+        self.scenes = scenes or {}
         self.dsa = dsa
         self.guides = guides or {}
         self.designs = designs or {}
@@ -489,7 +497,14 @@ def load_prep(prep_dir: Path = PREP_DIR) -> PrepContent:
     days = None
     if (prep_dir / "days.yaml").exists():
         days = DaySet.model_validate(yaml.safe_load((prep_dir / "days.yaml").read_text(encoding="utf-8")))
-    return PrepContent(plan, dsa, guides, designs, drills, mocks, days)
+    scenes = {}
+    for f in sorted((prep_dir / "scenes").glob("*.yaml")) if (prep_dir / "scenes").exists() else []:
+        sc = Scene.model_validate(yaml.safe_load(f.read_text(encoding="utf-8")))
+        if sc.id != f.stem:
+            raise ValueError(f"{f.name}: id {sc.id} must match the file name")
+        scenes[sc.id] = sc
+    return PrepContent(plan, dsa, guides, designs, drills, mocks, days, scenes)
+
 
 
 def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[str]:
@@ -511,6 +526,16 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
             errors.append(f"guide {gid}: patternId {g.meta.pattern_id} is not a pattern in dsa.yaml")
         if g.body.count("```") % 2:
             errors.append(f"guide {gid}: a code fence is not closed")
+        for sid in scene_ids_in(g.body):
+            sc = content.scenes.get(sid)
+            if not sc:
+                errors.append(f"guide {gid}: scene {sid} has no file in content/prep/scenes")
+            elif sc.guide != gid:
+                errors.append(f"guide {gid}: places scene {sid}, which belongs to guide {sc.guide}")
+    for sid, sc in content.scenes.items():
+        placed = scene_ids_in(content.guides[sc.guide].body).count(sid) if sc.guide in content.guides else 0
+        if placed != 1:
+            errors.append(f"scene {sid}: guide {sc.guide} must place it exactly once (found {placed})")
     # A task may name a guide that is still being written (content runs a week ahead),
     # but weeks up to WRITTEN_THROUGH_WEEK must be complete.
     for w in content.plan.weeks:

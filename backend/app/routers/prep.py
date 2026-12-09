@@ -164,7 +164,8 @@ def get_guide(guide_id: str, user: dict = Depends(require_user)) -> dict:
     g = get_prep().guides.get(guide_id)
     if not g:
         raise HTTPException(status_code=404, detail="Unknown guide")
-    return g.json()
+    scenes = get_prep().scenes
+    return {**g.json(), "scenes": {sid: scenes[sid].json() for sid in g.scene_ids if sid in scenes}}
 
 
 @router.put("/tasks/{task_id}")
