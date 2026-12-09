@@ -50,6 +50,12 @@ class Account:
 
 Python does not enforce private fields. Say so if asked: the underscore is a contract, and `@property` without a setter makes the field read-only to callers. In Java you would write `private int balance;` and the compiler enforces it.
 
+Step through it: watch the guard turn a bad withdrawal away, then see what happens when code skips the methods.
+
+```scene
+oop-encapsulation
+```
+
 ## Abstraction: a small public surface
 
 Callers should see what a class does, not how. `ParkingLot.park(vehicle) -> Ticket` is an abstraction; a caller that has to pick a floor, scan spots and set flags is not using one. A good test: could you swap the implementation (a list of spots for a heap of free spots) without changing any caller?
@@ -89,6 +95,12 @@ def spots_needed(vehicles: list[Vehicle]) -> int:
 ```
 
 A chain of `if isinstance(v, Car) ... elif isinstance(v, Bike)` in calling code is the classic smell an interviewer looks for. Each new type would mean editing that chain.
+
+Step through one call to `spots_needed`, then add a Truck and see what the caller has to change.
+
+```scene
+oop-polymorphism
+```
 
 ## Python and Java side by side
 

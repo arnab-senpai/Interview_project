@@ -27,7 +27,7 @@ export interface MarkdownOptions {
 
 export interface Figure {
   n: number;
-  kind: "code" | "table";
+  kind: "code" | "table" | "scene";
   /** Index of the "## " section the figure sits in (-1 before the first heading). */
   section: number;
   lang: string;
@@ -35,7 +35,7 @@ export interface Figure {
   text: string;
 }
 
-/** Every fenced code block and pipe table, in order, with the "## " section it belongs to. */
+/** Every fenced code block (or concept scene) and pipe table, in order, with the "## " section it belongs to. */
 export function extractFigures(md: string): Figure[] {
   const lines = md.replace(/\r\n/g, "\n").split("\n");
   const out: Figure[] = [];
@@ -49,7 +49,9 @@ export function extractFigures(md: string): Figure[] {
       i++;
       while (i < lines.length && !lines[i].trim().startsWith("```")) body.push(lines[i++]);
       i++;
-      out.push({ n: out.length, kind: "code", section, lang, text: body.join("\n") });
+      // A ```scene fence holds only a scene id; the guide view draws the scene it names.
+      const isScene = lang === "scene";
+      out.push({ n: out.length, kind: isScene ? "scene" : "code", section, lang, text: isScene ? body.join("\n").trim() : body.join("\n") });
       continue;
     }
     if (line.trim().startsWith("|") && lines[i + 1]?.trim().startsWith("|")) {

@@ -8,6 +8,7 @@ import { saveLastRead } from "../utils/lastRead";
 import { LogAttemptButton, problemStatus } from "./PrepParts";
 
 const CodeBlock = lazy(() => import("./CodeBlock"));
+const ConceptScene = lazy(() => import("./chapter/ConceptScene"));
 
 interface GuideViewProps {
   guideId: string;
@@ -53,6 +54,7 @@ const safeStorage = {
 
 function figureKind(f: Figure): string {
   if (f.kind === "table") return "Table";
+  if (f.kind === "scene") return "Step-through scene";
   const lang = f.lang ? f.lang[0].toUpperCase() + f.lang.slice(1) : "";
   return lang === "Text" || !lang ? "Diagram" : `${lang} code`;
 }
@@ -212,6 +214,17 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
   if (error) return <div className="learn-home"><p className="prep-error">{error}</p></div>;
   if (!guide) return <div className="learn-home"><div className="learn-loading">Loading…</div></div>;
 
+  /** A ```scene fence names a scene the guide API sent along; an unknown id shows nothing rather than code. */
+  const renderScene = (id: string, key?: string) => {
+    const spec = guide.scenes?.[id];
+    if (!spec) return null;
+    return (
+      <Suspense key={key ?? id} fallback={<div className="learn-loading">Loading scene…</div>}>
+        <ConceptScene key={id} spec={spec} />
+      </Suspense>
+    );
+  };
+
   const pct = sections.length ? Math.round(((active + 1) / sections.length) * 100) : 0;
   const hasApply = problems.length > 0;
   const refreshProblems = () => loadProblems(guide);
@@ -276,11 +289,14 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
                 );
               }
             : undefined,
-          code: (code, lang, key) => (
-            <Suspense key={key} fallback={<pre className="sc-code-plain">{code}</pre>}>
-              <CodeBlock code={code} lang={lang} />
-            </Suspense>
-          ),
+          code: (code, lang, key) =>
+            lang === "scene" ? (
+              renderScene(code.trim(), key)
+            ) : (
+              <Suspense key={key} fallback={<pre className="sc-code-plain">{code}</pre>}>
+                <CodeBlock code={code} lang={lang} />
+              </Suspense>
+            ),
         })}
       </div>
       <footer className="guide-sources">
@@ -338,7 +354,9 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
                 <figcaption className="guide-fig-label">
                   Figure {f.n + 1} · {figureKind(f)}
                 </figcaption>
-                {f.kind === "code" ? (
+                {f.kind === "scene" ? (
+                  renderScene(f.text)
+                ) : f.kind === "code" ? (
                   <Suspense fallback={<pre className="sc-code-plain">{f.text}</pre>}>
                     <CodeBlock code={f.text} lang={f.lang} />
                   </Suspense>
