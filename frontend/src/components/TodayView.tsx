@@ -117,6 +117,16 @@ function ContinueCard({
         Go to practice <ArrowRight size={14} aria-hidden />
       </button>
     );
+  } else if (today.day?.ahead) {
+    const a = today.day.ahead;
+    kicker = "Today is done";
+    title = `Get ahead: ${a.label}, ${a.title}`;
+    sub = `${a.left} item${a.left === 1 ? "" : "s"} on that day. Anything you finish now is done when the day comes; or stop here, you are on track.`;
+    primary = (
+      <button className="btn-primary today-cta" onClick={() => actions.onNavigate({ name: "plan" })}>
+        Open {a.label} in the plan <ArrowRight size={14} aria-hidden />
+      </button>
+    );
   } else {
     kicker = "Session done";
     title = "Today's plan is done";
@@ -133,7 +143,8 @@ function ContinueCard({
       <div className="today-kicker">
         {kicker}
         <span className="today-meta">
-          {day(today.date)} · Week {today.week} · <Clock size={12} aria-hidden /> {today.minutes} min today
+          {day(today.date)} · Week {today.week}
+          {today.day ? `, day ${today.day.day}` : ""} · <Clock size={12} aria-hidden /> {today.minutes} min today
           {today.isBuffer ? " · catch-up day" : ""}
         </span>
       </div>
@@ -219,8 +230,11 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
     const tasks = (cards.find((c) => c.kind === "tasks")?.tasks ?? []) as TodayTask[];
     const learn = tasks.filter((t) => !PRACTICE_KINDS.has(t.kind));
     const practiceTasks = tasks.filter((t) => PRACTICE_KINDS.has(t.kind));
-    const ids = new Set(tasks.map((t) => t.id));
-    const upNext = (week?.tasks ?? []).filter((t) => !t.done && !ids.has(t.id)).slice(0, 3);
+    const todayDay = today?.day?.day ?? 0;
+    const upNext = (week?.days ?? [])
+      .filter((d) => d.day > todayDay && !d.catchUp && d.left > 0)
+      .slice(0, 2)
+      .map((d) => ({ label: d.label, title: d.title, left: d.left, minutes: d.minutes }));
     return { warmProblems, newProblems, newReason, learn, practiceTasks, upNext };
   }, [today, week]);
 
@@ -336,6 +350,31 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
             </section>
           )}
 
+          {today.state === "active" && today.day && (
+            <section className="today-day" aria-label="Today's day of the plan">
+              <div className="today-day-kicker">
+                {today.day.catchUp ? "Catch-up day" : `Day ${today.day.day} of week ${today.day.week}`}
+                {today.day.level && (
+                  <span className="plan-level" data-level={today.day.level}>
+                    {today.day.level === "warmup" ? "Warm-up" : today.day.level === "core" ? "Core" : "Stretch"}
+                  </span>
+                )}
+              </div>
+              <h2 className="today-day-title">{today.day.title}</h2>
+              {today.day.note && <p className="today-day-note">{today.day.note}</p>}
+              {today.day.carried > 0 && (
+                <p className="today-day-carry">
+                  {today.day.carriedShown > 0
+                    ? `${today.day.carriedShown} item${today.day.carriedShown === 1 ? "" : "s"} from earlier days ${today.day.carriedShown === 1 ? "is" : "are"} in today's list. `
+                    : ""}
+                  {today.day.carried > today.day.carriedShown
+                    ? `${today.day.carried - today.day.carriedShown} more wait${today.day.carried - today.day.carriedShown === 1 ? "s" : ""} for the next free time or the catch-up day; nothing is lost.`
+                    : ""}
+                </p>
+              )}
+            </section>
+          )}
+
           {today.state === "active" && (
             <>
               <nav className="today-blocks" aria-label="Session blocks">
@@ -383,7 +422,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                 {newProblems.length > 0 && <p className="today-note">{newReason}</p>}
                 <Rows>
                   {newProblems.map((p) => (
-                    <ProblemRow key={p.id} p={p} tags={tags} onLogged={refresh} />
+                    <ProblemRow key={p.id} p={p} tags={tags} onLogged={refresh} note={p.why ?? undefined} />
                   ))}
                   {practiceTasks.map((t) => (
                     <TaskRow key={t.id} t={t} onChanged={refresh} actions={actions} />
@@ -436,24 +475,29 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
               </button>
             </div>
             <div className="today-week" aria-hidden>
-              {WEEKDAYS.map((d, i) => (
+              {(wp?.days ?? WEEKDAYS.map((d, i) => ({ day: i + 1, label: d, state: "upcoming" as const, left: 0, total: 0, catchUp: i === bufferIdx }))).map((d, i) => (
                 <span
-                  key={d}
-                  data-past={today.state === "active" && i < todayIdx}
-                  data-today={today.state === "active" && i === todayIdx}
-                  data-buffer={i === bufferIdx}
+                  key={d.day}
+                  data-past={d.state === "done"}
+                  data-behind={d.state === "behind"}
+                  data-today={today.state === "active" && (wp?.days ? d.state === "today" : i === todayIdx)}
+                  data-buffer={d.catchUp}
                 >
-                  {d[0]}
+                  {d.label.startsWith("Day") ? d.day : d.label[0]}
                   <i />
                 </span>
               ))}
             </div>
             {wp && (
               <p className="today-side-line">
-                {wp.tasksDone} of {wp.tasksTotal} tasks · {wp.dsaDone} of {wp.dsaTarget} new problems
+                {wp.itemsTotal !== undefined ? `${wp.itemsDone} of ${wp.itemsTotal} done this week` : `${wp.tasksDone} of ${wp.tasksTotal} tasks · ${wp.dsaDone} of ${wp.dsaTarget} new problems`}
               </p>
             )}
-            <p className="today-side-line">{WEEKDAYS_LONG[bufferIdx]} is a catch-up day (dashed).</p>
+            <p className="today-side-line">
+              {wp?.days?.find((d) => d.catchUp)
+                ? `${WEEKDAYS_LONG[WEEKDAYS.indexOf(wp.days.find((d) => d.catchUp)!.label)] ?? "One day"} is the catch-up day (dashed). Amber means work carried over.`
+                : `${WEEKDAYS_LONG[bufferIdx]} is a catch-up day (dashed).`}
+            </p>
           </section>
 
           <section className="card today-side">
@@ -498,12 +542,14 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                 <span>Later this week</span>
               </div>
               <ul className="today-next">
-                {upNext.map((t) => (
-                  <li key={t.id}>
-                    <span className="prep-task-track" data-track={t.track}>
-                      {t.track.toUpperCase()}
+                {upNext.map((d) => (
+                  <li key={d.label}>
+                    <span className="prep-task-track">{d.label}</span>
+                    {d.title}
+                    <span className="today-side-dim">
+                      {" "}
+                      · {d.left} item{d.left === 1 ? "" : "s"}, about {d.minutes} min
                     </span>
-                    {t.title}
                   </li>
                 ))}
               </ul>

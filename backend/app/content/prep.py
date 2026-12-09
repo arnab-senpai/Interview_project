@@ -123,6 +123,56 @@ class PrepPlan(_Strict):
         return self
 
 
+DayLevel = Literal["warmup", "core", "stretch"]
+DAYS_PER_WEEK = 7
+DAY_PROBLEM_MINUTES = 25  # a new problem in a day's load (matches the planner's NEW_PROBLEM_MINUTES)
+
+
+class DayPlan(_Strict):
+    """One day of a week in content/prep/days.yaml: what to read and solve that day."""
+
+    day: int = Field(ge=1, le=DAYS_PER_WEEK)  # 1..7 = Monday..Sunday at the designed pace
+    title: str
+    level: DayLevel | None = None
+    note: str | None = None
+    catch_up: bool = Field(default=False, alias="catchUp")
+    tasks: list[str] = Field(default_factory=list)
+    problems: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _catch_up_is_empty(self) -> "DayPlan":
+        if self.catch_up and (self.tasks or self.problems):
+            raise ValueError(f"day {self.day}: a catch-up day carries no new tasks or problems")
+        return self
+
+
+class WeekDays(_Strict):
+    week: int = Field(ge=1, le=12)
+    days: list[DayPlan]
+
+    @model_validator(mode="after")
+    def _seven_days(self) -> "WeekDays":
+        if [d.day for d in self.days] != list(range(1, DAYS_PER_WEEK + 1)):
+            raise ValueError(f"week {self.week}: days must run 1..7 with none missing")
+        if sum(1 for d in self.days if d.catch_up) != 1:
+            raise ValueError(f"week {self.week}: exactly one day must be the catch-up day")
+        return self
+
+
+class DaySet(_Strict):
+    """content/prep/days.yaml: the curated day-by-day split of each week. Weeks left out are split automatically."""
+
+    schema_version: int = Field(alias="schemaVersion")
+    weeks: list[WeekDays]
+
+    @model_validator(mode="after")
+    def _unique(self) -> "DaySet":
+        ns = [w.week for w in self.weeks]
+        if len(ns) != len(set(ns)):
+            raise ValueError("days.yaml: a week is listed twice")
+        return self
+
+
 class Source(_Strict):
     title: str
     url: str | None = None
@@ -306,7 +356,7 @@ def parse_guide(path: Path) -> Guide:
 class PrepContent:
     def __init__(self, plan: PrepPlan, dsa: DsaCatalog, guides: dict[str, Guide] | None = None,
                  designs: dict[str, Design] | None = None, drills: DrillSet | None = None,
-                 mocks: MockSet | None = None) -> None:
+                 mocks: MockSet | None = None, days: DaySet | None = None) -> None:
         self.plan = plan
         self.dsa = dsa
         self.guides = guides or {}
@@ -320,6 +370,26 @@ class PrepContent:
         self.problems = {pr.id: (p, pr) for p in dsa.patterns for pr in p.problems}
         self.tasks = {t.id: (w.week, t) for w in plan.weeks for t in w.tasks}
         self.weeks = {w.week: w for w in plan.weeks}
+        self.curated_days = {w.week: w.days for w in days.weeks} if days else {}
+
+    def week_pool(self, n: int) -> list[str]:
+        """Problems that count toward week n's target, in the order to do them."""
+        w = self.weeks[n]
+        if not w.mixed:
+            return [pr.id for p in self.dsa.patterns if p.week == n for pr in p.problems if pr.tier == "core"]
+        # Mixed weeks: stretch problems, one pattern after another so a sitting mixes patterns.
+        lanes = [[pr.id for pr in p.problems if pr.tier == "stretch"] for p in self.dsa.patterns]
+        pool: list[str] = []
+        for i in range(max(len(l) for l in lanes)):
+            pool += [l[i] for l in lanes if i < len(l)]
+        return pool
+
+    def days(self, n: int) -> list[DayPlan]:
+        """Week n split into 7 days: the curated split from days.yaml, or an automatic one."""
+        return self.curated_days.get(n) or auto_days(self, n)
+
+    def is_curated(self, n: int) -> bool:
+        return n in self.curated_days
 
     def problem_json(self, problem_id: str) -> dict:
         pattern, pr = self.problems[problem_id]
@@ -335,6 +405,67 @@ class PrepContent:
                 "drillUpToWeek": t.drill_up_to_week if self.drills else None,
                 "mockId": t.mock_id if t.mock_id in self.mocks else None, "link": t.link,
                 "language": t.language or self.plan.defaults.language, "javaReason": t.java_reason}
+
+
+def auto_days(content: "PrepContent", n: int) -> list[DayPlan]:
+    """Split week n into days when days.yaml has no curated split for it.
+
+    Six study days and one catch-up day (the plan's buffer weekday). Tasks keep their order in plan.yaml and
+    the week's problems keep the pool's order (easy first within a pattern). Each day gets a share of the week's
+    work in proportion to its hours (weekend days count weekendShare against 2 for a weekday), so a day lands
+    near 2 hours at 15 h a week."""
+    d = content.plan.defaults
+    w = content.weeks[n]
+    buffer = d.buffer_weekday + 1
+    study = [k for k in range(1, DAYS_PER_WEEK + 1) if k != buffer]
+    weight = {k: (d.weekend_share if k >= 6 else 2.0) for k in study}
+    total_w = sum(weight.values())
+    problems = content.week_pool(n)[: w.dsa_target]
+    # Lay every item on one line of minutes, tasks and problems interleaved so each day mixes reading and solving,
+    # then cut the line where each day's share of the minutes ends.
+    items: list[tuple[str, str, int]] = []
+    tasks = list(w.tasks)
+    ti = pi = 0
+    task_total = sum(t.minutes for t in tasks) or 1
+    prob_total = len(problems) * DAY_PROBLEM_MINUTES or 1
+    while ti < len(tasks) or pi < len(problems):
+        # Take whichever stream is further behind its own share, so both spread evenly over the week.
+        t_progress = sum(t.minutes for t in tasks[:ti]) / task_total
+        p_progress = pi * DAY_PROBLEM_MINUTES / prob_total
+        if pi >= len(problems) or (ti < len(tasks) and t_progress <= p_progress):
+            items.append(("task", tasks[ti].id, tasks[ti].minutes))
+            ti += 1
+        else:
+            items.append(("problem", problems[pi], DAY_PROBLEM_MINUTES))
+            pi += 1
+    total = sum(m for _, _, m in items) or 1
+    bounds: list[tuple[int, float]] = []
+    acc = 0.0
+    for k in study:
+        acc += weight[k] / total_w * total
+        bounds.append((k, acc))
+    buckets: dict[int, list[tuple[str, str]]] = {k: [] for k in study}
+    run = 0.0
+    for kind, iid, m in items:
+        mid = run + m / 2
+        run += m
+        day = next((k for k, b in bounds if mid <= b + 1e-9), study[-1])
+        buckets[day].append((kind, iid))
+    titles = {p.id: p.title for p in content.dsa.patterns}
+    out: list[DayPlan] = []
+    for k in range(1, DAYS_PER_WEEK + 1):
+        if k == buffer:
+            out.append(DayPlan(day=k, title="Catch up", catchUp=True,
+                               note="Nothing new today: finish what slipped earlier in the week, or rest."))
+            continue
+        b = buckets[k]
+        pids = [iid for kind, iid in b if kind == "problem"]
+        tids = [iid for kind, iid in b if kind == "task"]
+        pats = list(dict.fromkeys(titles[content.problems[p][0].id] for p in pids))
+        first_task = content.tasks[tids[0]][1].title if tids else None
+        title = " · ".join(pats[:2]) if pats else (first_task or "Light day")
+        out.append(DayPlan(day=k, title=title, tasks=tids, problems=pids))
+    return out
 
 
 def load_prep(prep_dir: Path = PREP_DIR) -> PrepContent:
@@ -355,7 +486,10 @@ def load_prep(prep_dir: Path = PREP_DIR) -> PrepContent:
         drills = DrillSet.model_validate(yaml.safe_load((prep_dir / "drills.yaml").read_text(encoding="utf-8")))
     if (prep_dir / "mocks.yaml").exists():
         mocks = MockSet.model_validate(yaml.safe_load((prep_dir / "mocks.yaml").read_text(encoding="utf-8")))
-    return PrepContent(plan, dsa, guides, designs, drills, mocks)
+    days = None
+    if (prep_dir / "days.yaml").exists():
+        days = DaySet.model_validate(yaml.safe_load((prep_dir / "days.yaml").read_text(encoding="utf-8")))
+    return PrepContent(plan, dsa, guides, designs, drills, mocks, days)
 
 
 def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[str]:
@@ -429,11 +563,48 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
         for t in w.tasks:
             if not any((t.topic_id, t.guide_id, t.design_id, t.drill_up_to_week, t.mock_id, t.link)):
                 errors.append(f"task {t.id}: nothing to open; give it a guideId, topicId, designId or link")
+    errors += check_days(content)
     if topic_ids is not None:
         for w in content.plan.weeks:
             for t in w.tasks:
                 if t.topic_id and t.topic_id not in topic_ids:
                     errors.append(f"task {t.id}: topicId {t.topic_id} is not a chapter or design in this app")
+    return errors
+
+
+DAY_LOAD_LIMIT = {False: 150, True: 190}  # minutes of new work a weekday / weekend day may carry at 15 h a week
+
+
+def check_days(content: PrepContent) -> list[str]:
+    """days.yaml against plan.yaml and dsa.yaml: each task once, problems from the week's pool, the target met."""
+    errors: list[str] = []
+    for n, days in content.curated_days.items():
+        if n not in content.weeks:
+            errors.append(f"days.yaml week {n}: no such week in plan.yaml")
+            continue
+        w = content.weeks[n]
+        pool = set(content.week_pool(n))
+        listed_tasks = [t for d in days for t in d.tasks]
+        listed_problems = [p for d in days for p in d.problems]
+        own = [t.id for t in w.tasks]
+        for t in sorted(set(own) - set(listed_tasks)):
+            errors.append(f"days.yaml week {n}: task {t} is on no day")
+        for t in sorted(set(listed_tasks) - set(own)):
+            errors.append(f"days.yaml week {n}: task {t} is not a week {n} task in plan.yaml")
+        for t in sorted({t for t in listed_tasks if listed_tasks.count(t) > 1}):
+            errors.append(f"days.yaml week {n}: task {t} is on more than one day")
+        for p in listed_problems:
+            if p not in pool:
+                errors.append(f"days.yaml week {n}: problem {p} is not in week {n}'s pool")
+        for p in sorted({p for p in listed_problems if listed_problems.count(p) > 1}):
+            errors.append(f"days.yaml week {n}: problem {p} is on more than one day")
+        if len(set(listed_problems)) < w.dsa_target:
+            errors.append(f"days.yaml week {n}: {len(set(listed_problems))} problems, fewer than dsaTarget {w.dsa_target}")
+        for d in days:
+            load = sum(content.tasks[t][1].minutes for t in d.tasks if t in content.tasks) \
+                + DAY_PROBLEM_MINUTES * len(d.problems)
+            if load > DAY_LOAD_LIMIT[d.day >= 6]:
+                errors.append(f"days.yaml week {n} day {d.day}: {load} minutes of new work is too much for one day")
     return errors
 
 

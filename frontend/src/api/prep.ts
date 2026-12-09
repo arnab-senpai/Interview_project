@@ -79,8 +79,47 @@ export interface PrepCard {
   title: string;
   reason: string;
   minutes: number;
-  problems?: PrepProblem[];
+  problems?: Array<PrepProblem & { why?: string | null }>;
   tasks?: Array<PrepTask & { why: string | null }>;
+}
+
+/** Where a day stands: behind means a past day with work left, which carries over (nothing is lost). */
+export type PrepDayState = "done" | "today" | "behind" | "upcoming" | "catchup";
+
+export type PrepDayItem = (PrepTask & { type: "task" }) | (PrepProblem & { type: "problem"; done: boolean });
+
+export interface PrepDay {
+  day: number;
+  /** "Mon".."Sun" at the designed pace; "Day N" when a stretched plan spreads a day over several dates. */
+  label: string;
+  title: string;
+  level: "warmup" | "core" | "stretch" | null;
+  note: string | null;
+  catchUp: boolean;
+  startDate: string;
+  endDate: string;
+  state: PrepDayState;
+  minutes: number;
+  total: number;
+  left: number;
+  items: PrepDayItem[];
+}
+
+export interface PrepTodayDay {
+  week: number;
+  day: number;
+  label: string;
+  title: string;
+  level: PrepDay["level"];
+  note: string | null;
+  catchUp: boolean;
+  startDate: string;
+  endDate: string;
+  /** Unfinished items from earlier days, and how many of them fit into today. */
+  carried: number;
+  carriedShown: number;
+  /** When today is done: the next day with work, to get ahead. */
+  ahead: { day: number; label: string; title: string; left: number; startDate: string } | null;
 }
 
 export interface PrepToday {
@@ -95,7 +134,16 @@ export interface PrepToday {
   isBuffer: boolean;
   cards: PrepCard[];
   minutesLeft?: number;
-  weekProgress?: { dsaDone: number; dsaTarget: number; tasksDone: number; tasksTotal: number };
+  day?: PrepTodayDay;
+  weekProgress?: {
+    dsaDone: number;
+    dsaTarget: number;
+    tasksDone: number;
+    tasksTotal: number;
+    itemsDone?: number;
+    itemsTotal?: number;
+    days?: Array<{ day: number; label: string; state: PrepDayState; left: number; total: number; catchUp: boolean }>;
+  };
   backlog?: { problems: number; tasks: number };
 }
 
@@ -108,6 +156,9 @@ export interface PrepWeekSummary {
   tasks: number;
   startDate?: string;
   endDate?: string;
+  /** Items on the week's days (tasks and new problems) and how many are done. */
+  done?: number;
+  total?: number;
 }
 
 export interface PrepPlanResponse {
@@ -134,6 +185,11 @@ export interface PrepWeek {
     pool: PrepProblem[];
   };
   tasks: PrepTask[];
+  /** The week split into 7 days, with the curated split from the syllabus when there is one. */
+  days: PrepDay[];
+  curated: boolean;
+  /** Optional extra problems for the week's patterns, beyond the ones on its days. */
+  extras: PrepProblem[];
 }
 
 export interface MistakeTag {
