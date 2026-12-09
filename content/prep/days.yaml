@@ -1,0 +1,521 @@
+# The 12-week plan split into days: what to do in each sitting, in order.
+#
+# Day 1..7 are sessions at the designed pace (15 h a week, plan starting on a Monday):
+#   days 1-4 are weekday sessions (about 2 h), day 5 is the catch-up day (Friday, no new work),
+#   days 6-7 are weekend sessions (about 2.5 h) and carry the timed designs, mocks and hardest problems.
+# A day's load is its task minutes plus 25 minutes per new problem. Re-solves are scheduled by the app
+# every day on top, so they are not listed here. A stretched plan spreads the same sessions over more
+# calendar days; a missed day rolls forward to the next session and the catch-up day absorbs it.
+#
+# level: warmup (easy problems, first contact with an idea) | core (the week's mediums, applying the idea)
+#        | stretch (hard problems, timed work, mocks)
+# tasks: plan.yaml task ids of that week, each exactly once. problems: dsa.yaml ids; in weeks 1-9 every core
+#        problem of the week's patterns exactly once, easy before medium before hard within a pattern; in the
+#        mixed weeks 10-12 exactly dsaTarget stretch problems, least essential last (an interview date that
+#        trims a week's target drops problems from the end of the week).
+#
+# How the weeks are shaped (teacher's notes):
+# - Learn, then use it the same week: a primer or chapter comes a day or more before the problem or timed
+#   design that needs it (SOLID before the logger, patterns before the parking lot, pub-sub before chat).
+# - Every weekday mixes one DSA block (2-3 problems, ~50-75 min) with one LLD or HLD block (~45-90 min),
+#   so all three tracks move every week and no day is a marathon of one kind.
+# - Difficulty climbs inside the week: easies early, mediums mid-week, hards and timed work at the weekend
+#   when there is more time and less fatigue from work.
+# - Friday is empty on purpose. Life happens; the plan expects it.
+schemaVersion: 1
+weeks:
+  - week: 1
+    days:
+      - day: 1
+        title: "Baseline day: see where you stand"
+        level: warmup
+        note: "Do both baselines cold, before any reading: they are the yardstick for week 12. Then two easy hash problems to end on a win."
+        tasks: [w1-baseline-code, w1-baseline-design]
+        problems: [contains-duplicate, valid-anagram]
+      - day: 2
+        title: "Hashing and the four OOP pillars"
+        level: warmup
+        note: "Two Sum is the problem that teaches 'store what you have seen'. OOP pillars are the vocabulary every LLD round assumes."
+        tasks: [w1-lld-oop]
+        problems: [two-sum, valid-palindrome]
+      - day: 3
+        title: "Grouping with a key; how a design round runs"
+        level: core
+        note: "First mediums: the trick in both is choosing the dict key. The HLD chapter gives you the 6-step frame you will use for 12 weeks."
+        tasks: [w1-hld-approach]
+        problems: [group-anagrams, top-k-frequent-elements]
+      - day: 4
+        title: "Two pointers on sorted input; interfaces over inheritance"
+        level: core
+        note: "A lighter day so week 1 does not burn you out. Notice how sorted input lets one pointer always make progress."
+        tasks: [w1-lld-interfaces]
+        problems: [two-sum-ii-input-array-is-sorted]
+      - day: 5
+        catchUp: true
+        title: "Catch up"
+        note: "Finish anything left from days 1-4. Nothing left? Re-read the arrays and two-pointer primers and rest."
+      - day: 6
+        title: "Class diagrams; from one server to a million users"
+        level: core
+        note: "Draw the UML for something you use daily. The growth chapter is the map of every layer the next 8 weeks walk through."
+        tasks: [w1-lld-uml, w1-hld-growth]
+      - day: 7
+        title: "3Sum and the numbers that matter"
+        level: stretch
+        note: "3Sum is two pointers inside a loop plus duplicate skipping, the first problem that bites. Learn the latency numbers by heart."
+        tasks: [w1-hld-numbers]
+        problems: [3sum]
+
+  - week: 2
+    days:
+      - day: 1
+        title: "SOLID and matching brackets"
+        level: warmup
+        note: "SOLID is long; do the refactoring drills, they stick better than the definitions. Valid Parentheses introduces the stack."
+        tasks: [w2-lld-solid]
+        problems: [valid-parentheses]
+      - day: 2
+        title: "First sliding windows; DNS and CDN"
+        level: warmup
+        note: "Buy-and-sell is a window of size 'so far'; the next one makes the window shrink. The request path starts at DNS."
+        tasks: [w2-hld-dns-cdn]
+        problems: [best-time-to-buy-and-sell-stock, longest-substring-without-repeating-characters]
+      - day: 3
+        title: "Stacks that remember; how the browser talks to you"
+        level: core
+        note: "Min Stack is a design question in disguise: keep extra state per entry. Then polling, SSE and WebSockets."
+        tasks: [w2-hld-transport]
+        problems: [min-stack, evaluate-reverse-polish-notation]
+      - day: 4
+        title: "Windows with a rule; your first LLD problem"
+        level: core
+        note: "Both problems are 'shrink while the window breaks the rule'. The logger is where SOLID from day 1 earns its keep."
+        tasks: [w2-lld-logger]
+        problems: [longest-repeating-character-replacement, permutation-in-string]
+      - day: 5
+        catchUp: true
+        title: "Catch up"
+        note: "Finish anything left. Nothing left? Redo the logger's class diagram from memory."
+      - day: 6
+        title: "Monotonic stack; vending machine"
+        level: core
+        note: "Daily Temperatures is the template for every 'next greater element'. The vending machine is a state machine, timed at 75 minutes."
+        tasks: [w2-lld-vending]
+        problems: [daily-temperatures]
+      - day: 7
+        title: "The first hard window"
+        level: stretch
+        note: "Minimum Window Substring is the hard version of day 4's idea; give it 40 minutes before a hint. Generate Parentheses previews backtracking."
+        problems: [generate-parentheses, minimum-window-substring]
+
+  - week: 3
+    days:
+      - day: 1
+        title: "Halving the range; creational patterns"
+        level: warmup
+        note: "Write binary search once with one loop invariant and reuse it all week. Reverse a list on paper before you code it."
+        tasks: [w3-lld-creational]
+        problems: [binary-search, reverse-linked-list]
+      - day: 2
+        title: "Pointer moves; Strategy and Observer"
+        level: warmup
+        note: "Dummy head and fast/slow pointers solve most list problems. Strategy and Observer come back in the parking lot on day 6."
+        tasks: [w3-lld-strategy-observer]
+        problems: [merge-two-sorted-lists, linked-list-cycle]
+      - day: 3
+        title: "Binary search on the answer; load balancing"
+        level: core
+        note: "Koko is the big idea: search over answers you can test with yes or no. Load balancers are layer 2 of the request path."
+        tasks: [w3-hld-lb]
+        problems: [search-a-2d-matrix, koko-eating-bananas]
+      - day: 4
+        title: "List surgery; gateways and rate limits"
+        level: core
+        note: "Reorder List combines three moves you already know. The gateway chapter sets up the rate limiter you design in week 5."
+        tasks: [w3-hld-gateway]
+        problems: [reorder-list, remove-nth-node-from-end-of-list]
+      - day: 5
+        catchUp: true
+        title: "Catch up"
+        note: "Finish anything left. Nothing left? Re-read the creational patterns guide before the parking lot."
+      - day: 6
+        title: "Parking lot, timed"
+        level: stretch
+        note: "90 minutes with the LLD template: requirements, classes, then code. Spot where factory and strategy fit."
+        tasks: [w3-lld-parking]
+        problems: [find-minimum-in-rotated-sorted-array]
+      - day: 7
+        title: "Rotated search; recognition drill"
+        level: stretch
+        note: "Search in Rotated Sorted Array is a favourite interview medium: decide which half is sorted. The drill checks you can name patterns on sight."
+        tasks: [w3-drill]
+        problems: [search-in-rotated-sorted-array]
+
+  - week: 4
+    days:
+      - day: 1
+        title: "Recursion on trees; stateless services"
+        level: warmup
+        note: "Trees are recursion: trust the call on the children. The service chapter covers retries and idempotency you will reuse in every design."
+        tasks: [w4-hld-service]
+        problems: [invert-binary-tree, maximum-depth-of-binary-tree]
+      - day: 2
+        title: "Structural and behavioural patterns"
+        level: warmup
+        note: "A long reading day, so one short tree problem. Decorator and state show up in later LLD problems."
+        tasks: [w4-lld-structural]
+        problems: [same-tree]
+      - day: 3
+        title: "Return two things from a recursion; caching"
+        level: warmup
+        note: "Diameter and Balanced both return a height while updating an answer: the key tree trick. Then the cache and the stampede."
+        tasks: [w4-hld-cache]
+        problems: [diameter-of-binary-tree, balanced-binary-tree]
+      - day: 4
+        title: "Breadth first; LRU cache"
+        level: core
+        note: "Level order is BFS with a queue, the base for right-side view. LRU cache is a hash map plus a linked list: both weeks meet here."
+        tasks: [w4-lld-lru]
+        problems: [subtree-of-another-tree, binary-tree-level-order-traversal]
+      - day: 5
+        catchUp: true
+        title: "Catch up"
+        note: "Finish anything left. Nothing left? Re-read the caching chapter; you design a URL shortener tomorrow."
+      - day: 6
+        title: "First timed design: URL shortener"
+        level: stretch
+        note: "Your first 45-minute write-up, then grade it against the rubric. Compare with your week 1 baseline."
+        tasks: [w4-hld-url]
+        problems: [binary-tree-right-side-view, lowest-common-ancestor-of-a-binary-search-tree]
+      - day: 7
+        title: "Binary search trees"
+        level: core
+        note: "The BST property turns tree search into binary search. Validate is the classic trap: pass bounds down, not just compare parent and child."
+        problems: [validate-binary-search-tree, kth-smallest-element-in-a-bst, insert-into-a-binary-search-tree]
+
+  - week: 5
+    days:
+      - day: 1
+        title: "Heaps; SQL and isolation"
+        level: warmup
+        note: "A heap keeps the top k cheaply. The SQL chapter is where most candidates are vague; read it slowly."
+        tasks: [w5-hld-sql]
+        problems: [kth-largest-element-in-a-stream, last-stone-weight]
+      - day: 2
+        title: "Concurrency"
+        level: core
+        note: "The densest LLD chapter: run every Java example and break it on purpose. One heap problem to keep DSA moving."
+        tasks: [w5-lld-concurrency]
+        problems: [k-closest-points-to-origin]
+      - day: 3
+        title: "Quickselect and intervals; storage engines"
+        level: core
+        note: "Merge Intervals is the base of the pattern: sort by start, then sweep. B-trees vs LSM trees explains why databases differ."
+        tasks: [w5-hld-storage]
+        problems: [kth-largest-element-in-an-array, merge-intervals]
+      - day: 4
+        title: "More intervals; replication"
+        level: core
+        note: "Non-overlapping is greedy on end times, a preview of the weekend. Replication sets up week 6's consistency talk."
+        tasks: [w5-hld-replication]
+        problems: [insert-interval, non-overlapping-intervals]
+      - day: 5
+        catchUp: true
+        title: "Catch up"
+        note: "Finish anything left. Nothing left? Re-run the concurrency examples; tomorrow you make a rate limiter thread-safe."
+      - day: 6
+        title: "Thread-safe rate limiter, LLD"
+        level: stretch
+        note: "The same rate limiter at two heights: today the class, tomorrow the system. Greedy problems after."
+        tasks: [w5-lld-ratelimiter]
+        problems: [maximum-subarray, jump-game]
+      - day: 7
+        title: "Rate limiter, timed HLD design"
+        level: stretch
+        note: "Yesterday's token bucket now has to work across 50 servers. Gas Station is a greedy proof: try to say why it works."
+        tasks: [w5-hld-ratelimiter]
+        problems: [gas-station]
+
+  - week: 6
+    days:
+      - day: 1
+        title: "Backtracking; sharding"
+        level: core
+        note: "Subsets and permutations are the two templates: choose, explore, unchoose. Sharding and hot keys follow replication."
+        tasks: [w6-hld-sharding]
+        problems: [subsets, permutations]
+      - day: 2
+        title: "Pruning; CAP and PACELC"
+        level: core
+        note: "Each problem adds one twist to the template: reuse, skip duplicates, cut early. CAP is short; PACELC is what interviewers want."
+        tasks: [w6-hld-cap]
+        problems: [combination-sum, subsets-ii, palindrome-partitioning]
+      - day: 3
+        title: "Elevator system; build a trie"
+        level: core
+        note: "Elevator is about the scheduling strategy, not the classes. Implement the trie by hand, you need it on day 6."
+        tasks: [w6-lld-elevator]
+        problems: [implement-trie-prefix-tree]
+      - day: 4
+        title: "Splitwise; wildcard trie search"
+        level: core
+        note: "Splitwise tests modelling and the simplify-debts algorithm. The trie gets a DFS for the wildcard."
+        tasks: [w6-lld-splitwise]
+        problems: [design-add-and-search-words-data-structure]
+      - day: 5
+        catchUp: true
+        title: "Catch up"
+        note: "Finish anything left. Mock 1 is on day 7, so keep today light if you are caught up."
+      - day: 6
+        title: "Unique ID generator; trie plus backtracking"
+        level: stretch
+        note: "Word Search II is Word Search (backtracking) driven by a trie: the week's two patterns in one hard problem."
+        tasks: [w6-hld-id]
+        problems: [word-search, replace-words, word-search-ii]
+      - day: 7
+        title: "Mock 1"
+        level: stretch
+        note: "One DSA and one HLD round, 45 minutes each, out loud. Nothing else today; log your mistakes afterwards."
+        tasks: [w6-mock1]
+
+  - week: 7
+    days:
+      - day: 1
+        title: "Grid DFS; queues and streams"
+        level: warmup
+        note: "Every grid problem is a graph: mark visited, visit four neighbours. Kafka is layer 6, where work goes asynchronous."
+        tasks: [w7-hld-queues]
+        problems: [number-of-islands, max-area-of-island]
+      - day: 2
+        title: "Copy and spread; outbox and CDC"
+        level: core
+        note: "Clone Graph is DFS plus a map; Rotting Oranges is multi-source BFS. The outbox fixes the dual-write bug in yesterday's designs."
+        tasks: [w7-hld-outbox]
+        problems: [clone-graph, rotting-oranges]
+      - day: 3
+        title: "Movie booking with seat holds"
+        level: core
+        note: "Two people, one seat: the locking question in Java. Course Schedule introduces cycles in directed graphs."
+        tasks: [w7-lld-booking]
+        problems: [course-schedule]
+      - day: 4
+        title: "Reverse search, topological order, union-find"
+        level: core
+        note: "Pacific Atlantic and Surrounded Regions both search from the border inwards. Then union-find, the simplest way to merge groups."
+        problems: [pacific-atlantic-water-flow, surrounded-regions, course-schedule-ii, number-of-provinces]
+      - day: 5
+        catchUp: true
+        title: "Catch up"
+        note: "Finish anything left. Two timed designs this weekend; re-read consistent hashing if you are free."
+      - day: 6
+        title: "Key-value store, timed"
+        level: stretch
+        note: "Partitioning, replication and consistency from weeks 5-6 all meet in one design. Union-find problems after."
+        tasks: [w7-hld-kv]
+        problems: [redundant-connection, accounts-merge]
+      - day: 7
+        title: "News feed, timed; Word Ladder"
+        level: stretch
+        note: "Fan-out on write vs read is the whole feed question. Word Ladder is BFS where you build the graph yourself."
+        tasks: [w7-hld-feed]
+        problems: [word-ladder]
+
+  - week: 8
+    days:
+      - day: 1
+        title: "First DP; reliability and observability"
+        level: warmup
+        note: "Write the recurrence in words before code. Reliability is layer 7: SLOs, alerts and what you say when asked 'how do you know it works'."
+        tasks: [w8-hld-reliability]
+        problems: [climbing-stairs, min-cost-climbing-stairs]
+      - day: 2
+        title: "Take it or skip it; Dijkstra; scaling patterns"
+        level: core
+        note: "House Robber is the take-or-skip choice that most 1-D DP reduces to. Network Delay is plain Dijkstra with a heap."
+        tasks: [w8-hld-patterns-rw]
+        problems: [house-robber, network-delay-time]
+      - day: 3
+        title: "Pub-sub message queue"
+        level: core
+        note: "Producers and consumers on threads; you need it for chat and notifications this weekend."
+        tasks: [w8-lld-pubsub]
+        problems: [house-robber-ii]
+      - day: 4
+        title: "Dijkstra variants; snake and ladder"
+        level: core
+        note: "Minimum Effort changes what 'distance' means; Decode Ways is DP with a two-character lookback. Snake and ladder is a quick LLD."
+        tasks: [w8-lld-snake]
+        problems: [path-with-minimum-effort, decode-ways]
+      - day: 5
+        catchUp: true
+        title: "Catch up"
+        note: "Finish anything left. Nothing left? Write the pub-sub class diagram again from memory."
+      - day: 6
+        title: "Chat, timed"
+        level: stretch
+        note: "Chat uses WebSockets (week 2), queues (week 7) and pub-sub (day 3). Coin Change is the unbounded knapsack you will see again."
+        tasks: [w8-hld-chat]
+        problems: [cheapest-flights-within-k-stops, coin-change, longest-palindromic-substring]
+      - day: 7
+        title: "Notifications, timed; first behavioral stories"
+        level: stretch
+        note: "Notifications are fan-out plus retries plus preferences. End the week by writing three stories; they take longer than you expect."
+        tasks: [w8-hld-notify, w8-behavioral]
+        problems: [min-cost-to-connect-all-points, word-break]
+
+  - week: 9
+    days:
+      - day: 1
+        title: "Bits and the first grid DP"
+        level: warmup
+        note: "XOR cancels pairs; n & (n - 1) drops the lowest bit. Unique Paths is the 2-D table every other problem this week builds on."
+        problems: [single-number, number-of-1-bits, counting-bits, unique-paths]
+      - day: 2
+        title: "Real-time, contention and long-running jobs"
+        level: core
+        note: "The densest HLD pattern chapter, the one this week's mock leans on. Week 9 is the heaviest of the plan; days 2-3 run a little long."
+        tasks: [w9-hld-patterns-rt]
+        problems: [reverse-bits, longest-common-subsequence]
+      - day: 3
+        title: "ATM or library; state in DP"
+        level: core
+        note: "The ATM is a state machine again (like the vending machine). Cooldown adds a state to the DP; Coin Change II counts instead of minimising."
+        tasks: [w9-lld-library]
+        problems: [best-time-to-buy-and-sell-stock-with-cooldown, coin-change-ii]
+      - day: 4
+        title: "Food delivery"
+        level: core
+        note: "The biggest LLD problem: three actors and an order lifecycle. Keep the scope small and say so out loud."
+        tasks: [w9-lld-food]
+        problems: [target-sum]
+      - day: 5
+        catchUp: true
+        title: "Catch up"
+        note: "Finish anything left; this week is full, so you will likely need today. Mock 2 is on day 7."
+      - day: 6
+        title: "Typeahead, timed; two-string DP"
+        level: stretch
+        note: "Typeahead is a trie at scale (week 6). Interleaving and Edit Distance are the classic two-string tables; the matrix path is memoised DFS."
+        tasks: [w9-hld-typeahead]
+        problems: [interleaving-string, edit-distance, longest-increasing-path-in-a-matrix]
+      - day: 7
+        title: "Mock 2; stories out loud"
+        level: stretch
+        note: "One LLD round and one HLD round. Afterwards say three behavioral stories out loud while you are still in interview mode."
+        tasks: [w9-mock2, w9-behavioral]
+
+  - week: 10
+    days:
+      - day: 1
+        title: "Mixed set; video streaming"
+        level: core
+        note: "From now on problems come unlabelled and mixed, as in a real interview: name the pattern before you code."
+        tasks: [w10-hld-video]
+        problems: [product-of-array-except-self, longest-consecutive-sequence]
+      - day: 2
+        title: "Mixed set; file sync"
+        level: core
+        note: "File sync is chunking, deduplication and conflict handling. Time-based key-value store is binary search in a design costume."
+        tasks: [w10-hld-dropbox]
+        problems: [container-with-most-water, time-based-key-value-store]
+      - day: 3
+        title: "Mixed set; ticket booking under a flash sale"
+        level: core
+        note: "The flash sale is contention at scale: compare with your week 7 seat holds."
+        tasks: [w10-hld-tickets]
+        problems: [copy-list-with-random-pointer, count-good-nodes-in-binary-tree]
+      - day: 4
+        title: "Mixed set: four mediums, 25 minutes each"
+        level: core
+        note: "A full DSA sitting. Set a timer per problem and move on when it rings; log what you missed."
+        problems: [task-scheduler, partition-labels, longest-increasing-subsequence, rotate-image]
+      - day: 5
+        catchUp: true
+        title: "Catch up"
+        note: "Finish anything left. Pick your two weakest LLD problems for tomorrow from your confidence marks."
+      - day: 6
+        title: "Redo your two weakest LLD problems"
+        level: stretch
+        note: "Timed, from a blank page, without looking at your first attempt. Compare only afterwards."
+        tasks: [w10-lld-redo]
+      - day: 7
+        title: "Two hards, interview conditions"
+        level: stretch
+        note: "45 minutes each, talking out loud. Getting halfway with a clear explanation is a pass in many real loops."
+        problems: [trapping-rain-water, merge-k-sorted-lists]
+
+  - week: 11
+    days:
+      - day: 1
+        title: "Mixed set; ride hailing"
+        level: core
+        note: "Ride hailing is geo-indexing plus matching plus location updates at high write rates."
+        tasks: [w11-hld-ride]
+        problems: [lru-cache, car-fleet]
+      - day: 2
+        title: "Mixed set; payment ledger"
+        level: core
+        note: "Payments test idempotency and double-entry; no hand-waving about money."
+        tasks: [w11-hld-payments]
+        problems: [construct-binary-tree-from-preorder-and-inorder-traversal, jump-game-ii]
+      - day: 3
+        title: "Mixed set; web crawler"
+        level: core
+        note: "The crawler is a distributed BFS with politeness: the graph week at system scale."
+        tasks: [w11-hld-crawler]
+        problems: [minimum-height-trees, partition-equal-subset-sum]
+      - day: 4
+        title: "Redo your weakest LLD problem"
+        level: core
+        note: "Pick the lowest confidence one. Then one DP medium to keep the muscle warm."
+        tasks: [w11-lld-redo]
+        problems: [maximum-product-subarray]
+      - day: 5
+        catchUp: true
+        title: "Catch up"
+        note: "Finish anything left and confirm the time with your colleague for Sunday's loop."
+      - day: 6
+        title: "Warm-up for the loop"
+        level: stretch
+        note: "One medium and two hards, timed. Stop by early evening; tomorrow matters more."
+        problems: [spiral-matrix, find-median-from-data-stream, sliding-window-maximum]
+      - day: 7
+        title: "Mock 3: full loop with a colleague"
+        level: stretch
+        note: "DSA, LLD and HLD back to back, as on the real day. Ask for scores and write down every piece of feedback."
+        tasks: [w11-mock3]
+
+  - week: 12
+    days:
+      - day: 1
+        title: "Cheat sheets; two gentle problems"
+        level: warmup
+        note: "No new topics this week. Build your one-page numbers and trade-offs sheet; keep the problems easy for confidence."
+        tasks: [w12-hld-sheets]
+        problems: [valid-sudoku, palindromic-substrings]
+      - day: 2
+        title: "LLD notes review"
+        level: warmup
+        note: "Redraw three class diagrams from memory, then check them against your notes."
+        tasks: [w12-lld-notes]
+        problems: [set-matrix-zeroes, delete-node-in-a-bst]
+      - day: 3
+        title: "Recognition drill across all patterns"
+        level: core
+        note: "Twenty minutes of naming patterns, then the re-solves the app has due. That is the whole day."
+        tasks: [w12-drill]
+      - day: 4
+        title: "Re-solves only"
+        note: "Only what the app schedules for re-solving. Fix weak spots, learn nothing new."
+      - day: 5
+        catchUp: true
+        title: "Catch up"
+        note: "Finish anything left, then stop early."
+      - day: 6
+        title: "Mock 4: final full loop"
+        level: stretch
+        note: "The last full rehearsal. Compare scores with mock 3 and with your week 1 baselines."
+        tasks: [w12-mock4]
+      - day: 7
+        title: "Rest"
+        note: "Sleep, a walk, at most a glance at your cheat sheet. Rested beats crammed."
