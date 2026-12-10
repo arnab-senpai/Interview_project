@@ -1,7 +1,7 @@
 /**
  * Focus audio, made in the browser with the Web Audio API.
  *
- * Nothing here is a recording: chords, bass, drums, vinyl crackle and rain are
+ * Nothing here is a recording: chords, bass, drums and vinyl crackle are
  * synthesised live from oscillators and noise, so there is no licence to track,
  * nothing to download, and it works on the office VM with no internet.
  *
@@ -12,8 +12,6 @@
  * Pause suspends the AudioContext, which freezes its clock, so play resumes
  * exactly where it stopped and no scheduled note is lost or doubled.
  */
-
-export type Layer = "beats" | "rain";
 
 type Quality = "maj9" | "m9" | "dom9" | "m7" | "maj7" | "dom13";
 const SHAPES: Record<Quality, number[]> = {
@@ -54,10 +52,8 @@ export class FocusAudio {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private beatsBus!: GainNode;
-  private rainBus!: GainNode;
   private keysBus!: GainNode;
   private drumBus!: GainNode;
-  private drumGate!: GainNode;
   private reverbSend!: GainNode;
   private wow!: GainNode;
   private noise!: AudioBuffer;
@@ -65,7 +61,6 @@ export class FocusAudio {
   private timer: number | null = null;
   private rand = mulberry32((Date.now() / 1000) | 0);
 
-  private layers: Record<Layer, boolean> = { beats: true, rain: false };
   private volume = 0.6;
   private playing = false;
 
@@ -86,15 +81,6 @@ export class FocusAudio {
   setVolume(v: number) {
     this.volume = Math.max(0, Math.min(1, v));
     if (this.ctx) this.master.gain.setTargetAtTime(this.gainFor(this.volume), this.ctx.currentTime, 0.08);
-  }
-
-  setLayers(layers: Record<Layer, boolean>) {
-    this.layers = { ...layers };
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    this.beatsBus.gain.setTargetAtTime(layers.beats ? 1 : 0, t, 0.4);
-    this.drumGate.gain.setTargetAtTime(layers.beats ? 1 : 0, t, 0.4);
-    this.rainBus.gain.setTargetAtTime(layers.rain ? 1 : 0, t, 0.6);
   }
 
   /** Must be called from a user gesture (click or key press). */
@@ -149,7 +135,6 @@ export class FocusAudio {
 
     // Beats: everything goes through a warm low-pass and a soft tape saturation.
     this.beatsBus = ctx.createGain();
-    this.beatsBus.gain.value = this.layers.beats ? 1 : 0;
     const warm = ctx.createBiquadFilter();
     warm.type = "lowpass";
     warm.frequency.value = 2600;
@@ -172,10 +157,7 @@ export class FocusAudio {
     const drumTone = ctx.createBiquadFilter();
     drumTone.type = "lowpass";
     drumTone.frequency.value = 9000;
-    const drumGate = ctx.createGain(); // follows the beats layer on/off
-    this.drumBus.connect(drumTone).connect(drumGate).connect(tape);
-    this.drumGate = drumGate;
-    drumGate.gain.value = this.layers.beats ? 1 : 0;
+    this.drumBus.connect(drumTone).connect(tape);
 
     // A small room: convolution with a decaying noise burst.
     const verb = ctx.createConvolver();
@@ -239,31 +221,6 @@ export class FocusAudio {
     hiss.connect(hissHp).connect(hissGain).connect(this.beatsBus);
     hiss.start();
 
-    // Rain: pink noise shaped into a soft, wide wash.
-    this.rainBus = ctx.createGain();
-    this.rainBus.gain.value = this.layers.rain ? 1 : 0;
-    this.rainBus.connect(this.master);
-    const rain = ctx.createBufferSource();
-    rain.buffer = this.pink;
-    rain.loop = true;
-    const rainLp = ctx.createBiquadFilter();
-    rainLp.type = "lowpass";
-    rainLp.frequency.value = 3200;
-    const rainHp = ctx.createBiquadFilter();
-    rainHp.type = "highpass";
-    rainHp.frequency.value = 280;
-    const rainGain = ctx.createGain();
-    rainGain.gain.value = 0.9;
-    rain.connect(rainHp).connect(rainLp).connect(rainGain).connect(this.rainBus);
-    rain.start(0, 2.1);
-    // Gusts: the wash swells and settles over about 20 seconds.
-    const gust = ctx.createOscillator();
-    gust.frequency.value = 0.05;
-    const gustDepth = ctx.createGain();
-    gustDepth.gain.value = 0.25;
-    gust.connect(gustDepth).connect(rainGain.gain);
-    gust.start();
-
     this.nextStep = ctx.currentTime + 0.12;
     this.newTrack();
   }
@@ -285,9 +242,8 @@ export class FocusAudio {
         else if (this.bar % 8 === 0) this.prog = this.pick(PROGRESSIONS);
       }
     }
-    // Rain drops and vinyl crackle are sprinkled in real time.
-    if (this.layers.rain) for (let i = 0; i < 3; i++) if (this.rand() < 0.5) this.drop(ctx.currentTime + this.rand() * 0.06);
-    if (this.layers.beats && this.rand() < 0.35) this.crackle(ctx.currentTime + this.rand() * 0.06);
+    // Vinyl crackle is sprinkled in real time.
+    if (this.rand() < 0.35) this.crackle(ctx.currentTime + this.rand() * 0.06);
   }
 
   private newTrack() {
@@ -484,9 +440,5 @@ export class FocusAudio {
 
   private crackle(t: number) {
     this.noiseHit(t, "highpass", 2500 + this.rand() * 3000, 1, 0.05 + this.rand() * 0.1, 0.004 + this.rand() * 0.006, this.beatsBus);
-  }
-
-  private drop(t: number) {
-    this.noiseHit(t, "bandpass", 1800 + this.rand() * 4200, 4 + this.rand() * 6, 0.05 + this.rand() * 0.12, 0.02 + this.rand() * 0.03, this.rainBus);
   }
 }
