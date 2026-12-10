@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { FocusAudio } from "./lofiEngine";
-import { getFocusPrefs, setFocusPrefs, type FocusPrefs } from "../utils/focusPrefs";
+import { getFocusPrefs, type FocusPrefs } from "../utils/focusPrefs";
 
 /**
  * One player for the whole app. It is created on the first press of Play, so a
@@ -13,11 +13,8 @@ const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
 export async function playFocus() {
-  if (!getFocusPrefs().beats && !getFocusPrefs().rain) setFocusPrefs({ beats: true });
-  const p = getFocusPrefs();
   engine ??= new FocusAudio();
-  engine.setVolume(p.volume);
-  engine.setLayers({ beats: p.beats, rain: p.rain });
+  engine.setVolume(getFocusPrefs().volume);
   playing = true;
   emit();
   try {
@@ -41,8 +38,6 @@ export function toggleFocus() {
 export function applyFocusPrefs(p: FocusPrefs) {
   if (!engine) return;
   engine.setVolume(p.volume);
-  engine.setLayers({ beats: p.beats, rain: p.rain });
-  if (playing && !p.beats && !p.rain) void pauseFocus();
 }
 
 export function useFocusPlaying() {

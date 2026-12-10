@@ -2760,22 +2760,13 @@ svg text.mono,
 .focus-play:hover { background: color-mix(in srgb, var(--accent) 16%, var(--bg-surface-solid)); }
 .focus-play:disabled { opacity: 0.5; cursor: not-allowed; }
 .focus-play kbd { margin-left: auto; font-family: var(--font-mono); font-size: 10px; }
-.focus-play:focus-visible, .focus-switch:focus-visible, .focus-slider-thumb:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.focus-layers { display: flex; gap: 6px; }
-.focus-layers .chip-btn { display: inline-flex; align-items: center; gap: 6px; flex: 1; justify-content: center; }
+.focus-play:focus-visible, .focus-slider-thumb:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .focus-vol { display: flex; align-items: center; gap: 10px; }
 .focus-slider { flex: 1; }
 .focus-slider-control { display: flex; align-items: center; height: 20px; touch-action: none; cursor: pointer; }
 .focus-slider-track { position: relative; width: 100%; height: 4px; border-radius: 99px; background: var(--bg-subtle); }
 .focus-slider-fill { height: 100%; border-radius: 99px; background: var(--accent); }
 .focus-slider-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--bg-surface-solid); border: 2px solid var(--accent); box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.15)); }
-.focus-rule { border: 0; border-top: 1px solid var(--border); margin: 2px 0; }
-.focus-switch-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; cursor: pointer; }
-.focus-switch-label { display: block; font-size: 13px; font-weight: 600; color: var(--ink-primary); margin-bottom: 2px; }
-.focus-switch { flex-shrink: 0; position: relative; width: 34px; height: 20px; margin-top: 2px; border-radius: 99px; border: 1px solid var(--border-strong, var(--border)); background: var(--bg-subtle); padding: 0; cursor: pointer; transition: background 0.15s; }
-.focus-switch[data-checked] { background: var(--accent); border-color: var(--accent); }
-.focus-switch-thumb { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--bg-surface-solid); transition: transform 0.15s; }
-.focus-switch-thumb[data-checked] { transform: translateX(14px); }
 .ambient-field.quiet { opacity: 0.55; transition: opacity 0.4s; }
 /* Beginner lesson blocks (LessonBlocks.tsx) and the Learn / Interview notes switch in GuideView. */
 .guide-layers { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--bg-subtle); border: 1px solid var(--border-soft); margin: 4px 0 2px; }

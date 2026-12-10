@@ -1,28 +1,19 @@
 import { useSyncExternalStore } from "react";
 
-/** Focus-session preferences, remembered per browser. Playback itself never resumes on its own. */
+/** Focus-music preferences, remembered per browser. Playback itself never resumes on its own. */
 export interface FocusPrefs {
   volume: number;
-  beats: boolean;
-  rain: boolean;
-  /** The moving contour background. */
-  ambient: boolean;
 }
 
 const KEY = "systemcraft.focus";
-const DEFAULTS: FocusPrefs = { volume: 0.55, beats: true, rain: false, ambient: false };
+const DEFAULTS: FocusPrefs = { volume: 0.55 };
 
 function read(): FocusPrefs {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return DEFAULTS;
     const p = JSON.parse(raw) as Partial<FocusPrefs>;
-    return {
-      volume: typeof p.volume === "number" ? Math.max(0, Math.min(1, p.volume)) : DEFAULTS.volume,
-      beats: typeof p.beats === "boolean" ? p.beats : DEFAULTS.beats,
-      rain: typeof p.rain === "boolean" ? p.rain : DEFAULTS.rain,
-      ambient: typeof p.ambient === "boolean" ? p.ambient : DEFAULTS.ambient,
-    };
+    return { volume: typeof p.volume === "number" ? Math.max(0, Math.min(1, p.volume)) : DEFAULTS.volume };
   } catch {
     return DEFAULTS;
   }
