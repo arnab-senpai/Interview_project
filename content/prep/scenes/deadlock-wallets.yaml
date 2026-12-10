@@ -1,0 +1,75 @@
+id: deadlock-wallets
+guide: lld-concurrency
+title: "Two transfers, two locks, one cycle"
+grid: [3, 2]
+code: |
+  def transfer_unordered(source, target, amount):
+      with source.lock:              # first lock
+          with target.lock:          # second lock
+              source.balance -= amount
+              target.balance += amount
+
+  def transfer(source, target, amount):
+      first, second = sorted((source, target), key=lambda w: w.id)
+      with first.lock:               # everyone starts with the lower id
+          with second.lock:
+              source.balance -= amount
+              target.balance += amount
+cast:
+  - { id: asha, name: "Asha's thread", note: "X to Y, 100", kind: caller, at: [0, 0] }
+  - { id: ravi, name: "Ravi's thread", note: "Y to X, 50", kind: caller, at: [0, 1] }
+  - { id: x, name: "wallet X lock", note: "free", at: [2, 0] }
+  - { id: y, name: "wallet Y lock", note: "free", at: [2, 1] }
+steps:
+  - say: "Two transfers start at the same moment, in opposite directions. Each wallet has its own lock."
+    note: "Two threads, two locks."
+    code: [1]
+    show: [asha, ravi, x, y]
+    link:
+      - { from: asha, to: x }
+      - { from: asha, to: y }
+      - { from: ravi, to: y }
+      - { from: ravi, to: x }
+    focus: [asha, ravi]
+  - say: "Each takes the lock of the wallet it pays from. Asha holds X, Ravi holds Y."
+    code: [2]
+    send:
+      - { from: asha, to: x, label: "acquire", reply: "ok" }
+      - { from: ravi, to: y, label: "acquire", reply: "ok" }
+    set: { x: "held by Asha", y: "held by Ravi" }
+    focus: [x, y]
+  - say: "Now each asks for its second lock, and each lock is held by the other thread."
+    code: [3]
+    send:
+      - { from: asha, to: y, label: "acquire" }
+      - { from: ravi, to: x, label: "acquire" }
+    set: { asha: "holds X, waits for Y", ravi: "holds Y, waits for X" }
+    focus: [asha, ravi]
+    predict:
+      question: "What happens next?"
+      options:
+        - "One of them gets the lock after a moment"
+        - "Python notices and breaks the tie"
+        - "Both wait forever"
+      answer: 2
+      why: "Asha lets go of X only after she gets Y, and Ravi lets go of Y only after he gets X. The waiting forms a cycle, so nobody ever moves."
+  - say: "A deadlock. Neither thread can go on, and neither will ever release what it holds."
+    note: "Hold one, wait for another, in a cycle."
+    fail: [asha, ravi]
+    focus: [asha, ravi]
+  - say: "The fix: everyone takes locks in one order, lowest wallet id first. Both transfers now start by asking for X. Asha gets it; Ravi waits for X while holding nothing."
+    code: [7, 8, 9]
+    set: { x: "held by Asha", y: "free", asha: "holds X", ravi: "waits for X, holds nothing" }
+    send:
+      - { from: asha, to: x, label: "acquire", reply: "ok" }
+      - { from: ravi, to: x, label: "acquire" }
+    focus: [x]
+  - say: "Asha takes Y, moves the money and releases both. Then Ravi gets X, then Y. No cycle can form, so no deadlock."
+    note: "One global lock order breaks the cycle."
+    code: [10, 11, 12]
+    send:
+      - { from: asha, to: y, label: "acquire", reply: "ok" }
+      - { from: ravi, to: x, label: "acquire", reply: "ok" }
+      - { from: ravi, to: y, label: "acquire", reply: "ok" }
+    set: { x: "free", y: "free", asha: "done", ravi: "done" }
+    focus: [asha, ravi]
