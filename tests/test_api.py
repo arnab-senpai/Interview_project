@@ -342,6 +342,40 @@ def test_note_autosave_counts_once_a_day(isolated_db) -> None:
     assert notes_today() == 1
 
 
+def test_notes_attach_to_guides_problems_and_days(isolated_db) -> None:
+    """A guide, problem or plan day can hold many notes, each with its section and quote; old keyed notes still work."""
+    from backend.app.routers import notes as notes_router
+
+    user = _register("margin_dev")["user"]
+    create = lambda **kw: notes_router.create_note(notes_router.NoteCreateIn.model_validate(kw), user=user)["note"]
+
+    a = create(sourceKind="guide", sourceId="dsa-sliding-window", anchor="sec-template", quote="shrink from the left", contentMd="while, not if")
+    b = create(sourceKind="guide", sourceId="dsa-sliding-window", contentMd="second thought")
+    create(sourceKind="problem", sourceId="group-anagrams", contentMd="sorted key")
+    create(sourceKind="day", sourceId="w1d3", contentMd="")
+    assert a["topicId"] != b["topicId"] and a["topicId"].startswith("note-")
+    assert a["anchor"] == "sec-template" and a["quote"] == "shrink from the left"
+
+    on_guide = notes_router.list_notes(source_kind="guide", source_id="dsa-sliding-window", user=user)["notes"]
+    assert {n["topicId"] for n in on_guide} == {a["topicId"], b["topicId"]}
+    assert len(notes_router.list_notes(source_kind="problem", user=user)["notes"]) == 1
+
+    # Editing a note by its key keeps where it came from.
+    edited = notes_router.save_note(a["topicId"], notes_router.NoteSaveIn.model_validate({"title": "t", "contentMd": "while!"}), user=user)["note"]
+    assert (edited["sourceKind"], edited["sourceId"], edited["anchor"]) == ("guide", "dsa-sliding-window", "sec-template")
+
+    # The older lesson drawer still keys a note by topic, and it is labelled as such.
+    old = notes_router.save_note("outbox-and-cdc", notes_router.NoteSaveIn.model_validate({"contentMd": "x"}), user=user)["note"]
+    assert (old["sourceKind"], old["sourceId"]) == ("topic", "outbox-and-cdc")
+    loose = notes_router.save_note("scratch-1", notes_router.NoteSaveIn.model_validate({"contentMd": "y"}), user=user)["note"]
+    assert (loose["sourceKind"], loose["sourceId"]) == ("loose", None)
+
+    with pytest.raises(HTTPException):
+        create(sourceKind="guide", contentMd="no source id")
+    with pytest.raises(HTTPException):
+        create(sourceKind="nowhere", sourceId="x")
+
+
 def test_legacy_db_migration_preserves_guest_progress(tmp_path: Path) -> None:
     """A pre-Alembic, single-user SQLite file is upgraded and then adopted by Alembic."""
     import sqlite3

@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { Check, ExternalLink, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Route } from "../router";
+import { NotesSheetButton } from "./notes/NotesSheetButton";
 import { prepApi, type MistakeTag, type PrepConfidence, type PrepProblem, type PrepResult, type PrepTask } from "../api/prep";
 
 /** Shared pieces of the 12-week plan: problem rows with the attempt dialog, task rows, labels. */
@@ -190,6 +191,12 @@ export function ProblemRow({ p, tags, onLogged, note }: { p: PrepProblem; tags: 
             {status}
           </span>
         )}
+        <NotesSheetButton
+          kind="problem"
+          sourceId={p.id}
+          sourceTitle={p.title}
+          emptyHint="What was the trick, and what would you tell yourself before the re-solve?"
+        />
         <LogAttemptButton p={p} tags={tags} onLogged={onLogged} />
       </div>
     </motion.li>

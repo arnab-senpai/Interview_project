@@ -2,6 +2,23 @@ import React from "react";
 import { renderInlineCode } from "./format";
 
 function renderInlineFormatting(line: string): React.ReactNode {
+  // ==highlight== (written by the note editor) wraps whatever formatting is inside it.
+  if (line.includes("==")) {
+    const parts = line.split(/(==[^=]+==)/g);
+    if (parts.length > 1) {
+      return parts.map((seg, i) =>
+        seg.startsWith("==") && seg.endsWith("==") && seg.length > 4 ? (
+          <mark key={i}>{renderBoldAndCode(seg.slice(2, -2))}</mark>
+        ) : (
+          <React.Fragment key={i}>{renderBoldAndCode(seg)}</React.Fragment>
+        ),
+      );
+    }
+  }
+  return renderBoldAndCode(line);
+}
+
+function renderBoldAndCode(line: string): React.ReactNode {
   // Handle **bold** and `inline code` cleanly via safe React elements
   const boldParts = line.split(/(\*\*[^*]+\*\*)/g);
   return boldParts.map((seg, i) => {
@@ -280,11 +297,16 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
       }
       blocks.push(
         <ul key={`ul-${i}`} style={{ margin: "6px 0 8px 18px", padding: 0, fontSize: 13, lineHeight: 1.6 }}>
-          {items.map((item, idx) => (
-            <li key={idx} style={{ marginBottom: 3 }}>
-              {renderInlineFormatting(item)}
-            </li>
-          ))}
+          {items.map((item, idx) => {
+            // A checklist item from the note editor: "- [ ] text" or "- [x] text".
+            const task = /^\[([ xX])\]\s+/.exec(item);
+            return (
+              <li key={idx} style={{ marginBottom: 3 }} data-task={task ? (task[1] === " " ? "open" : "done") : undefined}>
+                {task && <span aria-hidden>{task[1] === " " ? "☐ " : "☑ "}</span>}
+                {renderInlineFormatting(task ? item.slice(task[0].length) : item)}
+              </li>
+            );
+          })}
         </ul>
       );
       continue;

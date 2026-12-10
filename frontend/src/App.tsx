@@ -192,7 +192,7 @@ export function App() {
         setSearchOpen((prev) => !prev);
         return;
       }
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement)?.isContentEditable) return;
       if (e.key === "?") {
         setShortcutsOpen((prev) => !prev);
       } else if (e.key.toLowerCase() === "m" && !e.ctrlKey && !e.metaKey && !e.altKey && !isPlayground) {

@@ -8,6 +8,7 @@ backend/app/db/engine.py). Alembic owns the schema: init_db() runs
 from __future__ import annotations
 
 import json
+import secrets
 import sqlite3
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -361,23 +362,38 @@ def _serialize_note(r: Any) -> dict[str, Any]:
         "contentMd": r["content_md"],
         "tags": json.loads(r["tags_json"]),
         "pinned": bool(r["pinned"]),
+        "sourceKind": r["source_kind"],
+        "sourceId": r["source_id"],
+        "anchor": r["anchor"],
+        "quote": r["quote"],
         "createdAt": r["created_at"],
         "updatedAt": r["updated_at"],
     }
 
 
-def list_user_notes(user_id: str, topic_id: str | None = None, q: str = "") -> list[dict[str, Any]]:
+NOTE_SOURCE_KINDS = ("guide", "problem", "day", "topic", "loose")
+
+
+def list_user_notes(
+    user_id: str,
+    topic_id: str | None = None,
+    q: str = "",
+    source_kind: str | None = None,
+    source_id: str | None = None,
+) -> list[dict[str, Any]]:
+    sql = "SELECT * FROM user_notes WHERE user_id = ?"
+    args: list[Any] = [user_id]
+    if topic_id:
+        sql += " AND topic_id = ?"
+        args.append(topic_id)
+    if source_kind:
+        sql += " AND source_kind = ?"
+        args.append(source_kind)
+    if source_id:
+        sql += " AND source_id = ?"
+        args.append(source_id)
     with get_conn() as conn:
-        if topic_id:
-            rows = conn.execute(
-                "SELECT * FROM user_notes WHERE user_id = ? AND topic_id = ? ORDER BY pinned DESC, updated_at DESC",
-                (user_id, topic_id),
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                "SELECT * FROM user_notes WHERE user_id = ? ORDER BY pinned DESC, updated_at DESC",
-                (user_id,),
-            ).fetchall()
+        rows = conn.execute(sql + " ORDER BY pinned DESC, updated_at DESC", tuple(args)).fetchall()
     notes = [_serialize_note(r) for r in rows]
     query = q.strip().lower()
     if query:
@@ -418,8 +434,9 @@ def upsert_user_note(
         ).fetchone()
         conn.execute(
             """
-            INSERT INTO user_notes (user_id, topic_id, title, content_md, tags_json, pinned, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO user_notes (user_id, topic_id, title, content_md, tags_json, pinned, created_at, updated_at,
+                                    source_kind, source_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(user_id, topic_id) DO UPDATE SET
                 title = excluded.title,
                 content_md = excluded.content_md,
@@ -427,7 +444,8 @@ def upsert_user_note(
                 pinned = excluded.pinned,
                 updated_at = excluded.updated_at
             """,
-            (user_id, topic_id, title.strip() or topic_id, content_md, json.dumps(clean_tags), int(pinned), now, now),
+            (user_id, topic_id, title.strip() or topic_id, content_md, json.dumps(clean_tags), int(pinned), now, now,
+             *(("loose", None) if topic_id.startswith(("scratch-", "note-")) else ("topic", topic_id))),
         )
         row = conn.execute(
             "SELECT * FROM user_notes WHERE user_id = ? AND topic_id = ?",
@@ -438,6 +456,42 @@ def upsert_user_note(
     if content_md.strip() and (before is None or before["content_md"] != content_md):
         if before is None or not before["content_md"].strip() or _local_date(user_id, before["updated_at"]) != today:
             record_daily_activity(user_id, "note")
+    assert row is not None
+    return _serialize_note(row)
+
+
+def create_user_note(
+    user_id: str,
+    source_kind: str,
+    source_id: str | None,
+    anchor: str | None,
+    quote: str | None,
+    title: str,
+    content_md: str,
+    tags: list[str],
+) -> dict[str, Any]:
+    """A new note about a guide section, a problem, a plan day or nothing in particular.
+
+    Its topic_id is a fresh random key, so one source can hold any number of notes.
+    """
+    if source_kind not in NOTE_SOURCE_KINDS:
+        raise ValueError(f"unknown note source {source_kind!r}")
+    key = f"note-{secrets.token_hex(8)}"
+    now = utc_now_iso()
+    clean_tags = sorted({t.strip() for t in tags if t.strip()})
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO user_notes (user_id, topic_id, title, content_md, tags_json, pinned, created_at, updated_at,
+                                    source_kind, source_id, anchor, quote)
+            VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
+            """,
+            (user_id, key, title.strip(), content_md, json.dumps(clean_tags), now, now,
+             source_kind, source_id if source_kind != "loose" else None, anchor or None, (quote or "").strip() or None),
+        )
+        row = conn.execute("SELECT * FROM user_notes WHERE user_id = ? AND topic_id = ?", (user_id, key)).fetchone()
+    if content_md.strip():
+        record_daily_activity(user_id, "note")
     assert row is not None
     return _serialize_note(row)
 

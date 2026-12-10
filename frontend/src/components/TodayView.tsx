@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { NotesSheetButton } from "./notes/NotesSheetButton";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, BookOpen, CalendarDays, CheckCircle2, Clock, Dumbbell, NotebookPen, RefreshCw, Sunrise, Target } from "lucide-react";
 import { api, type StreakSummary } from "../api/client";
@@ -471,9 +472,20 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                   </li>
                   <li>
                     <span>One line in your notes: what you would tell yourself tomorrow.</span>
-                    <button className="btn-secondary prep-log-btn" onClick={() => actions.onNavigate({ name: "notes" })}>
-                      Notes
-                    </button>
+                    {today.day ? (
+                      <NotesSheetButton
+                        kind="day"
+                        sourceId={`w${today.day.week}d${today.day.day}`}
+                        sourceTitle={`Week ${today.day.week}, day ${today.day.day}: ${today.day.title}`}
+                        label="Note"
+                        startOpen
+                        emptyHint="What clicked today, and what to tell yourself tomorrow."
+                      />
+                    ) : (
+                      <button className="btn-secondary prep-log-btn" onClick={() => actions.onNavigate({ name: "notes" })}>
+                        Notes
+                      </button>
+                    )}
                   </li>
                   <li>
                     <span>Five-minute pattern drill, if you have energy left.</span>
