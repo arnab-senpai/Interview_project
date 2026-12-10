@@ -50,11 +50,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({ open, onClose, onSelec
   }, [open]);
 
   // The path is the source of truth for chapter names; the older search index still has the v1 titles.
+  // Its guide and design rows are already in the plan items above.
   useEffect(() => {
     if (!open || chapters.length) return;
     api
       .getPath("start-here")
-      .then((p) => setChapters(p.stages.flatMap((s) => s.chapters).filter((c) => c.available)))
+      .then((p) => setChapters(p.stages.flatMap((s) => s.chapters).filter((c) => c.available && c.format === "v2")))
       .catch(() => undefined);
   }, [open]);
 

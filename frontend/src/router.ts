@@ -16,12 +16,12 @@ import { useCallback, useEffect, useState } from "react";
  *   /learn/:topicId[/:stepKey]     a chapter, optionally at one step
  *   /welcome, /check/*, /drill/*   the retired guided flow: they open Plan or Practice
  *   /review[/all]                  due cards, or every card and quiz (?topic= filters to one chapter)
- *   /library[/:tab]                dsa | lld | designs, plus extras topics | reading | playground (hld goes to /learn)
+ *   /library[/:tab]                dsa | lld | designs, plus extras reading | playground (hld and the old topics shelf go to /learn)
  *   /library/designs/:id           one guided design (case study)
  *   /library/playground/:lessonId  the simulator on one lesson
  *   /notes, /feedback
  */
-export type LibraryTab = "dsa" | "lld" | "topics" | "designs" | "reading" | "playground";
+export type LibraryTab = "dsa" | "lld" | "designs" | "reading" | "playground";
 
 export type Route =
   | { name: "today" }
@@ -39,7 +39,7 @@ export type Route =
   | { name: "notes" }
   | { name: "feedback" };
 
-const LIBRARY_TABS: LibraryTab[] = ["dsa", "lld", "topics", "designs", "reading", "playground"];
+const LIBRARY_TABS: LibraryTab[] = ["dsa", "lld", "designs", "reading", "playground"];
 
 export function parseRoute(pathname: string, search = ""): Route {
   const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
@@ -65,7 +65,7 @@ export function parseRoute(pathname: string, search = ""): Route {
       return { name: "review", topicId, all: a === "all" };
     }
     case "library": {
-      if (a === "hld") return { name: "learn" };
+      if (a === "hld" || a === "topics") return { name: "learn" };
       const tab = (LIBRARY_TABS as string[]).includes(a ?? "") ? (a as LibraryTab) : "dsa";
       return { name: "library", tab, id: b };
     }

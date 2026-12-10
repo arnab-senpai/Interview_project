@@ -195,12 +195,20 @@ def lint_graph(topics: list[CompiledTopic], v1_ids: Iterable[str]) -> list[str]:
 
     paths, path_errors = load_paths()
     errors.extend(path_errors)
+    from backend.app.content.prep import load_prep
+
+    prep = load_prep()
     for p in paths:
         numbers = [e.number for s in p.stages for e in s.chapters]
         if len(numbers) != len(set(numbers)):
             errors.append(f"path {p.id}: chapter numbers repeat")
         for s in p.stages:
             for e in s.chapters:
+                if e.link:
+                    kind, ref = e.link
+                    if ref not in (prep.guides if kind == "guide" else prep.designs):
+                        errors.append(f"path {p.id}: chapter {e.number} links {kind} {ref!r}, which does not exist")
+                    continue
                 if e.status == "planned":
                     if e.topic in v2:
                         errors.append(f"path {p.id}: chapter {e.number} is marked planned but {e.topic!r} exists; drop status")
@@ -216,7 +224,7 @@ def lint_graph(topics: list[CompiledTopic], v1_ids: Iterable[str]) -> list[str]:
                 from backend.app.content.placement_pool import pool
 
                 for e in s.chapters:
-                    if e.status == "ready" and e.topic in v2 and not pool(v2[e.topic].public):
+                    if not e.link and e.status == "ready" and e.topic in v2 and not pool(v2[e.topic].public):
                         errors.append(
                             f"path {p.id}: stage {s.id} has a test-out but chapter {e.number} has no quiz or predict check to ask"
                         )

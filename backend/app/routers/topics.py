@@ -8,6 +8,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from backend.app.content.prep import get_prep
 from backend.app.db.database import EVENT_KINDS, block_states, insert_attempt, insert_events, record_block_views, unit_statuses
 from backend.app.services import review
 from backend.app.services.auth import require_user
@@ -172,6 +173,20 @@ def path_view(user_id: str, path_id: str) -> dict[str, Any] | None:
                 "title": entry.title,
                 "note": entry.note,
             }
+            if entry.link:
+                kind, ref = entry.link
+                prep = get_prep()
+                item = prep.guides[ref].meta if kind == "guide" and ref in prep.guides else prep.designs.get(ref) if kind == "design" else None
+                if item is None:  # the path lint catches this; never break the page over it
+                    row.update({"summary": None, "format": "planned", "legacy": False, "available": False, "minutes": None,
+                                "status": "planned"})
+                else:
+                    # Progress for plan content is the plan's (tasks ticked, write-ups graded), not block progress here.
+                    row.update({"summary": entry.summary or (item.summary if kind == "guide" else None), "format": kind,
+                                "legacy": False, "available": True, "minutes": item.minutes, "status": "linked",
+                                "linkId": ref})
+                chapters.append(row)
+                continue
             if pub is None:
                 row.update({"summary": None, "format": "planned", "legacy": False, "available": False, "minutes": None,
                             "status": "planned"})

@@ -2,7 +2,7 @@
   "id": "idempotency-and-circuit-breakers",
   "track": "hld",
   "category": "patterns",
-  "layer": 7,
+  "layer": 3,
   "title": "Idempotency Keys, Circuit Breakers & Backoff Jitter",
   "subtitle": "Preventing duplicate charges and cascading retry storms",
   "difficulty": "Mid",

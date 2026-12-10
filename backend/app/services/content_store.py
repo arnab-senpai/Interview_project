@@ -36,7 +36,7 @@ class ContentStore:
         for p in paths:
             for stage in p.stages:
                 for entry in stage.chapters:
-                    ct = self.topics.get(entry.topic)
+                    ct = None if entry.link else self.topics.get(entry.topic)
                     if ct and ct.public.get("legacy") and "originalTitle" not in ct.public:
                         ct.public["originalTitle"] = ct.public["title"]
                         ct.public["title"] = entry.title

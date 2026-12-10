@@ -56,7 +56,7 @@ def start(user_id: str, content: Any, path_id: str, stage_id: str) -> dict[str, 
         raise HTTPException(status_code=404, detail=f"Stage '{stage_id}' not found")
     if not stage.stageCheck:
         raise HTTPException(status_code=400, detail="This stage has no test-out")
-    units = [e.topic for e in stage.chapters if e.status == "ready" and content.public(e.topic)]
+    units = [e.topic for e in stage.chapters if not e.link and e.status == "ready" and content.public(e.topic)]
     done = _done_topics(user_id, content, units)
     todo = [t for t in units if t not in done]
     if not todo:

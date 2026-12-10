@@ -227,7 +227,9 @@ export interface PathChapter {
   topicId: string;
   title: string;
   summary?: string;
-  format: "v2" | "v1" | "planned";
+  /** "guide" and "design": the chapter is plan content (a prep guide or a timed design), opened by linkId. */
+  format: "v2" | "v1" | "planned" | "guide" | "design";
+  linkId?: string;
   available: boolean;
   minutes?: number;
   status: string;

@@ -28,6 +28,7 @@ import type { HldModuleItem, LessonIndexItem, TopicProgress } from "../api/clien
 import type { HldExplorerLesson, TraceStep } from "../types/hld";
 import { renderInlineCode, truncateText } from "../utils/format";
 import { TARGET_UTILIZATION, computeTopologyTelemetry, formatCompactRps } from "../utils/telemetry";
+import { levelLabel } from "../copy";
 import { DeepDiveDrawer } from "./DeepDiveDrawer";
 import { IsometricCanvas, type PlaybackState } from "./IsometricCanvas";
 import { NotesDrawer } from "./NotesDrawer";
@@ -1185,7 +1186,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                     ? "SIMULATION COMPLETE"
                     : playbackState !== "idle" && currentStep
                       ? `ACTIVE HOP #${activeStepIdx + 1} · ${truncateText(currentStep.phaseTitle, 20)}`
-                      : `${activeLesson.difficulty} · OVERVIEW`}
+                      : `${levelLabel(activeLesson.difficulty)} · OVERVIEW`}
               </span>
               <button
                 onClick={() => setRightCardCollapsed(true)}

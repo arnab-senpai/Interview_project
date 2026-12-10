@@ -129,6 +129,9 @@ interface ChapterViewProps {
   onOpenSandbox?: (lessonId: string) => void;
   /** Open another chapter (the next one on the path). */
   onOpenChapter?: (topicId: string) => void;
+  /** The next chapter on the path can be plan content: a prep guide or a timed design. */
+  onOpenGuide?: (guideId: string) => void;
+  onOpenDesign?: (designId: string) => void;
   /** Open review filtered to this chapter. */
   onOpenReview?: (topicId: string) => void;
   /** Guests see "Save your progress" on the end screen. */
@@ -167,6 +170,8 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
   onBack,
   onOpenSandbox,
   onOpenChapter,
+  onOpenGuide,
+  onOpenDesign,
   onOpenReview,
   isGuest,
   onSaveProgress,
@@ -183,7 +188,7 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
   const [numbersOpen, setNumbersOpen] = useState<boolean>(readNumbersOpen);
   const [moreInputs, setMoreInputs] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
-  const [nextChapter, setNextChapter] = useState<{ topicId: string; number: number; title: string } | null>(null);
+  const [nextChapter, setNextChapter] = useState<{ topicId: string; number: number; title: string; format: string; linkId?: string } | null>(null);
   const [chapterNumber, setChapterNumber] = useState<number | null>(null);
   const [reviewAdded, setReviewAdded] = useState<number | null>(null);
   const mainRef = useRef<HTMLDivElement>(null);
@@ -226,16 +231,25 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
       .then((p) => {
         if (cancelled) return;
         const all = p.stages.flatMap((s) => s.chapters);
-        const i = all.findIndex((c) => c.topicId === topicId);
+        // Linked rows (guides, designs) have their own ids; only a topic row can be this chapter.
+        const i = all.findIndex((c) => c.topicId === topicId && c.format !== "guide" && c.format !== "design");
         setChapterNumber(i >= 0 ? all[i].number : null);
         const next = i >= 0 ? all.slice(i + 1).find((c) => c.available) : undefined;
-        setNextChapter(next ? { topicId: next.topicId, number: next.number, title: next.title } : null);
+        setNextChapter(next ? { topicId: next.topicId, number: next.number, title: next.title, format: next.format, linkId: next.linkId } : null);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
   }, [topicId]);
+
+  const nextOpen = !nextChapter
+    ? null
+    : nextChapter.format === "guide"
+    ? onOpenGuide && nextChapter.linkId ? () => onOpenGuide(nextChapter.linkId!) : null
+    : nextChapter.format === "design"
+    ? onOpenDesign && nextChapter.linkId ? () => onOpenDesign(nextChapter.linkId!) : null
+    : onOpenChapter ? () => onOpenChapter(nextChapter.topicId) : null;
 
   const steps = useMemo(() => (topic ? buildSteps(topic) : []), [topic]);
   const designSteps = useMemo(() => steps.filter((s) => s.key.startsWith("design-")), [steps]);
@@ -570,8 +584,8 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
                     <CheckCircle2 size={13} /> Check yourself
                   </button>
                 )}
-                {nextChapter && onOpenChapter ? (
-                  <button className="btn-primary" onClick={() => onOpenChapter(nextChapter.topicId)}>
+                {nextOpen && nextChapter ? (
+                  <button className="btn-primary" onClick={nextOpen}>
                     Next: {nextChapter.number}. {nextChapter.title} <ArrowRight size={13} />
                   </button>
                 ) : (

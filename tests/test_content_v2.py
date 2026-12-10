@@ -225,8 +225,9 @@ def test_attempts_grade_on_the_server_and_track_progress(client: TestClient) -> 
     assert path["continueTopicId"] == "how-to-approach-a-design-question"
     ch2 = path["stages"][0]["chapters"][1]
     assert ch2["topicId"] == tid and ch2["status"] == "in_progress"
-    planned = [c for s in path["stages"] for c in s["chapters"] if c["format"] == "planned"]
-    assert planned and all(not c["available"] for c in planned)
+    linked = [c for s in path["stages"] for c in s["chapters"] if c["format"] in ("guide", "design")]
+    assert linked and all(c["available"] and c["linkId"] for c in linked)
+    assert not [c for s in path["stages"] for c in s["chapters"] if c["format"] == "planned"]
 
 
 def test_a_pass_survives_a_grading_version_bump_as_recheck(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
