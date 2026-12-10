@@ -273,7 +273,7 @@ def test_guides_load_and_their_code_runs(client: TestClient) -> None:
 
     content = load_prep()
     assert {"dsa-arrays-hashing", "dsa-two-pointers", "dsa-sliding-window", "dsa-stack", "lld-solid",
-            "lld-problem-template", "lld-vending-machine", "dsa-trees", "dsa-bst", "lld-lru-cache",
+            "lld-problem-template", "lld-vending-machine", "dsa-trees", "dsa-bst", "lld-lru-cache", "lld-wrappers", "lld-state-template", "lld-commands-trees",
             "dsa-heap", "dsa-intervals", "dsa-greedy", "lld-concurrency", "lld-thread-safe-rate-limiter",
             "dsa-backtracking", "dsa-trie", "lld-elevator", "lld-splitwise", "hld-cap-pacelc",
             "dsa-graphs", "dsa-union-find", "lld-movie-booking", "dsa-shortest-paths", "dsa-dp-1d",

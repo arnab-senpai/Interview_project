@@ -68,7 +68,9 @@ weeks:
     focus: Trees and BSTs; structural and behavioural patterns; service tier and caching
     dsaTarget: 12
     tasks:
-      - { id: w4-lld-structural, track: lld, kind: study, title: "Structural and behavioural patterns: decorator, adapter, state, command, chain of responsibility", minutes: 90, guideId: lld-structural-behavioural }
+      - { id: w4-lld-wrappers, track: lld, kind: study, title: "Wrapper patterns: decorator, adapter, proxy, facade", minutes: 60, guideId: lld-wrappers }
+      - { id: w4-lld-state-template, track: lld, kind: study, title: "State and template method", minutes: 40, guideId: lld-state-template }
+      - { id: w4-lld-commands-trees, track: lld, kind: study, title: "Command, chain of responsibility, composite, iterator", minutes: 60, guideId: lld-commands-trees }
       - { id: w4-lld-lru, track: lld, kind: problem, title: "LRU cache", minutes: 60, guideId: lld-lru-cache }
       - { id: w4-hld-service, track: hld, kind: study, title: "Layer 3: stateless services, retries, idempotency, circuit breakers", minutes: 60, topicId: idempotency-and-circuit-breakers }
       - { id: w4-hld-cache, track: hld, kind: study, title: "Layer 4: caching and the stampede", minutes: 60, topicId: caching-and-stampede }
