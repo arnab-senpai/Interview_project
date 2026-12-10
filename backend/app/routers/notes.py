@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from backend.app.db.database import delete_user_note, get_user_note, list_user_notes, upsert_user_note
+from backend.app.db.database import (
+    NOTE_SOURCE_KINDS,
+    create_user_note,
+    delete_user_note,
+    get_user_note,
+    list_user_notes,
+    upsert_user_note,
+)
 from backend.app.services.auth import require_user
 
 router = APIRouter(prefix="/api/notes", tags=["notes"], dependencies=[Depends(require_user)])
@@ -25,13 +34,49 @@ class NoteSaveIn(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class NoteCreateIn(BaseModel):
+    source_kind: str = Field(default="loose", alias="sourceKind")
+    source_id: str | None = Field(default=None, max_length=120, alias="sourceId")
+    anchor: str | None = Field(default=None, max_length=160)
+    quote: str | None = Field(default=None, max_length=600)
+    title: str = Field(default="", max_length=140)
+    content_md: str = Field(default="", max_length=60000, alias="contentMd")
+    tags: list[str] = Field(default_factory=list)
+
+    model_config = {"populate_by_name": True}
+
+
 @router.get("")
 def list_notes(
-    topic_id: str | None = Query(default=None),
-    q: str = Query(default=""),
+    topic_id: Annotated[str | None, Query()] = None,
+    q: Annotated[str, Query()] = "",
+    source_kind: Annotated[str | None, Query(alias="sourceKind")] = None,
+    source_id: Annotated[str | None, Query(alias="sourceId")] = None,
     user: dict = Depends(require_user),
 ) -> dict:
-    return {"notes": list_user_notes(_uid(user), topic_id=topic_id, q=q)}
+    return {
+        "notes": list_user_notes(_uid(user), topic_id=topic_id, q=q, source_kind=source_kind, source_id=source_id)
+    }
+
+
+@router.post("", status_code=201)
+def create_note(payload: NoteCreateIn, user: dict = Depends(require_user)) -> dict:
+    """Start a note about a guide (optionally one section of it), a problem, a plan day, or nothing in particular."""
+    if payload.source_kind not in NOTE_SOURCE_KINDS:
+        raise HTTPException(status_code=422, detail=f"sourceKind must be one of {', '.join(NOTE_SOURCE_KINDS)}")
+    if payload.source_kind != "loose" and not (payload.source_id or "").strip():
+        raise HTTPException(status_code=422, detail="sourceId is required unless the note is loose")
+    note = create_user_note(
+        _uid(user),
+        source_kind=payload.source_kind,
+        source_id=(payload.source_id or "").strip() or None,
+        anchor=payload.anchor,
+        quote=payload.quote,
+        title=payload.title,
+        content_md=payload.content_md,
+        tags=payload.tags,
+    )
+    return {"note": note}
 
 
 @router.get("/{topic_id}")
@@ -48,6 +93,10 @@ def get_note(topic_id: str, user: dict = Depends(require_user)) -> dict:
             "contentMd": "",
             "tags": [],
             "pinned": False,
+            "sourceKind": "topic",
+            "sourceId": topic_id,
+            "anchor": None,
+            "quote": None,
             "createdAt": "",
             "updatedAt": "",
         },

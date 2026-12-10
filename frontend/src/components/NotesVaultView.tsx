@@ -122,7 +122,9 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
     });
   };
 
-  const source = (topicId: string) => (topicId.startsWith("scratch-") ? null : topicMetaById[topicId]?.title ?? topicId);
+  const KIND_LABEL: Partial<Record<StudyNote["sourceKind"], string>> = { guide: "Guide", problem: "Problem", day: "Plan day" };
+  const source = (n: StudyNote) =>
+    n.sourceKind === "topic" ? topicMetaById[n.topicId]?.title ?? n.topicId : KIND_LABEL[n.sourceKind] ?? null;
   const linked = draft ? topicMetaById[draft.topicId] : undefined;
 
   return (
@@ -158,7 +160,7 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
               </p>
             )}
             {filtered.map((n) => {
-              const from = source(n.topicId);
+              const from = source(n);
               const preview = notePreview(n.contentMd, 120);
               return (
                 <button

@@ -133,9 +133,17 @@ export interface StudyNote {
   contentMd: string;
   tags: string[];
   pinned: boolean;
+  /** What the note is about: a guide (sourceId = guide id, anchor = section heading id), a problem, a plan day, an older lesson or case study ("topic"), or nothing ("loose"). */
+  sourceKind: NoteSourceKind;
+  sourceId: string | null;
+  anchor: string | null;
+  /** The text the note was written about, when it began as a highlight. */
+  quote: string | null;
   createdAt: string;
   updatedAt: string;
 }
+
+export type NoteSourceKind = "guide" | "problem" | "day" | "topic" | "loose";
 
 export interface HldModuleItem {
   id: string;
@@ -581,10 +589,12 @@ export const api = {
       method: "DELETE",
     }),
   getStreak: () => fetchJson<StreakSummary>("/api/progress/streak"),
-  listNotes: (params?: { topicId?: string; q?: string }) => {
+  listNotes: (params?: { topicId?: string; q?: string; sourceKind?: NoteSourceKind; sourceId?: string }) => {
     const qs = new URLSearchParams();
     if (params?.topicId) qs.set("topic_id", params.topicId);
     if (params?.q) qs.set("q", params.q);
+    if (params?.sourceKind) qs.set("sourceKind", params.sourceKind);
+    if (params?.sourceId) qs.set("sourceId", params.sourceId);
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return fetchJson<{ notes: StudyNote[] }>(`/api/notes${suffix}`);
   },
@@ -598,6 +608,16 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
+  createNote: (body: {
+    sourceKind: NoteSourceKind;
+    sourceId?: string | null;
+    anchor?: string | null;
+    quote?: string | null;
+    title?: string;
+    contentMd?: string;
+    tags?: string[];
+  }) =>
+    fetchJson<{ note: StudyNote }>("/api/notes", { method: "POST", body: JSON.stringify(body) }),
   deleteNote: (topicId: string) =>
     fetchJson<{ deleted: boolean; topicId: string }>(`/api/notes/${encodeURIComponent(topicId)}`, {
       method: "DELETE",

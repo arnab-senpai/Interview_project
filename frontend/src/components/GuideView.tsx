@@ -1,7 +1,10 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
-import { ArrowLeft, Clock, Target, X } from "lucide-react";
+import { ArrowLeft, Clock, NotebookPen, Target, X } from "lucide-react";
+import { api, type StudyNote } from "../api/client";
+import { SourceNotes, type NoteRequest } from "./notes/SourceNotes";
+import { SelectionNoteButton } from "./notes/SelectionNoteButton";
 import { prepApi, type MistakeTag, type PrepGuide, type PrepProblem } from "../api/prep";
 import { extractFigures, headingId, renderMarkdown, type Figure } from "../utils/markdown";
 import { saveLastRead } from "../utils/lastRead";
@@ -114,7 +117,13 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
   const xwide = useWide("(min-width: 1280px)");
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: "systemcraft-guide-split", storage: safeStorage });
   const figLayout = useDefaultLayout({ id: "systemcraft-guide-figures", storage: safeStorage });
-  const [paneTab, setPaneTab] = useState<"figures" | "apply">("figures");
+  const [paneTab, setPaneTab] = useState<"figures" | "apply" | "notes">("figures");
+  // Notes on this guide: the list (for counts in the outline), a request to start one, and the sheet on smaller screens.
+  const [notes, setNotes] = useState<StudyNote[]>([]);
+  const [noteReq, setNoteReq] = useState<NoteRequest | null>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const clearNoteReq = useCallback(() => setNoteReq(null), []);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const [flash, setFlash] = useState<number | null>(null);
   // A figure chip picked in the text shows its section's figures until the reader moves to another section.
   const [focusSection, setFocusSection] = useState<number | null>(null);
@@ -147,6 +156,14 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     },
     [],
   );
+
+  useEffect(() => {
+    setNotes([]);
+    api.listNotes({ sourceKind: "guide", sourceId: guideId }).then(
+      (r) => setNotes(r.notes),
+      () => undefined,
+    );
+  }, [guideId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -241,6 +258,16 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     document.getElementById(headingId(sections[i]))?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  const notesBySection = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const n of notes) if (n.anchor) m.set(n.anchor, (m.get(n.anchor) ?? 0) + 1);
+    return m;
+  }, [notes]);
+  const sectionName = useCallback(
+    (anchor: string) => sections.find((s) => headingId(s) === anchor),
+    [sections],
+  );
+
   if (error) return <div className="learn-home"><p className="prep-error">{error}</p></div>;
   if (!guide) return <div className="learn-home"><div className="learn-loading">Loading…</div></div>;
 
@@ -265,6 +292,31 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     );
 
   const pct = sections.length ? Math.round(((active + 1) / sections.length) * 100) : 0;
+
+  /** Start a note, from picked text or the Notes button, in the pane on wide screens or the sheet otherwise. */
+  const startNote = (quote?: string, anchor?: string) => {
+    setNoteReq({ nonce: Date.now(), quote, anchor });
+    if (pinFigures) setPaneTab("notes");
+    else setNotesOpen(true);
+  };
+  const openNotes = () => (pinFigures ? setPaneTab("notes") : setNotesOpen(true));
+  const jumpTo = (anchor: string) => {
+    setNotesOpen(false);
+    window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+  };
+  const notesPanel = (
+    <SourceNotes
+      kind="guide"
+      sourceId={guide.id}
+      sourceTitle={guide.title}
+      sectionName={sectionName}
+      request={noteReq}
+      onRequestHandled={clearNoteReq}
+      onJump={jumpTo}
+      onNotesChange={setNotes}
+      emptyHint="Select any sentence in the guide and choose Note this, or write a note of your own."
+    />
+  );
   const hasApply = problems.length > 0;
   const refreshProblems = () => loadProblems(guide);
 
@@ -282,6 +334,11 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
           <li key={s}>
             <button className="guide-outline-item" data-state={i < active ? "done" : i === active ? "now" : "todo"} aria-current={i === active ? "location" : undefined} onClick={() => jump(i)}>
               {s}
+              {notesBySection.get(headingId(s)) ? (
+                <span className="guide-outline-notes" aria-label={`${notesBySection.get(headingId(s))} notes`} title="Your notes on this section">
+                  <NotebookPen size={11} aria-hidden /> {notesBySection.get(headingId(s))}
+                </span>
+              ) : null}
             </button>
           </li>
         ))}
@@ -291,9 +348,14 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
 
   const article = (
     <article className="guide-article">
-      <button className="link-btn guide-back" onClick={onBack}>
-        <ArrowLeft size={14} aria-hidden /> Back
-      </button>
+      <div className="guide-topbar">
+        <button className="link-btn guide-back" onClick={onBack}>
+          <ArrowLeft size={14} aria-hidden /> Back
+        </button>
+        <button className="btn-secondary guide-notes-btn" onClick={openNotes}>
+          <NotebookPen size={14} aria-hidden /> {notes.length ? `Your notes · ${notes.length}` : "Take a note"}
+        </button>
+      </div>
       <div className="learn-kicker">
         {TRACK_LABEL[guide.track]} · {KIND_LABEL[guide.kind]}
         <span className="prep-dates">
@@ -329,7 +391,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
           and a timer. Read the reference after.
         </p>
       )}
-      <div className="guide-body">
+      <div className="guide-body" ref={bodyRef}>
         {renderMarkdown(body, {
           headingIds: true,
           lesson: (block, key) => (
@@ -367,6 +429,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
           ))}
         </ul>
       </footer>
+      <SelectionNoteButton root={bodyRef} onNote={startNote} />
     </article>
   );
 
@@ -383,9 +446,14 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
             Apply it · {problems.length}
           </button>
         )}
+        <button role="tab" className="guide-pane-tab" aria-selected={paneTab === "notes"} onClick={() => setPaneTab("notes")}>
+          Notes{notes.length ? ` · ${notes.length}` : ""}
+        </button>
       </div>
       <div className="guide-pane-body" ref={paneRef} role="tabpanel">
-        {paneTab === "apply" && hasApply ? (
+        {paneTab === "notes" ? (
+          notesPanel
+        ) : paneTab === "apply" && hasApply ? (
           <aside className="guide-apply" aria-label="Apply it now">
             {applyNote}
             <ApplyList problems={problems} tags={tags} onLogged={refreshProblems} />
@@ -430,6 +498,23 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     </div>
   );
 
+  const notesSheet = (
+    <Dialog.Root open={notesOpen} onOpenChange={setNotesOpen}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="sc-backdrop" />
+        <Dialog.Popup className="sc-sheet notes-sheet">
+          <div className="sc-dialog-head">
+            <Dialog.Title className="sc-dialog-title">Notes on {guide.title}</Dialog.Title>
+            <Dialog.Close className="icon-btn" aria-label="Close">
+              <X size={14} />
+            </Dialog.Close>
+          </div>
+          {notesPanel}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+
   if (pinFigures) {
     return (
       <div className="guide-split">
@@ -452,6 +537,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
   if (wide) {
     return (
       <div className="guide-split">
+        {notesSheet}
         {outline && <aside className="guide-rail">{outline}</aside>}
         {hasApply ? (
           <Group className="guide-group" orientation="horizontal" defaultLayout={defaultLayout} onLayoutChanged={onLayoutChanged}>
@@ -480,6 +566,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
 
   return (
     <div className="learn-home guide" ref={scrollRef}>
+      {notesSheet}
       {outline && <div className="guide-outline-narrow">{outline}</div>}
       {article}
       {hasApply && (

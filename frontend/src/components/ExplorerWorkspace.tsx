@@ -348,7 +348,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement)?.isContentEditable) return;
       const cur = keyActionRef.current;
       if (e.code === "Space") {
         e.preventDefault();
