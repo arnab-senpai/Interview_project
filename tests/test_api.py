@@ -376,6 +376,32 @@ def test_notes_attach_to_guides_problems_and_days(isolated_db) -> None:
         create(sourceKind="nowhere", sourceId="x")
 
 
+def test_notebook_gathers_notes_and_attempt_notes_and_searches(isolated_db) -> None:
+    """The Notes tab lists notes and attempt notes together, labelled by source, and search needs every word."""
+    from backend.app.routers import notes as notes_router
+    from backend.app.services import prep as prep_service
+
+    user = _register("notebook_dev")["user"]
+    notes_router.create_note(notes_router.NoteCreateIn.model_validate(
+        {"sourceKind": "guide", "sourceId": "dsa-sliding-window", "contentMd": "shrink with a while loop"}), user=user)
+    notes_router.create_note(notes_router.NoteCreateIn.model_validate(
+        {"sourceKind": "day", "sourceId": "w1d3", "contentMd": "grouping clicked"}), user=user)
+    prep_service.log_attempt(user["id"], "group-anagrams", 20, "hint", "edge-case", "empty string key")
+    prep_service.log_attempt(user["id"], "two-sum-ii-input-array-is-sorted", 10, "clean", None, None)  # nothing to show
+
+    items = notes_router.get_notebook(q="", user=user)["items"]
+    by_kind = {(i["type"], i["sourceKind"]): i for i in items}
+    assert len(items) == 3
+    assert by_kind[("note", "guide")]["sourceLabel"] == "Sliding window" and by_kind[("note", "guide")]["track"] == "dsa"
+    assert by_kind[("note", "day")]["sourceLabel"].startswith("Week 1, day 3")
+    attempt = by_kind[("attempt", "problem")]
+    assert attempt["mistakeLabel"] == "Missed an edge case" and attempt["text"] == "empty string key"
+
+    assert [i["sourceKind"] for i in notes_router.get_notebook(q="while shrink", user=user)["items"]] == ["guide"]
+    assert [i["type"] for i in notes_router.get_notebook(q="edge anagrams", user=user)["items"]] == ["attempt"]
+    assert notes_router.get_notebook(q="while anagrams", user=user)["items"] == []
+
+
 def test_legacy_db_migration_preserves_guest_progress(tmp_path: Path) -> None:
     """A pre-Alembic, single-user SQLite file is upgraded and then adopted by Alembic."""
     import sqlite3

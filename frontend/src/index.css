@@ -2846,3 +2846,44 @@ button.src-note-section:hover { text-decoration: underline; }
 .notes-row-btn { flex: none; width: 30px; height: 30px; display: inline-grid; place-items: center; }
 .prep-log-btn svg + span { margin-left: 5px; }
 .prep-log-btn:has(svg) { display: inline-flex; align-items: center; }
+
+/* ---------- Notebook: filters | notes by week | the open note ---------- */
+.nb-shell { grid-template-columns: 220px minmax(260px, 340px) minmax(0, 1fr); }
+.nb-side { border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; overflow-y: auto; background: var(--bg-subtle); }
+.nb-side .notes-list-head { border-bottom: 0; padding-bottom: 4px; }
+.nb-side .notes-search { flex: 1; background: var(--bg-surface-solid); }
+.nb-filters { display: flex; flex-direction: column; gap: 14px; padding: 8px 10px 16px; }
+.nb-filter-group { display: flex; flex-direction: column; gap: 2px; }
+.nb-filter { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 34px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--ink-secondary); font: 500 13.5px var(--font-sans); text-align: left; cursor: pointer; }
+.nb-filter:hover { background: var(--bg-surface-solid); color: var(--ink-primary); }
+.nb-filter[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.nb-filter:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.nb-filter-count { font-size: 12px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.nb-group-head { position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px 14px 6px; font-size: 12.5px; font-weight: 600; color: var(--ink-muted); background: var(--bg-surface-solid); border-bottom: 1px solid var(--border-soft); }
+.notes-item-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notes-item-quote { font-size: 12.5px; line-height: 1.4; color: var(--ink-muted); border-left: 2px solid rgba(232, 185, 49, 0.85); padding-left: 7px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.notes-item[data-type="attempt"] .notes-item-preview { font-family: var(--font-sans); font-size: 13.5px; }
+.notes-item mark { background: rgba(232, 185, 49, 0.38); color: inherit; border-radius: 2px; }
+.nb-origin { margin: 0; padding: 0 20px 8px; font-size: 13px; color: var(--ink-muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.nb-open { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.nb-quote { margin: 0 20px 10px; }
+.notes-title.as-text { margin: 0; }
+.nb-attempt { padding-bottom: 20px; }
+.nb-attempt-text { margin: 4px 20px 14px; max-width: 60ch; font: 18px/1.5 var(--font-hand); color: var(--ink-primary); }
+.nb-attempt-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px; }
+.nb-attempt-actions .btn-secondary { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 1100px) {
+  .nb-shell { grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .nb-side { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); overflow: visible; }
+  .nb-side .notes-list-head { padding: 8px 10px; min-width: 240px; flex: 1; }
+  .nb-filters { flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 4px 10px 8px; width: 100%; }
+  .nb-filter-group { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+  .nb-filter { min-height: 32px; padding: 4px 10px; border: 1px solid var(--border); background: var(--bg-surface-solid); }
+}
+@media (max-width: 760px) {
+  .nb-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
+  .nb-list { max-height: 42vh; }
+}
+.nb-side .notes-search { min-width: 0; }
+.nb-side .notes-search input { width: 100%; min-width: 0; }
+@media (max-width: 760px) { .nb-filter-count { display: none; } .nb-filter { min-height: 30px; padding: 3px 9px; font-size: 13px; } }

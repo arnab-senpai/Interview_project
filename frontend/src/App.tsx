@@ -646,6 +646,7 @@ export function App() {
                   topicMetaById={topicMeta}
                   onDataChanged={refreshSummary}
                   onOpenTopic={openReadyTopic}
+                  onNavigate={navigate}
                 />
               ) : route.name === "feedback" && currentUser?.isAdmin ? (
                 <AdminFeedbackView
