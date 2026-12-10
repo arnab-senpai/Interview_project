@@ -15,6 +15,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .scenes import Scene, scene_ids_in
+from .exercises import check_exercises, parse_exercises
 
 PREP_DIR = Path(__file__).resolve().parents[3] / "content" / "prep"
 
@@ -344,6 +345,7 @@ class Guide:
         out = self.meta.model_dump(by_alias=True, mode="json")
         if with_body:
             out["body"] = self.body
+            out["exercises"] = {ex.key: ex.json() for ex in parse_exercises(self.body) if ex.judged}
         return out
 
     @property
@@ -593,6 +595,7 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
         if g.body.count("```") % 2:
             errors.append(f"guide {gid}: a code fence is not closed")
         errors += check_lesson(gid, g.body, g.meta.format == "lesson")
+        errors += check_exercises(gid, g.body)
         for sid in scene_ids_in(g.body):
             sc = content.scenes.get(sid)
             if not sc:

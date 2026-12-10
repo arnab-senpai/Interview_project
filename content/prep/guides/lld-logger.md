@@ -252,6 +252,61 @@ In `FileSink.write`, because the file is the only thing two threads share. `Memo
 
 :::exercise Add a JSON formatter
 Write `JsonFormatter(Formatter)` so that a record becomes one JSON object per line with keys `at`, `level`, `logger` and `message`. Check that the `Logger` class did not need any edit.
+--- starter python
+```python
+import json
+
+class JsonFormatter(Formatter):
+    def format(self, r: Record) -> str:
+        ...   # your code: one JSON object with the keys at, level, logger and message
+```
+--- examples
+```python
+def test_warning_as_json():
+    """A warning becomes one JSON object with the four keys"""
+    at = datetime(2026, 12, 14, 9, 0, tzinfo=timezone.utc)
+    mem = MemorySink()
+    Logger("gate", Level.INFO, [mem], JsonFormatter(), clock=lambda: at).warning("queue long")
+    assert json.loads(mem.lines[0]) == {"at": "2026-12-14T09:00:00+00:00", "level": "WARNING",
+                                        "logger": "gate", "message": "queue long"}
+```
+--- tests
+```python
+def test_one_line_per_record():
+    """Each record is exactly one line, even when the message has quotes"""
+    at = datetime(2026, 12, 14, 9, 0, tzinfo=timezone.utc)
+    mem = MemorySink()
+    Logger("gate", Level.INFO, [mem], JsonFormatter(), clock=lambda: at).error('said "stop"\nthen left')
+    assert len(mem.lines) == 1 and "\n" not in mem.lines[0]
+    assert json.loads(mem.lines[0])["message"] == 'said "stop"\nthen left'
+
+def test_level_filter_still_works():
+    """The logger's own level still filters before formatting"""
+    mem = MemorySink()
+    Logger("gate", Level.WARNING, [mem], JsonFormatter()).info("ignored")
+    assert mem.lines == []
+```
+--- checks
+implements JsonFormatter Formatter
+unchanged Logger
+unchanged Record
+--- change
+The finance team wants a spreadsheet: a `CsvFormatter` that writes `at,level,logger,message` on one line, for example `2026-12-14T09:00:00+00:00,WARNING,gate,queue long`. Add it without editing `JsonFormatter` or `Logger`.
+--- change tests
+```python
+def test_csv_line():
+    """A warning becomes one comma-separated line"""
+    at = datetime(2026, 12, 14, 9, 0, tzinfo=timezone.utc)
+    mem = MemorySink()
+    Logger("gate", Level.INFO, [mem], CsvFormatter(), clock=lambda: at).warning("queue long")
+    assert mem.lines == ["2026-12-14T09:00:00+00:00,WARNING,gate,queue long"]
+```
+--- change answer
+```python
+class CsvFormatter(Formatter):
+    def format(self, r: Record) -> str:
+        return ",".join([r.at.isoformat(timespec="seconds"), r.level.name, r.name, r.message])
+```
 --- hint
 `json.dumps` with a dict; `r.level.name` gives `"ERROR"`; `r.at.isoformat(timespec="seconds")` gives the time.
 --- answer
@@ -275,6 +330,50 @@ assert json.loads(mem.lines[0]) == {"at": "2026-12-14T09:00:00+00:00", "level": 
 
 :::exercise Per-sink levels
 Ops wants errors sent to a pager while everything goes to the file. Without editing `Logger`, write a `LevelFilter(Sink)` that wraps another sink and only passes lines at or above its own level. Decide what it needs to know, given that a sink receives a formatted string, not a Record.
+--- starter python
+```python
+class LevelFilter(Sink):
+    def __init__(self, inner: Sink, level: Level) -> None:
+        ...   # your code
+
+    def write(self, line: str) -> None:
+        ...   # your code: pass the line on only when its level is at or above self's level
+```
+--- examples
+```python
+def test_only_errors_reach_the_pager():
+    """Everything goes to the file; only the error reaches the pager"""
+    pager, everything = MemorySink(), MemorySink()
+    log = Logger("gate", Level.DEBUG, [everything, LevelFilter(pager, Level.ERROR)])
+    log.info("opened")
+    log.error("barrier stuck")
+    assert len(everything.lines) == 2 and len(pager.lines) == 1
+```
+--- tests
+```python
+def test_warning_does_not_page():
+    """A warning stays below an ERROR filter"""
+    pager = MemorySink()
+    Logger("gate", Level.DEBUG, [LevelFilter(pager, Level.ERROR)]).warning("slow")
+    assert pager.lines == []
+
+def test_the_line_passes_unchanged():
+    """A line that passes is written exactly as it came"""
+    pager, everything = MemorySink(), MemorySink()
+    Logger("gate", Level.DEBUG, [everything, LevelFilter(pager, Level.WARNING)]).error("down")
+    assert pager.lines == everything.lines
+
+def test_filters_can_wrap_filters():
+    """A filter can wrap another filter: the stricter one wins"""
+    pager = MemorySink()
+    log = Logger("gate", Level.DEBUG, [LevelFilter(LevelFilter(pager, Level.ERROR), Level.INFO)])
+    log.warning("slow")
+    log.error("down")
+    assert len(pager.lines) == 1
+```
+--- checks
+implements LevelFilter Sink
+unchanged Logger
 --- hint
 A sink sees only text. Either give the wrapper a way to read the level back out of the line, or change what sinks receive. For this exercise, read the level from the plain format: it is the second space-separated word.
 --- answer

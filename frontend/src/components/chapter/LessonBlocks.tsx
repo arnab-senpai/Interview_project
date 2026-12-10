@@ -1,12 +1,18 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import { Lightbulb, MessageCircleQuestion, PencilLine } from "lucide-react";
 import { renderInline, renderMarkdown, type LessonBlock, type MarkdownOptions } from "../../utils/markdown";
+import { useExercise } from "../exercise/ExerciseContext";
+
+// The editor and the Python runner load only on a page with a judged exercise.
+const ExerciseJudge = lazy(() => import("../exercise/ExerciseJudge"));
 
 /**
  * The lesson blocks a beginner guide uses between its prose:
  *  - think: a "think first" prompt with a box to write an answer before reading on (kept in this browser)
  *  - qa: the questions a beginner is shy to ask, each answer folded until opened
- *  - exercise: a task, hints revealed one at a time, and the answer behind a reveal
+ *  - exercise: a task, hints revealed one at a time, and the answer behind a reveal. An exercise with
+ *    tests also gets a code editor and a judge (components/exercise); its starter, examples, tests,
+ *    checks and change request are parts the backend reads, never shown as text here.
  */
 
 type Code = MarkdownOptions["code"];
@@ -77,15 +83,19 @@ function NoDumbQuestions({ block, code }: { block: LessonBlock; code: Code }) {
   );
 }
 
-/** Splits an exercise into its task, its hints and its answer at "--- hint" and "--- answer" lines. */
+/** The "--- name" lines that open an exercise's parts (backend/app/content/exercises.py). */
+const PART = /^--- (starter(?: [a-z]+)?|examples|tests|checks|change(?: tests| answer)?|hint|answer)$/;
+
+/** Splits an exercise into its task, its hints and its answer; the judge's parts are left out. */
 function parseExercise(body: string): { task: string; hints: string[]; answer: string } {
-  const parts: { kind: "task" | "hint" | "answer"; text: string[] }[] = [{ kind: "task", text: [] }];
+  const parts: { kind: string; text: string[] }[] = [{ kind: "task", text: [] }];
   let inFence = false;
   for (const line of body.split("\n")) {
     const t = line.trim();
     if (t.startsWith("```")) inFence = !inFence;
-    if (!inFence && (t === "--- hint" || t === "--- answer")) {
-      parts.push({ kind: t === "--- hint" ? "hint" : "answer", text: [] });
+    const m = inFence ? null : PART.exec(t);
+    if (m) {
+      parts.push({ kind: m[1], text: [] });
       continue;
     }
     parts[parts.length - 1].text.push(line);
@@ -97,12 +107,26 @@ function parseExercise(body: string): { task: string; hints: string[]; answer: s
 function Exercise({ block, code }: { block: LessonBlock; code: Code }) {
   const { task, hints, answer } = parseExercise(block.body);
   const [shown, setShown] = useState(0);
+  const [sawAnswer, setSawAnswer] = useState(false);
+  const judged = useExercise(block.title);
   return (
     <aside className="lesson-block lesson-exercise" aria-label={`Exercise: ${block.title}`}>
       <div className="lesson-block-head">
         <PencilLine size={15} aria-hidden /> Your turn{block.title ? `: ${block.title}` : ""}
       </div>
       <div className="lesson-block-body">{renderMarkdown(task, { code })}</div>
+      {judged && (
+        <Suspense fallback={<div className="ex-loading">Opening the editor...</div>}>
+          <ExerciseJudge
+            guideId={judged.guideId}
+            exercise={judged.exercise}
+            stages={judged.stages}
+            sawAnswer={sawAnswer}
+            onRecorded={(s) => judged.recordAttempts(judged.exercise.key, s)}
+            code={code}
+          />
+        </Suspense>
+      )}
       {hints.slice(0, shown).map((h, i) => (
         <div key={i} className="lesson-hint">
           <span className="lesson-hint-label">Hint {i + 1}</span>
@@ -117,7 +141,7 @@ function Exercise({ block, code }: { block: LessonBlock; code: Code }) {
         )}
       </div>
       {answer.trim() && (
-        <details className="lesson-answer">
+        <details className="lesson-answer" onToggle={(e) => e.currentTarget.open && setSawAnswer(true)}>
           <summary>Show the answer</summary>
           {renderMarkdown(answer, { code })}
         </details>

@@ -342,6 +342,8 @@ A 50-line script that runs once does not need four classes. The pillars pay off 
 :::exercise Finish the ticket
 CityPark needs a `Ticket`. Its invariant: a ticket is closed at most once, and its fee is only known after it is closed. Finish the class below so that the asserts pass. Do not let callers set `fee` directly.
 
+The tests you are aiming for: closing with a fee of 100 sets `fee` to 100; closing again raises `ValueError`; `ticket.fee = 5` raises `AttributeError`.
+--- starter python
 ```python
 class Ticket:
     def __init__(self, plate: str, spot_id: str) -> None:
@@ -356,8 +358,59 @@ class Ticket:
     def close(self, fee: int) -> None:
         ...   # your code: refuse a negative fee, refuse a second close
 ```
+--- examples
+```python
+def test_close_sets_the_fee():
+    """Closing with a fee of 100 sets fee to 100"""
+    t = Ticket("KA-01", "A2")
+    t.close(100)
+    assert t.closed and t.fee == 100
+```
+--- tests
+```python
+def test_a_new_ticket_is_open_with_no_fee():
+    """A new ticket is open and has no fee yet"""
+    t = Ticket("KA-01", "A2")
+    assert not t.closed and t.fee is None
 
-The tests you are aiming for: closing with a fee of 100 sets `fee` to 100; closing again raises `ValueError`; `ticket.fee = 5` raises `AttributeError`.
+def test_a_second_close_is_refused():
+    """Closing twice raises ValueError and keeps the first fee"""
+    t = Ticket("KA-01", "A2")
+    t.close(100)
+    try:
+        t.close(50)
+    except ValueError:
+        assert t.fee == 100
+        return
+    raise AssertionError("a second close must raise ValueError")
+
+def test_a_negative_fee_is_refused():
+    """A negative fee is refused and the ticket stays open"""
+    t = Ticket("KA-01", "A2")
+    try:
+        t.close(-5)
+    except ValueError:
+        assert not t.closed
+        return
+    raise AssertionError("a negative fee must raise ValueError")
+
+def test_fee_is_read_only():
+    """Setting fee directly raises AttributeError"""
+    t = Ticket("KA-01", "A2")
+    try:
+        t.fee = 5
+    except AttributeError:
+        return
+    raise AssertionError("fee must be read-only")
+
+def test_a_free_stay_still_closes():
+    """A fee of 0 closes the ticket"""
+    t = Ticket("KA-01", "A2")
+    t.close(0)
+    assert t.closed and t.fee == 0
+```
+--- checks
+has-method Ticket close
 --- hint
 `closed` is true when `_fee` is not `None`. Which pillar keeps `fee` read-only?
 --- hint
@@ -403,6 +456,122 @@ except AttributeError:
 
 :::exercise A new domain: the library
 A small library lends books. Write it from scratch with the same four ideas. A `Book` has a title and a number of copies; you cannot borrow a book with no copies left, and you cannot return more copies than the library owns. Members are of two kinds: a `Student` may hold 2 books at once and a `Staff` member may hold 5. A `Library.lend(member, book)` refuses a loan over the member's limit. Adding a third member type later must not edit `Library`.
+
+Fill in the classes in the editor; the tests call these names.
+--- starter python
+```python
+class Book:
+    def __init__(self, title: str, copies: int) -> None:
+        ...   # your code
+
+    @property
+    def available(self) -> int:
+        ...   # your code
+
+    def take(self) -> None:
+        ...   # your code: refuse when no copies are left
+
+    def give_back(self) -> None:
+        ...   # your code: refuse returning more copies than the library owns
+
+class Member(ABC):
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.books: list[Book] = []
+
+    @abstractmethod
+    def limit(self) -> int: ...
+
+class Student(Member):
+    ...   # your code: may hold 2 books
+
+class Staff(Member):
+    ...   # your code: may hold 5 books
+
+class Library:
+    def lend(self, member: Member, book: Book) -> None:
+        ...   # your code: refuse a loan over the member's limit
+```
+--- examples
+```python
+def test_a_loan_takes_a_copy():
+    """Lending a book takes one copy and gives it to the member"""
+    sql, asha = Book("SQL basics", 2), Student("Asha")
+    Library().lend(asha, sql)
+    assert sql.available == 1 and asha.books == [sql]
+```
+--- tests
+```python
+def _refused(fn):
+    try:
+        fn()
+    except ValueError:
+        return True
+    return False
+
+def test_no_copies_left():
+    """A book with no copies left cannot be lent"""
+    lib, sql = Library(), Book("SQL basics", 1)
+    lib.lend(Student("Asha"), sql)
+    assert _refused(lambda: lib.lend(Staff("Ravi"), sql))
+
+def test_student_limit_is_two():
+    """A student may hold 2 books, not 3"""
+    lib, asha = Library(), Student("Asha")
+    lib.lend(asha, Book("A", 3))
+    lib.lend(asha, Book("B", 3))
+    third = Book("C", 3)
+    assert _refused(lambda: lib.lend(asha, third))
+    assert third.available == 3
+
+def test_staff_limit_is_five():
+    """Staff may hold 5 books, not 6"""
+    lib, ravi = Library(), Staff("Ravi")
+    for t in "ABCDE":
+        lib.lend(ravi, Book(t, 1))
+    assert _refused(lambda: lib.lend(ravi, Book("F", 1)))
+
+def test_give_back_is_guarded():
+    """A copy can come back, but not more copies than the library owns"""
+    b = Book("Graphs", 1)
+    b.take()
+    b.give_back()
+    assert b.available == 1
+    assert _refused(b.give_back)
+
+def test_available_is_read_only():
+    """available cannot be set from outside"""
+    b = Book("Graphs", 1)
+    try:
+        b.available = 9
+    except AttributeError:
+        return
+    raise AssertionError("available must be read-only")
+```
+--- checks
+implements Student Member
+implements Staff Member
+no-type-check Library
+--- change
+The library opens to visitors: a `Guest` member may hold 1 book. Add it without editing `Library`.
+--- change tests
+```python
+def test_guest_holds_one():
+    """A guest may hold 1 book, not 2"""
+    lib, g = Library(), Guest("Visitor")
+    lib.lend(g, Book("A", 1))
+    try:
+        lib.lend(g, Book("B", 1))
+    except ValueError:
+        return
+    raise AssertionError("a guest may hold only 1 book")
+```
+--- change answer
+```python
+class Guest(Member):
+    def limit(self) -> int:
+        return 1
+```
 --- hint
 `Book` guards copies (encapsulation). `Member` is an abstract class with `limit()`; `Student` and `Staff` fill it in (inheritance). `Library.lend` asks `member.limit()` and never checks the type (polymorphism).
 --- answer

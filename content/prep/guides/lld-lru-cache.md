@@ -334,12 +334,48 @@ Every cache in front of a database, CDN edge caches, the OS page cache, and the 
 
 :::exercise Peek without touching
 Add `peek(key, default=-1)` to `LRUCache`: it returns the value like `get`, but does not change the order and does not count as a hit or a miss.
-
+--- starter python
 ```python
 class PeekableLRU(LRUCache):
     def peek(self, key, default=-1):
         ...   # your code
 ```
+--- examples
+```python
+def test_peek_returns_the_value():
+    """peek returns the value like get"""
+    p = PeekableLRU(2)
+    p.put("a", 1)
+    assert p.peek("a") == 1
+```
+--- tests
+```python
+def test_peek_does_not_change_the_order():
+    """Peeking at the oldest key does not save it from eviction"""
+    p = PeekableLRU(2)
+    p.put("a", 1)
+    p.put("b", 2)
+    p.peek("a")
+    assert p.keys_by_recency() == ["b", "a"]
+    p.put("c", 3)
+    assert p.peek("a") == -1
+
+def test_peek_is_not_a_hit_or_a_miss():
+    """peek leaves the hit and miss counts alone"""
+    p = PeekableLRU(2)
+    p.put("a", 1)
+    p.peek("a")
+    p.peek("zzz")
+    assert (p.hits, p.misses) == (0, 0)
+
+def test_peek_default():
+    """A missing key gives the default you pass"""
+    assert PeekableLRU(1).peek("nope", default=None) is None
+```
+--- checks
+implements PeekableLRU LRUCache
+unchanged LRUCache
+max-method-lines PeekableLRU 6
 --- hint
 You only need the dict. Don't call `_unlink` or `_push_front`.
 --- answer
@@ -359,7 +395,7 @@ assert p.peek("a") == -1 and (p.hits, p.misses) == (0, 0)
 
 :::exercise Time to live
 Write `TTLCache`: an `LRUCache` whose entries also expire `ttl` seconds after they were last written. Take the current time as an argument (`now`) so tests don't depend on the clock. An expired entry acts as missing and is removed when read.
-
+--- starter python
 ```python
 class TTLCache:
     def __init__(self, capacity: int, ttl: float) -> None:
@@ -369,6 +405,48 @@ class TTLCache:
     def put(self, key, value, now: float) -> None:
         ...
 ```
+--- examples
+```python
+def test_fresh_entry_is_returned():
+    """An entry read before it expires is returned"""
+    t = TTLCache(capacity=10, ttl=60)
+    t.put("KA01-0042", "ticket 17", now=0)
+    assert t.get("KA01-0042", now=59) == "ticket 17"
+```
+--- tests
+```python
+def test_expires_at_ttl():
+    """At exactly ttl seconds the entry has expired"""
+    t = TTLCache(capacity=10, ttl=60)
+    t.put("k", "v", now=0)
+    assert t.get("k", now=60) == -1
+
+def test_a_rewrite_restarts_the_clock():
+    """Writing a key again restarts its time to live"""
+    t = TTLCache(capacity=10, ttl=60)
+    t.put("k", "v1", now=0)
+    t.put("k", "v2", now=50)
+    assert t.get("k", now=100) == "v2"
+
+def test_still_least_recently_used():
+    """Over capacity, the least recently used entry still goes"""
+    t = TTLCache(capacity=2, ttl=1000)
+    t.put("a", 1, now=0)
+    t.put("b", 2, now=1)
+    t.get("a", now=2)
+    t.put("c", 3, now=3)
+    assert t.get("b", now=4) == -1 and t.get("a", now=4) == 1
+
+def test_expired_stays_gone():
+    """An expired entry stays missing, with your own default"""
+    t = TTLCache(capacity=10, ttl=5)
+    t.put("k", "v", now=0)
+    assert t.get("k", now=9, default=None) is None
+    assert t.get("k", now=1, default="gone") == "gone"
+```
+--- checks
+class TTLCache
+unchanged LRUCache
 --- hint
 Reuse `LRUCache` inside (composition), storing `(value, expires_at)` as the value. On `get`, if it has expired, remove the node and the dict entry and return the default.
 --- answer

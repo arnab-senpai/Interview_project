@@ -257,6 +257,8 @@ With one channel that will never change, `EmailReceipt` on its own is the honest
 :::exercise Make the policy a part too
 The flag `batch` is still a choice welded into `Notifier`. Finish the version below so that delivery is its own part: an `Immediate` policy sends at once, a `Batched` policy keeps an outbox. `NotifierV2` holds a channel and a policy and contains no `if`.
 
+Aim for: `NotifierV2(EmailChannel(), Immediate()).notify("KA-01", "hi")` returns the email text; with `Batched()` it returns `"queued"` and a later `flush` sends it.
+--- starter python
 ```python
 class Delivery(ABC):
     @abstractmethod
@@ -279,8 +281,72 @@ class NotifierV2:
     def notify(self, to: str, text: str) -> str:
         ...   # your code
 ```
+--- examples
+```python
+def test_immediate_sends_at_once():
+    """With Immediate, notify sends the email at once"""
+    assert NotifierV2(EmailChannel(), Immediate()).notify("KA-01", "hi") == "email to KA-01: hi"
+```
+--- tests
+```python
+def test_batched_queues_then_flushes():
+    """With Batched, notify queues and flush sends"""
+    later = NotifierV2(SmsChannel(), Batched())
+    assert later.notify("KA-02", "hi") == "queued"
+    assert later.flush() == ["sms to KA-02: hi"]
 
-Aim for: `NotifierV2(EmailChannel(), Immediate()).notify("KA-01", "hi")` returns the email text; with `Batched()` it returns `"queued"` and a later `flush` sends it.
+def test_flush_sends_in_order_and_empties():
+    """Flush sends in the order queued, and a second flush sends nothing"""
+    later = NotifierV2(EmailChannel(), Batched())
+    later.notify("A", "1")
+    later.notify("B", "2")
+    assert later.flush() == ["email to A: 1", "email to B: 2"]
+    assert later.flush() == []
+
+def test_immediate_has_nothing_to_flush():
+    """Flushing an Immediate notifier sends nothing"""
+    now = NotifierV2(EmailChannel(), Immediate())
+    now.notify("A", "1")
+    assert now.flush() == []
+
+def test_two_batched_notifiers_do_not_share_an_outbox():
+    """Each Batched policy has its own outbox"""
+    a, b = NotifierV2(SmsChannel(), Batched()), NotifierV2(SmsChannel(), Batched())
+    a.notify("A", "1")
+    assert b.flush() == []
+```
+--- checks
+implements Immediate Delivery
+implements Batched Delivery
+has-method NotifierV2 flush
+!no-if NotifierV2
+--- change
+A third policy: `Capped(limit)` sends at once until it has sent `limit` messages, then answers `"dropped"` for the rest. Add it without editing `NotifierV2`, `Immediate` or `Batched`.
+--- change tests
+```python
+def test_capped_drops_after_the_limit():
+    """Capped(2) sends two messages, then drops the third"""
+    n = NotifierV2(SmsChannel(), Capped(2))
+    assert [n.notify("A", str(i)) for i in range(3)] == ["sms to A: 0", "sms to A: 1", "dropped"]
+
+def test_each_capped_policy_counts_alone():
+    """Two Capped policies keep separate counts"""
+    a, b = NotifierV2(SmsChannel(), Capped(1)), NotifierV2(SmsChannel(), Capped(1))
+    a.notify("A", "x")
+    assert b.notify("B", "y") == "sms to B: y"
+```
+--- change answer
+```python
+class Capped(Delivery):
+    def __init__(self, limit: int) -> None:
+        self.limit, self.sent = limit, 0
+
+    def deliver(self, channel: Channel, to: str, text: str) -> str:
+        if self.sent >= self.limit:
+            return "dropped"
+        self.sent += 1
+        return channel.send(to, text)
+```
 --- hint
 `Immediate.deliver` just calls `channel.send`. `Batched` needs its own list in `__init__`.
 --- hint
@@ -325,6 +391,98 @@ Now 3 channels and 2 policies are 5 small classes, and a third policy is one mor
 
 :::exercise A new domain: the music player
 A music player plays a playlist through an output (speaker, headphones or Bluetooth) in an order (as listed, or shuffled with a fixed seed so tests are repeatable). A first draft had `SpeakerShuffle`, `HeadphonesInOrder` and so on. Write the composed version: `Output` and `Order` interfaces, two of each, and a `Player` that holds one of each. `Player.play(songs)` returns what each output line would say.
+
+Fill in the classes in the editor; the tests call these names.
+--- starter python
+```python
+import random
+
+class Output(ABC):
+    @abstractmethod
+    def play(self, song: str) -> str: ...
+
+class Order(ABC):
+    @abstractmethod
+    def arrange(self, songs: list[str]) -> list[str]: ...
+
+class Speaker(Output):
+    ...   # your code: play returns "speaker: SONG"
+
+class Headphones(Output):
+    ...   # your code: play returns "headphones: SONG"
+
+class AsListed(Order):
+    ...   # your code
+
+class Shuffled(Order):
+    def __init__(self, seed: int) -> None:
+        ...   # your code: the same seed must always give the same order
+
+@dataclass
+class Player:
+    output: Output
+    order: Order
+
+    def play(self, songs: list[str]) -> list[str]:
+        ...   # your code
+```
+--- examples
+```python
+def test_speaker_as_listed():
+    """The speaker plays the songs as listed"""
+    assert Player(Speaker(), AsListed()).play(["a", "b"]) == ["speaker: a", "speaker: b"]
+```
+--- tests
+```python
+def test_shuffle_plays_every_song_once():
+    """A shuffle plays each song exactly once"""
+    out = Player(Headphones(), Shuffled(seed=7)).play(["a", "b", "c", "d"])
+    assert sorted(out) == ["headphones: a", "headphones: b", "headphones: c", "headphones: d"]
+
+def test_same_seed_same_order():
+    """The same seed gives the same order every time"""
+    songs = [str(i) for i in range(10)]
+    assert Player(Speaker(), Shuffled(3)).play(songs) == Player(Speaker(), Shuffled(3)).play(songs)
+
+def test_the_playlist_is_not_changed():
+    """Playing does not reorder the caller's playlist"""
+    songs = ["a", "b", "c", "d", "e"]
+    Player(Speaker(), Shuffled(1)).play(songs)
+    assert songs == ["a", "b", "c", "d", "e"]
+
+def test_outputs_and_orders_are_interfaces():
+    """Every output is an Output and every order is an Order"""
+    assert issubclass(Speaker, Output) and issubclass(Headphones, Output)
+    assert issubclass(AsListed, Order) and issubclass(Shuffled, Order)
+```
+--- checks
+no-if Player
+no-type-check Player
+--- change
+The car app needs two more: a `Bluetooth(device)` output that plays `"bt DEVICE: SONG"`, and a `Reversed` order that plays the list backwards. Add both without editing `Player`.
+--- change tests
+```python
+def test_bluetooth_reversed():
+    """A Bluetooth output with a reversed order"""
+    assert Player(Bluetooth("car"), Reversed()).play(["a", "b"]) == ["bt car: b", "bt car: a"]
+
+def test_new_parts_mix_with_old_ones():
+    """New parts combine with old ones"""
+    assert Player(Speaker(), Reversed()).play(["x", "y"]) == ["speaker: y", "speaker: x"]
+```
+--- change answer
+```python
+class Bluetooth(Output):
+    def __init__(self, device: str) -> None:
+        self.device = device
+
+    def play(self, song: str) -> str:
+        return f"bt {self.device}: {song}"
+
+class Reversed(Order):
+    def arrange(self, songs: list[str]) -> list[str]:
+        return list(reversed(songs))
+```
 --- hint
 `Order` has one method, `arrange(songs) -> list[str]`. `Output` has `play(song) -> str`. The player arranges first, then plays each song through its output.
 --- answer

@@ -395,7 +395,7 @@ Two or three is normal. Past that, debugging means peeling layers in your head. 
 
 :::exercise Log every payment
 Finance wants a log line for every payment, whichever company handles it: `"T-9: 50 ok"` or `"T-9: 50 declined"`. Finish `LoggedGateway` without editing `QuickPayAdapter` or `CardMachine`.
-
+--- starter python
 ```python
 class LoggedGateway:
     def __init__(self, inner: PaymentGateway, log: list[str]) -> None:
@@ -403,6 +403,80 @@ class LoggedGateway:
 
     def pay(self, amount_rupees: int, ref: str) -> bool:
         ...   # your code
+```
+--- examples
+```python
+def test_logs_ok_and_declined():
+    """Both outcomes are logged in finance's format"""
+    lines = []
+    assert LoggedGateway(QuickPayAdapter(QuickPaySdk()), lines).pay(50, "T-9")
+    assert not LoggedGateway(DecliningGateway(), lines).pay(50, "T-10")
+    assert lines == ["T-9: 50 ok", "T-10: 50 declined"]
+```
+--- tests
+```python
+def test_the_answer_passes_through():
+    """The wrapper returns exactly what the inner gateway returned"""
+    card = CardMachine()
+    assert LoggedGateway(card, []).pay(70, "T-1") is True
+    assert card.charged == [(70, "T-1")]
+
+def test_wrappers_stack():
+    """A logged gateway can wrap another logged gateway"""
+    a, b = [], []
+    LoggedGateway(LoggedGateway(CardMachine(), a), b).pay(10, "T-2")
+    assert a == ["T-2: 10 ok"] and b == ["T-2: 10 ok"]
+
+def test_one_line_per_payment():
+    """Each payment writes exactly one line"""
+    lines = []
+    g = LoggedGateway(CardMachine(), lines)
+    g.pay(1, "A")
+    g.pay(2, "B")
+    assert lines == ["A: 1 ok", "B: 2 ok"]
+```
+--- checks
+implements LoggedGateway PaymentGateway
+unchanged QuickPayAdapter
+unchanged CardMachine
+--- change
+QuickPay sometimes declines on the first try and accepts on the second. Add a `RetryingGateway(inner, tries)` that calls the inner gateway up to `tries` times until it succeeds. Do not edit `LoggedGateway`: stack the two, so finance still sees one line per payment.
+--- change tests
+```python
+class _Flaky:
+    def __init__(self, fails: int) -> None:
+        self.fails, self.calls = fails, 0
+    def pay(self, amount_rupees: int, ref: str) -> bool:
+        self.calls += 1
+        return self.calls > self.fails
+
+def test_retry_until_ok():
+    """A gateway that fails once succeeds on the second try"""
+    flaky = _Flaky(1)
+    assert RetryingGateway(flaky, 3).pay(10, "R-1") and flaky.calls == 2
+
+def test_gives_up_after_tries():
+    """After `tries` declines it gives up"""
+    flaky = _Flaky(5)
+    assert not RetryingGateway(flaky, 3).pay(10, "R-2") and flaky.calls == 3
+
+def test_stacked_with_the_logger():
+    """Logged around retrying: one line, ok"""
+    lines = []
+    assert LoggedGateway(RetryingGateway(_Flaky(1), 2), lines).pay(10, "R-3")
+    assert lines == ["R-3: 10 ok"]
+```
+--- change answer
+```python
+class RetryingGateway:
+    def __init__(self, inner: PaymentGateway, tries: int) -> None:
+        self.inner, self.tries = inner, tries
+
+    def pay(self, amount_rupees: int, ref: str) -> bool:
+        for _ in range(self.tries):
+            if self.inner.pay(amount_rupees, ref):
+                return True
+        return False
 ```
 --- hint
 It is a decorator: it is a `PaymentGateway` and holds one. Call the inner `pay`, then write the line.
@@ -429,14 +503,73 @@ Notice `LoggedGateway(QuickPayAdapter(...))`: a decorator wrapped around an adap
 :::exercise A new domain: a weather widget
 Your app expects `Thermometer.celsius(city: str) -> int`. The only weather feed you can buy offers `lookup(code: str) -> dict`, takes airport codes ("BLR", "BOM"), and answers `{"temp_f": 77}` in Fahrenheit. Each lookup is billed. Write an adapter for the feed, then a proxy that stops paying twice for the same city in one session.
 
+The vendor's `WeatherFeed` is in the editor. Below it, write `FeedAdapter(feed)` and `CachedThermometer(real)`, each with `celsius(city)`. Cities: Bengaluru is BLR, Mumbai is BOM.
+--- starter python
 ```python
-class WeatherFeed:                                  # the vendor's code
+class WeatherFeed:                                  # the vendor's code: do not change it
     def __init__(self) -> None:
         self.calls = 0
     def lookup(self, code: str) -> dict:
         self.calls += 1
         return {"BLR": {"temp_f": 77}, "BOM": {"temp_f": 95}}[code]
+
+class FeedAdapter:
+    def __init__(self, feed: WeatherFeed) -> None:
+        ...   # your code
+
+    def celsius(self, city: str) -> int:
+        ...   # your code: city name to airport code, Fahrenheit to Celsius with (f - 32) * 5 // 9
+
+class CachedThermometer:
+    def __init__(self, real) -> None:
+        ...   # your code
+
+    def celsius(self, city: str) -> int:
+        ...   # your code: ask the real thermometer only once per city
 ```
+--- examples
+```python
+def test_adapter_converts():
+    """The adapter turns the feed's Fahrenheit into Celsius"""
+    assert FeedAdapter(WeatherFeed()).celsius("Bengaluru") == 25
+```
+--- tests
+```python
+def test_mumbai():
+    """Mumbai is BOM, 95 F, so 35 C"""
+    assert FeedAdapter(WeatherFeed()).celsius("Mumbai") == 35
+
+def test_cache_pays_once_per_city():
+    """Asking twice for a city costs one lookup"""
+    feed = WeatherFeed()
+    widget = CachedThermometer(FeedAdapter(feed))
+    assert widget.celsius("Bengaluru") == 25 and widget.celsius("Bengaluru") == 25
+    assert widget.celsius("Mumbai") == 35 and feed.calls == 2
+
+def test_adapter_alone_does_not_cache():
+    """Without the proxy, every call is a lookup"""
+    feed = WeatherFeed()
+    a = FeedAdapter(feed)
+    a.celsius("Mumbai")
+    a.celsius("Mumbai")
+    assert feed.calls == 2
+
+def test_proxy_wraps_any_thermometer():
+    """The proxy works with any object that has celsius()"""
+    class Fixed:
+        def __init__(self) -> None:
+            self.asked = 0
+        def celsius(self, city: str) -> int:
+            self.asked += 1
+            return 30
+    f = Fixed()
+    c = CachedThermometer(f)
+    assert c.celsius("Pune") == 30 and c.celsius("Pune") == 30 and f.asked == 1
+```
+--- checks
+has-method FeedAdapter celsius
+has-method CachedThermometer celsius
+no-type-check CachedThermometer
 --- hint
 The adapter holds a small table from city name to code and does `(f - 32) * 5 // 9`. The proxy has the same `celsius` method and a dictionary of answers already fetched.
 --- answer

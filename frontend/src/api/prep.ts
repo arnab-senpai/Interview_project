@@ -226,7 +226,49 @@ export interface PrepGuide {
   body: string;
   /** Concept scenes the body places with a ```scene fence, by id. */
   scenes?: Record<string, SceneSpec>;
+  /** Judged exercises (:::exercise blocks with tests), by key: a slug of the exercise title. */
+  exercises?: Record<string, PrepExercise>;
 }
+
+/** What the browser needs to judge one exercise. Hidden tests come too: this is self-study. */
+export interface PrepExercise {
+  key: string;
+  title: string;
+  language: "python";
+  /** The lesson's earlier code, one chunk per block, run before the learner's code. */
+  prelude: string[];
+  starter: string;
+  examples: string;
+  tests: string;
+  checks: string[];
+  /** A new requirement (Markdown), unlocked after a pass; "" when there is none. */
+  change: string;
+  changeTests: string;
+}
+
+export interface ExerciseFinding {
+  check: string;
+  severity: "blocking" | "advice" | "praise";
+  message: string;
+}
+
+export interface ExerciseStage {
+  attempts: number;
+  everPassed: boolean;
+  passedCode: string | null;
+  passedWithAnswer?: boolean;
+  latest?: {
+    code: string;
+    passed: boolean;
+    testsPassed: number;
+    testsTotal: number;
+    findings: ExerciseFinding[];
+    sawAnswer: boolean;
+    at: string;
+  };
+}
+
+export type ExerciseAttempts = Record<string, { base?: ExerciseStage; change?: ExerciseStage }>;
 
 export interface SceneActor {
   id: string;
@@ -439,6 +481,25 @@ export const prepApi = {
   guides: () => fetchJson<{ guides: Array<Omit<PrepGuide, "body">> }>("/api/prep/guides"),
   mocks: () => fetchJson<{ mocks: MockSummary[] }>("/api/prep/mocks"),
   guide: (id: string) => fetchJson<PrepGuide>(`/api/prep/guides/${encodeURIComponent(id)}`),
+  exerciseAttempts: (guideId: string) =>
+    fetchJson<{ attempts: ExerciseAttempts }>(`/api/prep/guides/${encodeURIComponent(guideId)}/exercises`),
+  logExerciseAttempt: (
+    guideId: string,
+    key: string,
+    body: {
+      stage: "base" | "change";
+      code: string;
+      passed: boolean;
+      testsPassed: number;
+      testsTotal: number;
+      findings: ExerciseFinding[];
+      sawAnswer: boolean;
+    },
+  ) =>
+    fetchJson<{ key: string; attempts: { base?: ExerciseStage; change?: ExerciseStage } }>(
+      `/api/prep/guides/${encodeURIComponent(guideId)}/exercises/${encodeURIComponent(key)}/attempts`,
+      { method: "POST", body: JSON.stringify(body) },
+    ),
   plan: () => fetchJson<PrepPlanResponse>("/api/prep/plan"),
   savePlan: (body: Partial<Pick<PrepPlan, "startDate" | "hoursPerWeek" | "level" | "language" | "interviewDate">>) =>
     fetchJson<PrepPlan>("/api/prep/plan", { method: "PUT", body: JSON.stringify(body) }),

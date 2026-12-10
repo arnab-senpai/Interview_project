@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
+from backend.app.content.exercises import parse_exercises
 from backend.app.content.prep import get_prep
 from backend.app.db.database import record_daily_activity, user_today
 from backend.app.services import prep
 from backend.app.services.auth import require_user
+
+JUDGE_HARNESS = Path(__file__).resolve().parents[1] / "content" / "judge_harness.py"
 
 router = APIRouter(prefix="/api/prep", tags=["prep"], dependencies=[Depends(require_user)])
 
@@ -166,6 +171,60 @@ def get_guide(guide_id: str, user: dict = Depends(require_user)) -> dict:
         raise HTTPException(status_code=404, detail="Unknown guide")
     scenes = get_prep().scenes
     return {**g.json(), "scenes": {sid: scenes[sid].json() for sid in g.scene_ids if sid in scenes}}
+
+
+@router.get("/judge-harness", response_class=PlainTextResponse)
+def judge_harness_source() -> str:
+    """The Python that judges exercises; the browser runs it in Pyodide. Same file the backend tests use."""
+    return JUDGE_HARNESS.read_text(encoding="utf-8")
+
+
+def _exercise(guide_id: str, key: str):
+    g = get_prep().guides.get(guide_id)
+    if not g:
+        raise HTTPException(status_code=404, detail="Unknown guide")
+    ex = next((e for e in parse_exercises(g.body) if e.key == key and e.judged), None)
+    if not ex:
+        raise HTTPException(status_code=404, detail="Unknown exercise")
+    return ex
+
+
+class FindingIn(BaseModel):
+    check: str = Field(max_length=40)
+    severity: Literal["blocking", "advice", "praise"]
+    message: str = Field(max_length=500)
+
+
+class ExerciseAttemptIn(BaseModel):
+    stage: Literal["base", "change"] = "base"
+    code: str = Field(max_length=20000)
+    passed: bool
+    testsPassed: int = Field(ge=0, le=200)
+    testsTotal: int = Field(ge=0, le=200)
+    findings: list[FindingIn] = Field(default_factory=list, max_length=30)
+    sawAnswer: bool = False
+
+
+@router.get("/guides/{guide_id}/exercises")
+def get_exercise_attempts(guide_id: str, user: dict = Depends(require_user)) -> dict:
+    if guide_id not in get_prep().guides:
+        raise HTTPException(status_code=404, detail="Unknown guide")
+    return {"attempts": prep.exercise_attempts(user["id"], guide_id)}
+
+
+@router.post("/guides/{guide_id}/exercises/{key}/attempts", status_code=201)
+def post_exercise_attempt(guide_id: str, key: str, payload: ExerciseAttemptIn, user: dict = Depends(require_user)) -> dict:
+    """Records a Submit. The browser judged it; this is self-study, so the result is taken as reported."""
+    ex = _exercise(guide_id, key)
+    if payload.stage == "change" and not ex.change:
+        raise HTTPException(status_code=400, detail="This exercise has no change request")
+    if payload.testsPassed > payload.testsTotal:
+        raise HTTPException(status_code=400, detail="testsPassed cannot exceed testsTotal")
+    out = prep.log_exercise_attempt(user["id"], guide_id, key, payload.stage, ex.language, payload.code, payload.passed,
+                                    payload.testsPassed, payload.testsTotal,
+                                    [f.model_dump() for f in payload.findings], payload.sawAnswer)
+    record_daily_activity(user["id"], "plan")
+    return {"key": key, "attempts": out}
 
 
 @router.put("/tasks/{task_id}")
@@ -345,6 +404,7 @@ def put_mock_round(run_id: str, round_id: str, payload: RoundScoreIn, user: dict
 
 # A colleague who runs a mock scores it from a share link, without an account. The token is the
 # only key: it shows the rounds, the rubric and the learner's display name, and accepts scores.
+
 public_router = APIRouter(prefix="/api/mock-review", tags=["prep"])
 
 

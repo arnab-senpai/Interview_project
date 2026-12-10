@@ -351,11 +351,42 @@ Yes: `include` above returns `True` unless a subclass says otherwise. Hooks with
 
 :::exercise A bikes-only report
 The bike-stand team wants the text report, but only for bike plates (they start with "BK"). Write it without editing `DailyReport` or `TextReport`.
-
+--- starter python
 ```python
 class BikeTextReport(TextReport):
     ...   # your code
 ```
+--- examples
+```python
+def test_only_bikes():
+    """Only bike plates appear, with their total"""
+    bikes = day + [Stay("BK22-0001", 20, True), Stay("BK22-0002", 20, False)]
+    assert BikeTextReport().render(bikes).splitlines()[1:] == [f"{'BK22-0001':<10}{20:>6}", f"{'TOTAL':<10}{20:>6}"]
+```
+--- tests
+```python
+def test_same_header_as_the_text_report():
+    """The header is the text report's header"""
+    assert BikeTextReport().render(day).splitlines()[0] == TextReport().render(day).splitlines()[0]
+
+def test_no_bikes_means_a_zero_total():
+    """With no bike stays the report is the header and a zero total"""
+    assert BikeTextReport().render(day).splitlines()[1:] == [f"{'TOTAL':<10}{0:>6}"]
+
+def test_unpaid_bikes_stay_out():
+    """An unpaid bike stay is not counted"""
+    out = BikeTextReport().render([Stay("BK1", 30, False), Stay("BK2", 40, True)])
+    assert "BK1" not in out and out.endswith(f"{40:>6}")
+
+def test_the_text_report_is_unchanged():
+    """The normal text report still shows every paid car"""
+    assert TextReport().render(day).endswith("330")
+```
+--- checks
+implements BikeTextReport TextReport
+has-method BikeTextReport include
+unchanged DailyReport
+unchanged TextReport
 --- hint
 Which hook already exists for "should this stay count"? Override only that.
 --- answer
@@ -374,6 +405,8 @@ The skeleton still applies its own rules first (paid only, no staff), then your 
 :::exercise A new domain: a traffic light
 A traffic light goes red, then green, then yellow, then red again on each `tick()`. An `emergency()` from any colour switches it to flashing red, where `tick()` does nothing; `clear()` returns it to red. Write it with State.
 
+The tests read `light.state.name`: "red", "green", "yellow" or "flashing red".
+--- starter python
 ```python
 class Light:
     def __init__(self) -> None:
@@ -385,6 +418,52 @@ class Light:
     def clear(self) -> None:
         ...
 ```
+--- examples
+```python
+def test_the_cycle():
+    """Red, then green, yellow and red again on each tick"""
+    light, seen = Light(), []
+    for _ in range(3):
+        light.tick()
+        seen.append(light.state.name)
+    assert seen == ["green", "yellow", "red"]
+```
+--- tests
+```python
+def test_starts_red():
+    """A new light is red"""
+    assert Light().state.name == "red"
+
+def test_emergency_from_any_colour():
+    """Emergency from green or yellow turns it flashing red"""
+    for ticks in (1, 2):
+        light = Light()
+        for _ in range(ticks):
+            light.tick()
+        light.emergency()
+        assert light.state.name == "flashing red"
+
+def test_tick_does_nothing_while_flashing():
+    """Ticks do nothing while flashing red"""
+    light = Light()
+    light.emergency()
+    light.tick()
+    light.tick()
+    assert light.state.name == "flashing red"
+
+def test_clear_returns_to_red():
+    """Clear returns a flashing light to red; clear on a normal colour changes nothing"""
+    light = Light()
+    light.tick()
+    light.clear()
+    assert light.state.name == "green"
+    light.emergency()
+    light.clear()
+    assert light.state.name == "red"
+```
+--- checks
+no-if Light
+no-type-check Light
 --- hint
 Put `emergency` in the base class once, since every colour reacts the same way. Only `FlashingRed` needs its own `clear`.
 --- answer

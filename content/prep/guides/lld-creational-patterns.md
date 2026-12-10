@@ -296,6 +296,8 @@ A factory for two classes that will never grow is indirection for nothing: call 
 :::exercise Register a fake for tests
 Write a test helper: a `RecordingNotifier` that records what it was asked to send, register it in `NotifierFactory` under "test", and prove that `exit_gate_receipt_v2("test", "KA-07")` sent "Rs 150" to KA-07, all without editing the factory.
 
+Write the registration line in the editor too.
+--- starter python
 ```python
 class RecordingNotifier(Notifier):
     sent: list[tuple[str, str]] = []
@@ -303,6 +305,35 @@ class RecordingNotifier(Notifier):
     def send(self, to: str, text: str) -> str:
         ...   # your code
 ```
+--- examples
+```python
+def test_the_gate_sends_through_the_fake():
+    """The exit gate sends Rs 150 through the registered fake"""
+    RecordingNotifier.sent.clear()
+    assert exit_gate_receipt_v2("test", "KA-07") == "recorded"
+    assert RecordingNotifier.sent == [("KA-07", "Rs 150")]
+```
+--- tests
+```python
+def test_every_send_is_recorded_in_order():
+    """Two sends are both recorded, in order"""
+    RecordingNotifier.sent.clear()
+    exit_gate_receipt_v2("test", "KA-01")
+    exit_gate_receipt_v2("test", "KA-02")
+    assert RecordingNotifier.sent == [("KA-01", "Rs 150"), ("KA-02", "Rs 150")]
+
+def test_factory_makes_the_fake():
+    """The factory builds a RecordingNotifier for the "test" channel"""
+    assert isinstance(NotifierFactory.create("test"), RecordingNotifier)
+
+def test_real_channels_still_work():
+    """Email still works after the fake is registered"""
+    assert exit_gate_receipt_v2("email", "KA-03").startswith("email")
+```
+--- checks
+implements RecordingNotifier Notifier
+unchanged NotifierFactory
+unchanged exit_gate_receipt_v2
 --- hint
 The factory creates a new instance each time, so keep the record on the class (a class attribute), not on the instance.
 --- answer
@@ -324,6 +355,84 @@ This is also why a registry beats a hard-coded if/elif: tests can plug in their 
 
 :::exercise A new domain: a pizza order builder
 Write a `PizzaBuilder` for a `Pizza` with size (S, M or L, required), crust (thin or regular, default regular), a list of toppings (at most 5), and extra cheese. Rules: thin crust is not available in S, and a pizza with extra cheese and more than 3 toppings is refused as "too heavy". Make the calls chain.
+
+Fill in the builder in the editor; the tests call these methods.
+--- starter python
+```python
+@dataclass(frozen=True)
+class Pizza:
+    size: str
+    crust: str
+    toppings: tuple[str, ...]
+    extra_cheese: bool
+
+class PizzaBuilder:
+    def __init__(self, size: str) -> None:
+        ...   # your code: size is required (S, M or L); the crust starts as "regular"
+
+    def thin(self) -> "PizzaBuilder":
+        ...   # your code
+
+    def add(self, topping: str) -> "PizzaBuilder":
+        ...   # your code
+
+    def extra_cheese(self) -> "PizzaBuilder":
+        ...   # your code
+
+    def build(self) -> Pizza:
+        ...   # your code: check the rules, then return a Pizza
+```
+--- examples
+```python
+def test_chained_order():
+    """The calls chain and build a pizza"""
+    p = PizzaBuilder("L").thin().add("paneer").add("onion").extra_cheese().build()
+    assert p == Pizza("L", "thin", ("paneer", "onion"), True)
+```
+--- tests
+```python
+def _refused(make):
+    try:
+        make()
+    except ValueError:
+        return True
+    return False
+
+def test_defaults():
+    """Without choices, the crust is regular and there is no extra cheese"""
+    assert PizzaBuilder("M").build() == Pizza("M", "regular", (), False)
+
+def test_unknown_size_is_refused():
+    """A size other than S, M or L is refused"""
+    assert _refused(lambda: PizzaBuilder("XL").build())
+
+def test_no_thin_crust_in_small():
+    """Thin crust is not available in S"""
+    assert _refused(lambda: PizzaBuilder("S").thin().build())
+
+def test_at_most_five_toppings():
+    """Six toppings are refused"""
+    b = PizzaBuilder("L")
+    for t in "abcdef":
+        b.add(t)
+    assert _refused(b.build)
+
+def test_extra_cheese_with_many_toppings_is_too_heavy():
+    """Extra cheese with 4 toppings is refused; with 3 it is fine"""
+    heavy = PizzaBuilder("M").add("a").add("b").add("c").add("d").extra_cheese()
+    assert _refused(heavy.build)
+    assert PizzaBuilder("M").add("a").add("b").add("c").extra_cheese().build().extra_cheese
+
+def test_toppings_cannot_change_after_build():
+    """The built pizza keeps its toppings in a tuple"""
+    b = PizzaBuilder("M").add("corn")
+    p = b.build()
+    b.add("olive")
+    assert p.toppings == ("corn",)
+```
+--- checks
+class PizzaBuilder
+has-method PizzaBuilder build
 --- hint
 `add(topping)` appends; `build()` checks the three rules and returns a frozen dataclass with a tuple of toppings, so the pizza cannot change after it is built.
 --- answer
