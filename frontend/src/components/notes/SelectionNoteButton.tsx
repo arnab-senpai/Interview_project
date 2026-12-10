@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { NotebookPen } from "lucide-react";
+import { Highlighter, Layers, NotebookPen } from "lucide-react";
 
 interface Picked {
+  range: Range;
   quote: string;
   anchor: string | undefined;
   top: number;
@@ -20,13 +21,15 @@ function sectionOf(root: HTMLElement, node: Node): string | undefined {
 }
 
 /**
- * Select text inside `root` and a small "Note this" button appears above it.
- * Works with mouse, touch and keyboard selection.
+ * Select text inside `root` and a small bar appears above it: Highlight, Note this, and Card
+ * (a highlight made into a review card). Works with mouse, touch and keyboard selection.
  */
 export const SelectionNoteButton: React.FC<{
   root: React.RefObject<HTMLElement | null>;
   onNote: (quote: string, anchor: string | undefined) => void;
-}> = ({ root, onNote }) => {
+  onHighlight?: (range: Range, anchor: string | undefined) => void;
+  onCard?: (range: Range, anchor: string | undefined) => void;
+}> = ({ root, onNote, onHighlight, onCard }) => {
   const [picked, setPicked] = useState<Picked | null>(null);
 
   useEffect(() => {
@@ -44,10 +47,11 @@ export const SelectionNoteButton: React.FC<{
         const rect = range.getBoundingClientRect();
         if (!rect.width && !rect.height) return setPicked(null);
         setPicked({
+          range: range.cloneRange(),
           quote: quote.length > MAX_QUOTE ? `${quote.slice(0, MAX_QUOTE - 1)}…` : quote,
           anchor: sectionOf(el, range.startContainer),
           top: Math.max(8, rect.top - 46),
-          left: Math.min(Math.max(8, rect.left + rect.width / 2 - 60), window.innerWidth - 140),
+          left: Math.min(Math.max(8, rect.left + rect.width / 2 - (onHighlight ? 140 : 60)), window.innerWidth - (onHighlight ? 300 : 140)),
         });
       });
     };
@@ -62,11 +66,21 @@ export const SelectionNoteButton: React.FC<{
       window.removeEventListener("scroll", hide, true);
       window.removeEventListener("resize", hide);
     };
-  }, [root]);
+  }, [root, onHighlight]);
 
   if (!picked) return null;
+  const act = (fn: (range: Range, anchor: string | undefined) => void) => () => {
+    fn(picked.range, picked.anchor);
+    window.getSelection()?.removeAllRanges();
+    setPicked(null);
+  };
   return (
     <div className="sel-note" style={{ top: picked.top, left: picked.left }} role="toolbar" aria-label="Selected text">
+      {onHighlight && (
+        <button type="button" className="sel-note-btn" data-kind="highlight" onMouseDown={(e) => e.preventDefault()} onClick={act(onHighlight)}>
+          <Highlighter size={14} aria-hidden /> Highlight
+        </button>
+      )}
       <button
         type="button"
         className="sel-note-btn"
@@ -80,6 +94,17 @@ export const SelectionNoteButton: React.FC<{
       >
         <NotebookPen size={14} aria-hidden /> Note this
       </button>
+      {onCard && (
+        <button
+          type="button"
+          className="sel-note-btn"
+          title="Highlight it and make a fill-in-the-blank review card"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={act(onCard)}
+        >
+          <Layers size={14} aria-hidden /> Card
+        </button>
+      )}
     </div>
   );
 };

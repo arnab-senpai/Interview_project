@@ -432,3 +432,87 @@ def test_legacy_db_migration_preserves_guest_progress(tmp_path: Path) -> None:
         assert migrated["dns-and-cdn"]["status"] == "completed"
     finally:
         os.environ.pop("SYSTEMCRAFT_DB_PATH", None)
+
+
+def test_highlights_become_cards_and_come_back(isolated_db) -> None:
+    """A highlight keeps its quote and context; a card from it hides one phrase and joins the review queue."""
+    from datetime import datetime, timedelta, timezone
+
+    from backend.app.routers import highlights as hl_router
+    from backend.app.routers import review as review_router
+    from backend.app.services import highlights as hl_service
+    from backend.app.services import review as review_service
+
+    user = _register("highlighter_dev")["user"]
+    mk = lambda **kw: hl_router.create(hl_router.HighlightIn.model_validate(kw), user=user)["highlight"]
+
+    h = mk(guideId="dsa-sliding-window", anchor="sec-template", quote="Shrink the window from the left while it is invalid",
+           prefix="x" * 100, suffix="next words")
+    assert h["id"].startswith("hl-") and len(h["prefix"]) == hl_service.CONTEXT_MAX and h["cloze"] is None
+    with pytest.raises(HTTPException):
+        mk(guideId="no-such-guide", quote="text")
+    assert [x["id"] for x in hl_router.list_highlights(guide_id="dsa-sliding-window", user=user)["highlights"]] == [h["id"]]
+
+    # A blank must be part of the line and must leave a cue.
+    with pytest.raises(HTTPException):
+        hl_router.make_card(h["id"], hl_router.CardIn(cloze="not in it"), user=user)
+    with pytest.raises(HTTPException):
+        hl_router.make_card(h["id"], hl_router.CardIn(cloze=h["quote"]), user=user)
+    carded = hl_router.make_card(h["id"], hl_router.CardIn(cloze="from the left"), user=user)["highlight"]
+    assert carded["cloze"] == "from the left"
+
+    later = datetime.now(timezone.utc) + timedelta(days=2)
+    due, _ = review_service.due_items(user["id"], now=later)
+    item = next(i for i in due if i["item_ref"] == f"hl:{h['id']}")
+    shown = review_router.present(item)
+    assert shown and shown["kind"] == "recall" and "_____" in shown["prompt"] and "from the left" not in shown["prompt"]
+    assert "==from the left==" in shown["back"]
+    graded = review_router.grade_item(f"hl:{h['id']}", review_router.GradeIn(rating="good"), user=user)
+    assert graded["intervalDays"] >= 1
+
+    # Editing the line so the blank no longer fits drops the card; deleting the highlight removes everything.
+    hl_router.patch(h["id"], hl_router.HighlightPatch(quote="Shrink until valid"), user=user)
+    assert review_service.get_item(user["id"], f"hl:{h['id']}") is None
+    hl_router.make_card(h["id"], hl_router.CardIn(cloze="valid"), user=user)
+    hl_router.remove(h["id"], user=user)
+    assert review_service.get_item(user["id"], f"hl:{h['id']}") is None
+
+    # A few come back each day: the same ones all day.
+    for i in range(5):
+        mk(guideId="dsa-sliding-window", quote=f"line {i}")
+    first = [x["id"] for x in hl_router.today(user=user)["items"]]
+    again = [x["id"] for x in hl_router.today(user=user)["items"]]
+    assert len(first) == hl_service.RESURFACE_PER_DAY and sorted(first) == sorted(again)
+
+    # Highlights show in the Notebook.
+    from backend.app.services.notebook import notebook
+    nb = notebook(user["id"])["items"]
+    assert sum(1 for i in nb if i["type"] == "highlight") == 5
+
+
+def test_recall_questions_in_notes_become_cards(isolated_db) -> None:
+    """Each filled-in **Q:**/**A:** pair in a note is a review card, kept in step as the note changes."""
+    from datetime import datetime, timedelta, timezone
+
+    from backend.app.routers import notes as notes_router
+    from backend.app.routers import review as review_router
+    from backend.app.services import review as review_service
+
+    user = _register("recall_dev")["user"]
+    note = notes_router.create_note(notes_router.NoteCreateIn.model_validate({
+        "sourceKind": "guide", "sourceId": "dsa-sliding-window",
+        "contentMd": "**Q:** When do you shrink?\n\n**A:** When the window breaks the rule.\n\n**Q:** Half done\n\n**A:** ",
+    }), user=user)["note"]
+    key = note["topicId"]
+    assert review_service.get_item(user["id"], f"nq:{key}:0") and not review_service.get_item(user["id"], f"nq:{key}:1")
+
+    later = datetime.now(timezone.utc) + timedelta(days=2)
+    item = next(i for i in review_service.due_items(user["id"], now=later)[0] if i["item_ref"] == f"nq:{key}:0")
+    shown = review_router.present(item)
+    assert shown["prompt"] == "When do you shrink?" and shown["back"] == "When the window breaks the rule."
+
+    notes_router.save_note(key, notes_router.NoteSaveIn.model_validate({"contentMd": "no questions now"}), user=user)
+    assert review_service.get_item(user["id"], f"nq:{key}:0") is None
+    notes_router.save_note(key, notes_router.NoteSaveIn.model_validate({"contentMd": "**Q:** a\n\n**A:** b"}), user=user)
+    notes_router.remove_note(key, user=user)
+    assert review_service.get_item(user["id"], f"nq:{key}:0") is None

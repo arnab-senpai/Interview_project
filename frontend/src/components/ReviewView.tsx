@@ -158,7 +158,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({ all, topicFilter, topicT
       <div className="review-head">
         <div>
           <h1 className="review-title">Review</h1>
-          <p className="review-sub">A few minutes a day keeps what you learned. Cards come only from chapters you have finished.</p>
+          <p className="review-sub">A few minutes a day keeps what you learned. Cards come from chapters you have finished and from lines and questions you turned into cards.</p>
         </div>
         <div className="review-tabs" role="tablist" aria-label="Review sections">
           <button role="tab" aria-selected={!all} className="chip-btn" data-active={!all} onClick={() => onTab(false)}>

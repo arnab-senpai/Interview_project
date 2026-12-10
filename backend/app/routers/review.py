@@ -7,7 +7,9 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from backend.app.db.database import insert_attempt
+from backend.app.content.prep import get_prep
+from backend.app.db.database import insert_attempt, record_daily_activity
+from backend.app.services import highlights
 from backend.app.services import review
 from backend.app.services.auth import require_user
 from backend.app.services.content_store import get_content
@@ -25,8 +27,19 @@ def _resolve(item_ref: str) -> tuple[str, str]:
     return topic_id, local
 
 
-def present(item: dict[str, Any]) -> dict[str, Any] | None:
+def _guide_title(guide_id: str) -> str:
+    g = get_prep().guides.get(guide_id)
+    return g.meta.title if g else guide_id
+
+
+def _user_made(item_ref: str) -> bool:
+    return item_ref.startswith(("hl:", "nq:"))
+
+
+def present(item: dict[str, Any], user_id: str | None = None) -> dict[str, Any] | None:
     """What the learner sees for one item; None when the content behind it is gone."""
+    if _user_made(item["item_ref"]):
+        return highlights.present_user_card(user_id or item["user_id"], item, _guide_title)
     content = get_content()
     topic_id, local = _resolve(item["item_ref"])
     pub = content.public(topic_id)
@@ -98,6 +111,10 @@ def grade_item(item_ref: str, payload: GradeIn, user: dict = Depends(require_use
         raise HTTPException(status_code=404, detail="Not in your review queue")
     if item["kind"] != "recall":
         raise HTTPException(status_code=400, detail="This item is graded by answering it; use /answer")
+    if _user_made(item_ref):
+        record_daily_activity(user["id"], "flashcard")
+        nxt = review.schedule(user["id"], item, payload.rating)
+        return {"itemRef": item_ref, "nextDueAt": nxt["due_at"], "intervalDays": nxt["interval_days"]}
     topic_id, local = _resolve(item_ref)
     pub = get_content().public(topic_id)
     insert_attempt(user["id"], topic_id, local, 1, pub["contentVersion"] if pub else "gone", {"rating": payload.rating},
