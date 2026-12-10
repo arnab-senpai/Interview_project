@@ -1,0 +1,66 @@
+id: command-undo
+guide: lld-commands-trees
+title: "Undo without knowing the action"
+grid: [3, 2]
+code: |
+  class Block:
+      def execute(self) -> None:
+          self.before = self.spot.status
+          self.spot.status = "blocked"
+
+      def undo(self) -> None:
+          self.spot.status = self.before
+
+  class Console:
+      def run(self, cmd: Command) -> None:
+          cmd.execute()
+          self.done.append(cmd)
+
+      def undo(self) -> None:
+          cmd = self.done.pop()
+          cmd.undo()
+cast:
+  - { id: attendant, name: "attendant", note: "clicks", kind: caller, at: [0, 0] }
+  - { id: console, name: "Console", note: "done: []", at: [1, 0] }
+  - { id: cmd, name: "Block(A2)", note: "a command object", at: [1, 1] }
+  - { id: spot, name: "Spot A2", note: "free", at: [2, 1] }
+steps:
+  - say: "The attendant wants to block spot A2. Instead of calling a method on the spot, the click builds an object: Block(A2). It holds the spot it will act on."
+    note: "The request is now a thing you can hold."
+    show: [attendant, console, cmd, spot]
+    link:
+      - { from: attendant, to: console }
+      - { from: cmd, to: spot }
+    focus: [cmd]
+  - say: "The console runs it. It calls execute() and nothing else. Block remembers the old status, free, then blocks the spot."
+    code: [2, 3, 4, 10, 11]
+    link: [{ from: console, to: cmd }]
+    send:
+      - { from: attendant, to: console, label: "run(Block(A2))" }
+      - { from: console, to: cmd, label: "execute()" }
+      - { from: cmd, to: spot, label: "status = blocked" }
+    set: { spot: "blocked", cmd: "before = free" }
+    focus: [spot]
+  - say: "The console pushes the command onto its history. It is the whole record of what happened."
+    code: [12]
+    set: { console: "done: [Block(A2)]" }
+    focus: [console]
+  - say: "Oops: wrong spot. The attendant presses Undo."
+    focus: [console]
+    predict:
+      question: "How does the console know how to unblock a spot?"
+      options:
+        - "It has an if for every kind of action"
+        - "It doesn't: it asks the command to undo itself"
+        - "It reloads the spots from the database"
+      answer: 1
+      why: "The console only knows execute() and undo(). Block stored what it needs (the old status) and reverses itself."
+  - say: "The console pops the last command and calls undo(). Block puts back the status it saved."
+    note: "Any action that can undo itself gets Undo for free."
+    code: [6, 7, 14, 15, 16]
+    send:
+      - { from: attendant, to: console, label: "undo()" }
+      - { from: console, to: cmd, label: "undo()" }
+      - { from: cmd, to: spot, label: "status = free" }
+    set: { spot: "free", console: "done: []" }
+    focus: [spot]

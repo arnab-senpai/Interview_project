@@ -1,0 +1,85 @@
+id: barrier-states
+guide: lld-state-template
+title: "Same call, different mode"
+grid: [3, 3]
+code: |
+  class Barrier:
+      def paid(self) -> None:
+          self.state = self.state.paid(self)
+
+  class Closed(BarrierState):
+      def paid(self, b: Barrier) -> BarrierState:
+          b.log.append("lift")
+          return Open()
+
+  class Open(BarrierState):
+      def car_passed(self, b: Barrier) -> BarrierState:
+          b.log.append("lower")
+          return Closed()
+
+  class HeldOpen(BarrierState):
+      # paid: the default, do nothing
+      def release(self, b: Barrier) -> BarrierState:
+          b.log.append("lower")
+          return Closed()
+cast:
+  - { id: events, name: "gate events", note: "payments, sensor, buttons", kind: caller, at: [0, 1] }
+  - { id: barrier, name: "Barrier", note: "state = Closed", at: [1, 1] }
+  - { id: closed, name: "Closed", note: "paid: lift", at: [2, 0] }
+  - { id: open, name: "Open", note: "car_passed: lower", at: [2, 1] }
+  - { id: held, name: "HeldOpen", note: "paid: nothing", at: [2, 2] }
+steps:
+  - say: "The barrier holds one mode object. Right now it is Closed."
+    note: "Context plus its current state."
+    code: [1]
+    show: [events, barrier, closed]
+    link:
+      - { from: events, to: barrier }
+      - { from: barrier, to: closed }
+    focus: [barrier]
+  - say: "A payment goes through. The barrier decides nothing: it passes paid() to its mode. Closed lifts the arm and answers with the next mode, Open."
+    code: [2, 3, 6, 7, 8]
+    send:
+      - { from: events, to: barrier, label: "paid()" }
+      - { from: barrier, to: closed, label: "paid(b)", reply: "Open()" }
+    focus: [closed]
+  - say: "The barrier stores what came back. Same object, new mode."
+    code: [3]
+    show: [open]
+    unlink: [{ from: barrier, to: closed }]
+    link: [{ from: barrier, to: open }]
+    set: { barrier: "state = Open" }
+    focus: [barrier, open]
+  - say: "The car drives past the sensor."
+    focus: [open]
+    predict:
+      question: "Who decides that the arm goes down and the barrier becomes Closed?"
+      options:
+        - "An if self.mode == 'open' inside Barrier"
+        - "The Open object"
+        - "The sensor"
+      answer: 1
+      why: "Barrier only passes car_passed() on. The rules for the open mode, including what comes next, live in Open."
+  - say: "Open lowers the arm and answers with the next mode, Closed."
+    code: [10, 11, 12, 13]
+    send:
+      - { from: events, to: barrier, label: "car_passed()" }
+      - { from: barrier, to: open, label: "car_passed(b)", reply: "Closed()" }
+    focus: [open]
+  - say: "The barrier swaps back to Closed, ready for the next car."
+    code: [3]
+    unlink: [{ from: barrier, to: open }]
+    link: [{ from: barrier, to: closed }]
+    set: { barrier: "state = Closed" }
+    focus: [closed]
+  - say: "An attendant presses hold for an ambulance, and the barrier moves to HeldOpen. Now the same paid() call does nothing: HeldOpen answers with itself."
+    note: "A new mode is a new class; Barrier did not change."
+    code: [15, 16, 17]
+    show: [held]
+    unlink: [{ from: barrier, to: closed }]
+    link: [{ from: barrier, to: held }]
+    set: { barrier: "state = HeldOpen" }
+    send:
+      - { from: events, to: barrier, label: "paid()" }
+      - { from: barrier, to: held, label: "paid(b)", reply: "self" }
+    focus: [held]
