@@ -1090,3 +1090,40 @@ def score_mock_as_reviewer(token: str, reviewer: str, round_id: str, scores: dic
         fresh = dict(conn.execute("SELECT * FROM prep_mocks WHERE id = ?", (row["id"],)).fetchone())
     _sync_mock_task(fresh["user_id"], fresh, now)
     return mock_for_reviewer(token)  # type: ignore[return-value]
+
+
+# --- judged lesson exercises -------------------------------------------------------------------
+
+def exercise_attempts(user_id: str, guide_id: str) -> dict[str, dict[str, Any]]:
+    """Per exercise key and stage: the latest Submit (with its code) and whether any Submit passed."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM prep_exercise_attempts WHERE user_id = ? AND guide_id = ? ORDER BY created_at, id",
+            (user_id, guide_id),
+        ).fetchall()
+    out: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        r = dict(r)
+        stage = out.setdefault(r["exercise_key"], {}).setdefault(r["stage"], {"attempts": 0, "everPassed": False,
+                                                                             "passedCode": None})
+        stage["attempts"] += 1
+        stage["latest"] = {"code": r["code"], "passed": bool(r["passed"]), "testsPassed": r["tests_passed"],
+                           "testsTotal": r["tests_total"], "findings": json.loads(r["findings"]),
+                           "sawAnswer": bool(r["saw_answer"]), "at": r["created_at"]}
+        if r["passed"]:
+            stage["everPassed"] = True
+            stage["passedCode"] = r["code"]
+            stage["passedWithAnswer"] = bool(r["saw_answer"])
+    return out
+
+
+def log_exercise_attempt(user_id: str, guide_id: str, key: str, stage: str, language: str, code: str, passed: bool,
+                         tests_passed: int, tests_total: int, findings: list[dict[str, Any]], saw_answer: bool) -> dict[str, Any]:
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO prep_exercise_attempts (id, user_id, guide_id, exercise_key, stage, language, code, passed,"
+            " tests_passed, tests_total, findings, saw_answer, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (uuid.uuid4().hex, user_id, guide_id, key, stage, language, code, 1 if passed else 0, tests_passed,
+             tests_total, json.dumps(findings), 1 if saw_answer else 0, utc_now_iso()),
+        )
+    return exercise_attempts(user_id, guide_id).get(key, {})

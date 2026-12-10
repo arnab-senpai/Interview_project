@@ -317,11 +317,60 @@ A listener that never unsubscribes stays in the list, and in memory, as long as 
 
 :::exercise Add an early-bird rate
 Cars entering before 8 am pay a flat 60; bikes pay the normal hourly rate. Finish `EarlyBirdRate` so that it fits the `PricingRule` interface, without editing `Checkout`.
-
+--- starter python
 ```python
 class EarlyBirdRate:
     def fee(self, vehicle: str, hours: int) -> int:
         ...   # your code
+```
+--- examples
+```python
+def test_car_before_8_pays_flat_60():
+    """A car that enters before 8 am pays a flat 60"""
+    assert Checkout(EarlyBirdRate()).charge("car", 10) == 60
+```
+--- tests
+```python
+def test_bike_pays_the_hourly_rate():
+    """A bike still pays the normal hourly rate"""
+    assert Checkout(EarlyBirdRate()).charge("bike", 2) == 40
+
+def test_short_car_stay_is_still_flat():
+    """A one-hour car stay is still the flat 60"""
+    assert Checkout(EarlyBirdRate()).charge("car", 1) == 60
+
+def test_checkout_still_refuses_zero_hours():
+    """Checkout still refuses zero hours"""
+    try:
+        Checkout(EarlyBirdRate()).charge("car", 0)
+    except ValueError:
+        return
+    raise AssertionError("Checkout should refuse 0 hours")
+```
+--- checks
+implements EarlyBirdRate PricingRule
+unchanged Checkout
+unchanged HourlyRate
+--- change
+Festival nights are coming: every vehicle pays double the hourly rate. Add a `FestivalRate` without editing `EarlyBirdRate` or `Checkout`.
+--- change tests
+```python
+def test_festival_car_pays_double():
+    """A car on a festival night pays double the hourly rate"""
+    assert Checkout(FestivalRate()).charge("car", 2) == 200
+
+def test_festival_bike_pays_double():
+    """A bike on a festival night pays double too"""
+    assert Checkout(FestivalRate()).charge("bike", 3) == 120
+```
+--- change answer
+```python
+class FestivalRate:
+    def __init__(self) -> None:
+        self.hourly = HourlyRate()
+
+    def fee(self, vehicle: str, hours: int) -> int:
+        return 2 * self.hourly.fee(vehicle, hours)
 ```
 --- hint
 Which existing class can you reuse for bikes? You can hold one inside `EarlyBirdRate`.
@@ -343,6 +392,83 @@ assert Checkout(EarlyBirdRate()).charge("bike", 2) == 40
 
 :::exercise A new domain: sorting restaurants, and a price-drop alert
 A food app sorts restaurants by distance, by rating, or by delivery time. Write a `SortOrder` strategy with two implementations and a `RestaurantList` that holds one. Then add an Observer: when a restaurant's delivery fee drops, every subscribed user gets "fee dropped at NAME".
+
+Fill in the classes in the editor; the tests call these names.
+--- starter python
+```python
+from dataclasses import dataclass, field
+
+@dataclass
+class Restaurant:
+    name: str
+    km: float
+    rating: float
+    fee: int
+    _subscribers: list = field(default_factory=list)
+
+    def subscribe(self, notify) -> None:
+        ...   # your code: remember the listener (any function that takes one string)
+
+    def set_fee(self, fee: int) -> None:
+        ...   # your code: when the fee goes down, tell every listener "fee dropped at NAME"
+
+class Nearest:
+    def arrange(self, items: list[Restaurant]) -> list[Restaurant]:
+        ...   # your code: closest first
+
+class BestRated:
+    def arrange(self, items: list[Restaurant]) -> list[Restaurant]:
+        ...   # your code: highest rating first
+
+class RestaurantList:
+    def __init__(self, items: list[Restaurant], order) -> None:
+        ...   # your code: hold the restaurants and the sort order
+
+    def names(self) -> list[str]:
+        ...   # your code: the names, in the order's order
+```
+--- examples
+```python
+def test_nearest_first():
+    """Sorted by distance, the closest comes first"""
+    dosa, pizza = Restaurant("Dosa Hut", 1.2, 4.6, 40), Restaurant("Pizza Co", 0.5, 4.1, 30)
+    assert RestaurantList([dosa, pizza], Nearest()).names() == ["Pizza Co", "Dosa Hut"]
+```
+--- tests
+```python
+def test_best_rated_first():
+    """Sorted by rating, the best comes first"""
+    dosa, pizza = Restaurant("Dosa Hut", 1.2, 4.6, 40), Restaurant("Pizza Co", 0.5, 4.1, 30)
+    assert RestaurantList([pizza, dosa], BestRated()).names() == ["Dosa Hut", "Pizza Co"]
+
+def test_a_fee_drop_tells_every_listener():
+    """A fee drop reaches every subscriber"""
+    dosa = Restaurant("Dosa Hut", 1.2, 4.6, 40)
+    a, b = [], []
+    dosa.subscribe(a.append)
+    dosa.subscribe(b.append)
+    dosa.set_fee(25)
+    assert a == ["fee dropped at Dosa Hut"] and b == ["fee dropped at Dosa Hut"]
+    assert dosa.fee == 25
+
+def test_a_fee_rise_tells_nobody():
+    """A fee rise is not announced, but the fee still changes"""
+    dosa = Restaurant("Dosa Hut", 1.2, 4.6, 40)
+    inbox = []
+    dosa.subscribe(inbox.append)
+    dosa.set_fee(50)
+    assert inbox == [] and dosa.fee == 50
+
+def test_sorting_leaves_the_list_alone():
+    """Sorting does not reorder the restaurants you passed in"""
+    dosa, pizza = Restaurant("Dosa Hut", 1.2, 4.6, 40), Restaurant("Pizza Co", 0.5, 4.1, 30)
+    items = [dosa, pizza]
+    RestaurantList(items, Nearest()).names()
+    assert items == [dosa, pizza]
+```
+--- checks
+has-method RestaurantList names
+no-type-check RestaurantList
 --- hint
 A strategy can be as small as one method returning a sorted list. The restaurant is the subject: it keeps its subscribers and announces in `set_fee` only when the new fee is lower.
 --- answer

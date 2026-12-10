@@ -325,7 +325,7 @@ Plain asserts in a function are fine in a round, and quick to write. In your rep
 
 :::exercise Add the maintenance state
 Finish `Maintenance`: every customer action raises "out of service", and the machine gets `open_for_service()` and `close_service()` for the operator. Opening refunds any money a customer had inserted. Check that `Idle` and `HasMoney` did not need any edits.
-
+--- starter python
 ```python
 class Maintenance(State):
     def insert(self, m: VendingMachine, denom: int) -> None:
@@ -336,7 +336,57 @@ class Maintenance(State):
 
     def cancel(self, m: VendingMachine) -> dict[int, int]:
         ...   # your code
+
+class ServicedMachine(VendingMachine):
+    def open_for_service(self) -> dict[int, int]:
+        ...   # your code: refund what was inserted, then switch to Maintenance
+
+    def close_service(self) -> None:
+        ...   # your code
 ```
+--- examples
+```python
+def test_opening_refunds_the_customer():
+    """Opening for service refunds the coins a customer had inserted"""
+    vm = ServicedMachine([Slot("A1", "Water", 20, 3)], CoinBox())
+    vm.insert(10)
+    assert vm.open_for_service() == {10: 1}
+```
+--- tests
+```python
+def _out_of_service(fn):
+    try:
+        fn()
+    except ValueError as e:
+        return "out of service" in str(e)
+    return False
+
+def test_customers_are_refused_in_maintenance():
+    """Insert, select and cancel all say out of service"""
+    vm = ServicedMachine([Slot("A1", "Water", 20, 3)], CoinBox())
+    vm.open_for_service()
+    assert _out_of_service(lambda: vm.insert(10))
+    assert _out_of_service(lambda: vm.select("A1"))
+    assert _out_of_service(vm.cancel)
+
+def test_closing_returns_to_normal():
+    """After closing, the machine sells again"""
+    vm = ServicedMachine([Slot("A1", "Water", 20, 3)], CoinBox())
+    vm.open_for_service()
+    vm.close_service()
+    vm.insert(20)
+    assert vm.select("A1") == ("Water", {})
+
+def test_opening_with_no_money_refunds_nothing():
+    """Opening with nothing inserted refunds nothing"""
+    vm = ServicedMachine([Slot("A1", "Water", 20, 3)], CoinBox())
+    assert vm.open_for_service() == {}
+```
+--- checks
+implements Maintenance State
+unchanged Idle
+unchanged HasMoney
+unchanged VendingMachine
 --- hint
 All three methods raise the same `ValueError`. The operator methods live on a small subclass of `VendingMachine` (or on the machine itself) and set `self.state`.
 --- answer
@@ -379,6 +429,84 @@ assert vm.select("A1") == ("Water", {})
 
 :::exercise A new domain: a document workflow
 An article moves Draft, then In review, then Published. `submit()` moves Draft to In review; `approve()` moves In review to Published; `reject()` sends In review back to Draft; `edit(text)` is allowed only in Draft. Any other action raises. Write it with the State pattern and draw the state diagram first.
+
+Fill in the classes in the editor; the tests read `doc.state.name` and `doc.text`.
+--- starter python
+```python
+class DocState(ABC):
+    name = "?"
+    # your code: submit, approve, reject and edit(text); by default each one raises ValueError
+
+class Draft(DocState):
+    name = "draft"
+    # your code: the moves a draft allows
+
+class InReview(DocState):
+    name = "in review"
+    # your code
+
+class Published(DocState):
+    name = "published"
+
+class Doc:
+    def __init__(self) -> None:
+        self.text, self.state = "", Draft()
+
+    def submit(self) -> None: ...
+    def approve(self) -> None: ...
+    def reject(self) -> None: ...
+    def edit(self, text: str) -> None: ...
+```
+--- examples
+```python
+def test_draft_to_published():
+    """Edit, submit and approve publish the document"""
+    doc = Doc()
+    doc.edit("v1")
+    doc.submit()
+    doc.approve()
+    assert doc.state.name == "published" and doc.text == "v1"
+```
+--- tests
+```python
+def _refused(fn):
+    try:
+        fn()
+    except ValueError:
+        return True
+    return False
+
+def test_no_edits_in_review():
+    """Editing in review is refused and keeps the text"""
+    doc = Doc()
+    doc.edit("v1")
+    doc.submit()
+    assert _refused(lambda: doc.edit("sneaky")) and doc.text == "v1"
+
+def test_reject_sends_back_to_draft():
+    """Reject returns the document to draft, where it can be edited again"""
+    doc = Doc()
+    doc.submit()
+    doc.reject()
+    doc.edit("v2")
+    assert doc.state.name == "draft" and doc.text == "v2"
+
+def test_drafts_cannot_be_approved_or_rejected():
+    """A draft cannot be approved or rejected"""
+    doc = Doc()
+    assert _refused(doc.approve) and _refused(doc.reject)
+    assert doc.state.name == "draft"
+
+def test_published_refuses_everything():
+    """A published document refuses every action"""
+    doc = Doc()
+    doc.submit()
+    doc.approve()
+    assert all(_refused(f) for f in (doc.submit, doc.approve, doc.reject, lambda: doc.edit("x")))
+```
+--- checks
+no-if Doc
+no-type-check Doc
 --- hint
 Three state classes with the same four methods. Most methods raise; each class allows one or two moves.
 --- answer

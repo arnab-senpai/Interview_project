@@ -407,7 +407,7 @@ Python lists complain or skip items if changed during a loop. Collect what you w
 
 :::exercise Release a reservation, with undo
 Guests cancel. Write a `Release` command that turns a reserved spot back to free, refuses a spot that isn't reserved, and can be undone. The console must not change.
-
+--- starter python
 ```python
 class Release:
     def __init__(self, spot: Spot) -> None:
@@ -417,6 +417,59 @@ class Release:
     def undo(self) -> None:
         ...
 ```
+--- examples
+```python
+def test_release_then_undo():
+    """Release frees the spot; undo puts the reservation back"""
+    c, s = Console(), Spot("C1")
+    c.run(Reserve(s, "Iyer"))
+    c.run(Release(s))
+    assert s.status == "free"
+    c.undo()
+    assert s.status == "reserved:Iyer"
+```
+--- tests
+```python
+def test_free_spot_is_refused():
+    """Releasing a free spot raises ValueError and is not recorded"""
+    c, s = Console(), Spot("C2")
+    try:
+        c.run(Release(s))
+    except ValueError:
+        assert s.status == "free" and c.done == []
+        return
+    raise AssertionError("a free spot cannot be released")
+
+def test_blocked_spot_is_refused():
+    """Releasing a blocked spot raises ValueError and leaves it blocked"""
+    s = Spot("C3", "blocked")
+    try:
+        Release(s).execute()
+    except ValueError:
+        assert s.status == "blocked"
+        return
+    raise AssertionError("a blocked spot cannot be released")
+
+def test_the_log_names_the_command():
+    """The console logs the release and its undo"""
+    c, s = Console(), Spot("C1")
+    c.run(Reserve(s, "Iyer"))
+    c.run(Release(s))
+    c.undo()
+    assert c.log[-1] == "undo release C1"
+
+def test_redo_releases_again():
+    """Redo after undo frees the spot again"""
+    c, s = Console(), Spot("C1")
+    c.run(Reserve(s, "Iyer"))
+    c.run(Release(s))
+    c.undo()
+    c.redo()
+    assert s.status == "free"
+```
+--- checks
+unchanged Console
+unchanged Reserve
 --- hint
 Store the reservation you removed in `execute`, so `undo` can put it back. Raise before changing anything if the spot isn't reserved.
 --- answer
@@ -458,6 +511,60 @@ class File:
     name: str
     kb: int
 ```
+--- starter python
+```python
+@dataclass
+class File:
+    name: str
+    kb: int
+
+    def size(self) -> int:
+        ...   # your code
+
+@dataclass
+class Folder:
+    name: str
+    items: list = field(default_factory=list)   # files and folders
+
+    def size(self) -> int:
+        ...   # your code: everything inside, at any depth
+
+    def __iter__(self):
+        ...   # your code: every file inside, at any depth, in order
+```
+--- examples
+```python
+def test_sizes_add_up():
+    """A folder's size is the sum of everything inside it"""
+    photos = Folder("photos", [File("a.jpg", 300), Folder("2026", [File("b.jpg", 500)])])
+    home = Folder("home", [File("notes.md", 4), photos])
+    assert home.size() == 804 and photos.size() == 800
+```
+--- tests
+```python
+def test_iterates_files_at_any_depth():
+    """Iterating a folder lists every file, depth first, in order"""
+    photos = Folder("photos", [File("a.jpg", 300), Folder("2026", [File("b.jpg", 500)])])
+    home = Folder("home", [File("notes.md", 4), photos])
+    assert [f.name for f in home] == ["notes.md", "a.jpg", "b.jpg"]
+
+def test_empty_folders():
+    """Empty folders have size 0 and list nothing"""
+    empty = Folder("tmp", [Folder("deeper")])
+    assert empty.size() == 0 and list(empty) == []
+
+def test_a_file_and_a_folder_answer_the_same_question():
+    """Files and folders both answer size()"""
+    assert File("x", 7).size() == 7 and Folder("f", [File("x", 7)]).size() == 7
+
+def test_iterating_twice():
+    """A folder can be listed more than once"""
+    f = Folder("f", [File("a", 1), File("b", 2)])
+    assert [x.name for x in f] == [x.name for x in f] == ["a", "b"]
+```
+--- checks
+has-method File size
+has-method Folder size
 --- hint
 `File.size` returns its own `kb`. `Folder.size` sums its children's `size()`. For iteration, a generator in `Folder.__iter__` yields a file or `yield from`s a subfolder.
 --- answer

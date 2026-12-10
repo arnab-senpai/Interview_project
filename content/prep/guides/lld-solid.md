@@ -400,6 +400,8 @@ On a 30-line script, a prototype, or a rule that has not changed in years, the "
 :::exercise Finish the signup service
 CityPark's app has a `SignupService` that validates an email, saves the user to a file, and sends a welcome email, all inside one method, building its own file writer and mailer. Finish the refactor below: split validation into `EmailValidator`, inject a `UserStore` and a `Delivery`, and keep `SignupService.signup` as a short coordinator. The asserts must pass with the fakes given.
 
+Test with a `MemoryUsers(UserStore)` that keeps a list, and the `FakeDelivery` from the D section.
+--- starter python
 ```python
 class UserStore(ABC):
     @abstractmethod
@@ -416,8 +418,61 @@ class SignupService:
     def signup(self, email: str) -> None:
         ...   # your code: validate, store, then send "Welcome to CityPark"
 ```
+--- examples
+```python
+class _Users(UserStore):
+    def __init__(self) -> None:
+        self.emails = []
+    def add(self, email: str) -> None:
+        self.emails.append(email)
 
-Test with a `MemoryUsers(UserStore)` that keeps a list, and the `FakeDelivery` from the D section.
+def test_signup_stores_and_welcomes():
+    """A good email is stored, then welcomed"""
+    users, mail = _Users(), FakeDelivery()
+    SignupService(EmailValidator(), users, mail).signup("asha@example.com")
+    assert users.emails == ["asha@example.com"]
+    assert mail.sent == [("asha@example.com", "Welcome to CityPark")]
+```
+--- tests
+```python
+def test_bad_emails_are_refused():
+    """Emails without one @, a name, or a dot after the @ are refused"""
+    for bad in ("not-an-email", "a@@b.com", "@example.com", "asha@example", "a@b@c.com"):
+        try:
+            EmailValidator().check(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"{bad!r} should be refused")
+
+def test_good_email_passes_the_validator():
+    """A normal address passes the validator"""
+    EmailValidator().check("ravi.k@city.park.in")
+
+def test_nothing_is_stored_or_sent_for_a_bad_email():
+    """A refused email is neither stored nor welcomed"""
+    users, mail = _Users(), FakeDelivery()
+    try:
+        SignupService(EmailValidator(), users, mail).signup("nope")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("signup should raise ValueError")
+    assert users.emails == [] and mail.sent == []
+
+def test_parts_are_injected():
+    """SignupService uses the store and delivery it was given"""
+    class Spy(UserStore):
+        def __init__(self) -> None:
+            self.calls = 0
+        def add(self, email: str) -> None:
+            self.calls += 1
+    spy = Spy()
+    SignupService(EmailValidator(), spy, FakeDelivery()).signup("x@y.io")
+    assert spy.calls == 1
+```
+--- checks
+has-method EmailValidator check
+max-method-lines SignupService 6
 --- hint
 `check` can split on "@": `name, _, domain = email.partition("@")`, then require `name`, a `"."` in `domain`, and `email.count("@") == 1`.
 --- hint
@@ -460,6 +515,54 @@ assert users.emails == ["asha@example.com"]          # nothing stored for the ba
 
 :::exercise A new domain: birds that cannot fly
 A zoo app has `class Bird` with `fly()`, and `class Penguin(Bird)` whose `fly()` raises. A function `migrate(birds)` calls `fly()` on each. Name the principle that is broken, then redesign the classes so that `migrate` can only ever be given birds that fly, and a `Penguin` can still be a `Bird` (every bird can `eat()`).
+
+The editor holds the broken first draft. Fix the design; the tests call `Bird`, `Flyer`, `Sparrow`, `Penguin` and `migrate`.
+--- starter python
+```python
+class Bird(ABC):
+    def eat(self) -> str:
+        return "eating"
+
+class Sparrow(Bird):
+    def fly(self) -> str:
+        return "sparrow flying"
+
+class Penguin(Bird):
+    def fly(self) -> str:
+        raise NotImplementedError("penguins cannot fly")
+
+    def swim(self) -> str:
+        return "penguin swimming"
+
+def migrate(birds: list[Bird]) -> list[str]:
+    return [b.fly() for b in birds]
+```
+--- examples
+```python
+def test_sparrows_migrate():
+    """A sparrow flies when it migrates"""
+    assert migrate([Sparrow()]) == ["sparrow flying"]
+```
+--- tests
+```python
+def test_flyer_is_its_own_interface():
+    """Flying is its own interface, and a sparrow has it"""
+    assert issubclass(Sparrow, Flyer) and issubclass(Sparrow, Bird)
+
+def test_a_penguin_is_a_bird_but_not_a_flyer():
+    """A penguin is a bird that eats and swims, and is not a flyer"""
+    p = Penguin()
+    assert isinstance(p, Bird) and not isinstance(p, Flyer)
+    assert p.eat() == "eating" and p.swim() == "penguin swimming"
+
+def test_no_fake_fly_on_penguins():
+    """A penguin has no fly() that only raises"""
+    assert not hasattr(Penguin(), "fly")
+```
+--- checks
+abstract Flyer
+implements Sparrow Flyer
+implements Penguin Bird
 --- hint
 This is a Liskov break, and the fix looks like interface segregation: which ability do not all birds share?
 --- answer

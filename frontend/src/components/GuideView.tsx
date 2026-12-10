@@ -10,6 +10,7 @@ import { extractFigures, headingId, renderMarkdown, type Figure } from "../utils
 import { saveLastRead } from "../utils/lastRead";
 import { LogAttemptButton, problemStatus } from "./PrepParts";
 import { LessonBlockView } from "./chapter/LessonBlocks";
+import { ExerciseProvider } from "./exercise/ExerciseContext";
 
 const CodeBlock = lazy(() => import("./CodeBlock"));
 const ConceptScene = lazy(() => import("./chapter/ConceptScene"));
@@ -392,6 +393,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
         </p>
       )}
       <div className="guide-body" ref={bodyRef}>
+        <ExerciseProvider guideId={guide.id} exercises={guide.exercises}>
         {renderMarkdown(body, {
           headingIds: true,
           lesson: (block, key) => (
@@ -412,6 +414,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
             : undefined,
           code: codeRenderer,
         })}
+        </ExerciseProvider>
       </div>
       <footer className="guide-sources">
         <div className="guide-sources-head">Sources · checked {guide.lastVerified}</div>

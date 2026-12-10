@@ -2887,3 +2887,49 @@ button.src-note-section:hover { text-decoration: underline; }
 .nb-side .notes-search { min-width: 0; }
 .nb-side .notes-search input { width: 100%; min-width: 0; }
 @media (max-width: 760px) { .nb-filter-count { display: none; } .nb-filter { min-height: 30px; padding: 3px 9px; font-size: 13px; } }
+
+/* Judged exercises: editor, Run and Submit, results (components/exercise) */
+.ex-judge { margin-top: 12px; display: grid; gap: 8px; }
+.ex-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.ex-toolbar-label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ink-secondary); }
+.ex-toolbar-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.ex-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 12px; font-size: 13px; }
+.ex-tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--bg-subtle); color: var(--ink-muted); letter-spacing: 0.02em; }
+.ex-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--success); background: var(--success-bg); padding: 1px 8px; border-radius: 999px; }
+.ex-editor { border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; background: var(--bg-surface-solid); }
+.ex-editor .cm-editor { max-height: 520px; }
+.ex-editor .cm-scroller { min-height: 120px; }
+.ex-editor:focus-within { border-color: var(--border-active); box-shadow: 0 0 0 2px var(--accent-soft); }
+.ex-keys { font-size: 12px; color: var(--ink-muted); }
+.ex-loading { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-secondary); }
+.ex-spin { animation: ex-spin 0.9s linear infinite; }
+@keyframes ex-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ex-spin { animation: none; } }
+.ex-result { border-radius: var(--radius-md); border: 1px solid var(--border-soft); padding: 10px 12px; background: var(--bg-surface-solid); }
+.ex-result.is-pass { border-left: 4px solid var(--success); }
+.ex-result.is-fail { border-left: 4px solid var(--danger); }
+.ex-result-head { display: flex; align-items: center; gap: 6px; font-weight: 650; font-size: 14px; color: var(--ink-primary); }
+.ex-result.is-pass .ex-result-head svg { color: var(--success); }
+.ex-result.is-fail .ex-result-head svg { color: var(--danger); }
+.ex-result-note { margin: 6px 0 0; font-size: 13px; color: var(--ink-muted); }
+.ex-tests, .ex-findings { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.ex-test, .ex-finding { display: grid; grid-template-columns: 18px 1fr; gap: 6px; align-items: start; font-size: 14px; }
+.ex-test svg, .ex-finding svg { margin-top: 3px; }
+.ex-test.is-pass svg { color: var(--success); }
+.ex-test.is-fail svg { color: var(--danger); }
+.ex-test-desc { color: var(--ink-primary); }
+.ex-test-msg { margin-top: 2px; font-family: var(--font-mono); font-size: 12.5px; color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ex-line { color: var(--ink-muted); }
+.ex-findings { border-top: 1px solid var(--border-soft); padding-top: 8px; }
+.ex-finding.is-blocking svg, .ex-finding.is-blocking .ex-finding-label { color: var(--danger); }
+.ex-finding.is-advice svg, .ex-finding.is-advice .ex-finding-label { color: var(--warn); }
+.ex-finding.is-praise svg, .ex-finding.is-praise .ex-finding-label { color: var(--success); }
+.ex-finding-label { font-weight: 650; }
+.ex-output { margin-top: 8px; font-size: 13px; }
+.ex-output summary, .ex-examples summary { cursor: pointer; color: var(--ink-secondary); font-weight: 600; font-size: 13px; }
+.ex-output pre { margin: 6px 0 0; padding: 8px 10px; background: var(--bg-subtle); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 12.5px; white-space: pre-wrap; max-height: 220px; overflow: auto; }
+.ex-unlock { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--accent-soft); font-size: 14px; color: var(--ink-primary); }
+.ex-unlock span { display: inline-flex; align-items: center; gap: 6px; }
+.ex-change { padding: 10px 12px; border-radius: var(--radius-md); border: 1px dashed var(--accent); background: var(--bg-active-card); }
+.ex-change-head { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 650; color: var(--accent); margin-bottom: 2px; }
+.ex-back { justify-self: start; font-size: 13px; }

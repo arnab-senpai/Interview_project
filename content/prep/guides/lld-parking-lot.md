@@ -349,6 +349,52 @@ The only concurrency point is one lock around find-and-take, and Python's `threa
 
 :::exercise Spread the load
 Write `LeastFullFloor`, an allocation strategy that picks the floor with the most free spots that fit, and the smallest fitting spot on that floor. Show that `ParkingLot` needs no edit.
+--- starter python
+```python
+class LeastFullFloor:
+    def pick(self, floors: list[list[Spot]], vehicle: VehicleType) -> Spot | None:
+        ...   # your code: the floor with the most free spots that fit, then the smallest fitting spot there
+```
+--- examples
+```python
+from datetime import datetime
+
+def test_the_emptier_floor_wins():
+    """A car goes to the floor with more free compact spots"""
+    floors = [[Spot("0-C1", 0, SpotSize.COMPACT)],
+              [Spot("1-C1", 1, SpotSize.COMPACT), Spot("1-C2", 1, SpotSize.COMPACT)]]
+    spread = ParkingLot(floors, LeastFullFloor(), HourlyPricing())
+    assert spread.enter("KA-11", VehicleType.CAR, datetime(2026, 12, 28, 9)).spot.floor == 1
+```
+--- tests
+```python
+def test_only_spots_that_fit_count():
+    """Small spots do not count for a car"""
+    floors = [[Spot("0-S1", 0, SpotSize.SMALL), Spot("0-S2", 0, SpotSize.SMALL), Spot("0-S3", 0, SpotSize.SMALL)],
+              [Spot("1-C1", 1, SpotSize.COMPACT)]]
+    assert LeastFullFloor().pick(floors, VehicleType.CAR).id == "1-C1"
+
+def test_smallest_fitting_spot_on_that_floor():
+    """On the chosen floor, a car takes the compact spot before the large one"""
+    floors = [[Spot("0-L1", 0, SpotSize.LARGE), Spot("0-C1", 0, SpotSize.COMPACT)]]
+    assert LeastFullFloor().pick(floors, VehicleType.CAR).id == "0-C1"
+
+def test_taken_spots_do_not_count():
+    """Taken spots are not free room"""
+    floors = [[Spot("0-C1", 0, SpotSize.COMPACT), Spot("0-C2", 0, SpotSize.COMPACT, plate="X"),
+               Spot("0-C3", 0, SpotSize.COMPACT, plate="Y")],
+              [Spot("1-C1", 1, SpotSize.COMPACT), Spot("1-C2", 1, SpotSize.COMPACT)]]
+    assert LeastFullFloor().pick(floors, VehicleType.CAR).floor == 1
+
+def test_nothing_fits():
+    """With no fitting spot anywhere, pick returns None"""
+    floors = [[Spot("0-S1", 0, SpotSize.SMALL)], [Spot("1-C1", 1, SpotSize.COMPACT, plate="X")]]
+    assert LeastFullFloor().pick(floors, VehicleType.TRUCK) is None
+```
+--- checks
+implements LeastFullFloor AllocationStrategy
+unchanged ParkingLot
+unchanged NearestFirst
 --- hint
 For each floor, count free spots that fit the vehicle (sizes from `FITS[vehicle]`). Pick the floor with the highest count, then reuse `NearestFirst().pick([that_floor], vehicle)`.
 --- answer
@@ -370,6 +416,59 @@ assert spread.enter("KA-11", VehicleType.CAR, mon).spot.floor == 1   # floor 1 h
 
 :::exercise A lot-wide board
 The entrance wants one big board for the whole lot, showing total free spots by size across all floors. Write `LotBoard` as a new listener and subscribe it.
+--- starter python
+```python
+class LotBoard:
+    def __init__(self, floors: list[list[Spot]]) -> None:
+        ...   # your code: self.free maps each SpotSize to the free spots of that size on all floors
+
+    def spot_changed(self, spot: Spot) -> None:
+        ...   # your code
+```
+--- examples
+```python
+from datetime import datetime
+
+def test_counts_every_floor():
+    """The board starts with the free spots of all floors"""
+    lot, _ = make_lot()
+    board = LotBoard(lot.floors)
+    assert board.free[SpotSize.COMPACT] == 3 and board.free[SpotSize.SMALL] == 1
+```
+--- tests
+```python
+from datetime import datetime
+
+def test_entry_and_exit_move_the_count():
+    """A car entering takes one compact spot; leaving gives it back"""
+    lot, _ = make_lot()
+    board = LotBoard(lot.floors)
+    lot.subscribe(board)
+    t = lot.enter("KA-21", VehicleType.CAR, datetime(2026, 12, 28, 9))
+    assert board.free[SpotSize.COMPACT] == 2
+    lot.leave(t.id, datetime(2026, 12, 28, 10))
+    assert board.free[SpotSize.COMPACT] == 3
+
+def test_changes_on_any_floor_count():
+    """Cars parked on floor 1 still change the lot-wide board"""
+    lot, _ = make_lot()
+    board = LotBoard(lot.floors)
+    lot.subscribe(board)
+    for plate in ("A", "B", "C"):
+        lot.enter(plate, VehicleType.CAR, datetime(2026, 12, 28, 9))
+    assert board.free[SpotSize.COMPACT] == 1 and board.free[SpotSize.LARGE] == 0   # floor 0 fills first
+
+def test_floor_boards_still_work():
+    """The per-floor boards keep working beside the new one"""
+    lot, boards = make_lot()
+    lot.subscribe(LotBoard(lot.floors))
+    lot.enter("A", VehicleType.CAR, datetime(2026, 12, 28, 9))
+    assert boards[0].free[SpotSize.COMPACT] == 0
+```
+--- checks
+implements LotBoard SpotListener
+unchanged ParkingLot
+unchanged DisplayBoard
 --- hint
 It is a `DisplayBoard` that does not filter by floor: start from all spots on all floors, and adjust on every change.
 --- answer
