@@ -1,0 +1,75 @@
+id: seat-hold-race
+guide: lld-movie-booking
+title: "Two holds, one shared seat"
+grid: [3, 3]
+code: |
+  def hold(self, show_id, user, seat_ids):
+      show = self.shows[show_id]
+      with show.lock:                          # one request per show at a time
+          now = self.clock()
+          for sid in seat_ids:                 # 1. check every seat
+              if not self._free(show.seats[sid], now):
+                  raise SeatUnavailable(sid)
+          h = Hold(...)
+          for sid in seat_ids:                 # 2. then take them all
+              show.seats[sid] = SeatSlot(SeatState.HELD, h.id, h.expires_at)
+      return h
+cast:
+  - { id: asha, name: "Asha", note: "wants C3, C4", kind: caller, at: [0, 0] }
+  - { id: ravi, name: "Ravi", note: "wants C4, C5", kind: caller, at: [0, 2] }
+  - { id: lock, name: "show S1 lock", note: "free", at: [1, 1] }
+  - { id: c3, name: "C3", note: "available", at: [2, 0] }
+  - { id: c4, name: "C4", note: "available", at: [2, 1] }
+  - { id: c5, name: "C5", note: "available", at: [2, 2] }
+steps:
+  - say: "Asha and Ravi press Hold at the same moment. Their seats overlap on C4."
+    note: "Two requests, one show."
+    show: [asha, ravi, lock, c3, c4, c5]
+    link:
+      - { from: asha, to: lock }
+      - { from: ravi, to: lock }
+      - { from: lock, to: c3 }
+      - { from: lock, to: c4 }
+      - { from: lock, to: c5 }
+    focus: [c4]
+  - say: "Asha's request gets the show's lock first. Ravi's request waits at the lock."
+    code: [3]
+    send:
+      - { from: asha, to: lock, label: "acquire", reply: "ok" }
+      - { from: ravi, to: lock, label: "acquire" }
+    set: { lock: "held for Asha", ravi: "waiting" }
+    focus: [lock]
+  - say: "First, check every seat Asha asked for. C3 and C4 are both free."
+    code: [5, 6, 7]
+    send:
+      - { from: lock, to: c3, label: "free?", reply: "yes" }
+      - { from: lock, to: c4, label: "free?", reply: "yes" }
+    focus: [c3, c4]
+  - say: "Only then take them all, with a ten-minute expiry. Then the lock is released."
+    code: [8, 9, 10, 11]
+    set: { c3: "held: Asha, 10 min", c4: "held: Asha, 10 min", lock: "free", asha: "hold H1: C3, C4" }
+    focus: [c3, c4]
+  - say: "Ravi's request gets the lock now."
+    focus: [ravi]
+    predict:
+      question: "Ravi wants C4 and C5. What does he get?"
+      options:
+        - "C5 only"
+        - "Nothing: C4 is held, so the whole hold fails"
+        - "Both, and Asha loses C4"
+      answer: 1
+      why: "Holds are all or nothing. The check finds C4 taken and raises before anything is changed, so C5 stays free."
+  - say: "The check finds C4 held and stops before changing anything. Ravi gets nothing, and C5 is still free for someone else."
+    note: "Check everything first, then take everything."
+    code: [5, 6, 7]
+    send:
+      - { from: ravi, to: lock, label: "acquire", reply: "ok" }
+      - { from: lock, to: c4, label: "free?", reply: "no: Asha" }
+    fail: [ravi]
+    set: { ravi: "SeatUnavailable(C4)" }
+    focus: [c5]
+  - say: "If Asha never pays, nothing wakes up at the ten-minute mark. The next request that looks at C3 or C4 just sees an expired hold and treats the seat as free."
+    note: "Lazy expiry: no timers."
+    code: [4, 6]
+    set: { c3: "held: Asha, expired", c4: "held: Asha, expired", asha: "didn't pay" }
+    focus: [c3, c4]
