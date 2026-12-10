@@ -1,0 +1,66 @@
+id: pubsub-offsets
+guide: lld-pubsub
+title: "One log, a bookmark each"
+grid: [3, 3]
+code: |
+  class Subscription:
+      def loop(self):
+          while self.running:
+              m = self.topic.read(self.offset, timeout=0.05)
+              if m is None:
+                  continue                  # nothing new: sleep on the condition
+              self.handler(m)
+              self.offset = m.offset + 1    # move only after the handler succeeds
+
+      def rewind(self, to):
+          self.offset = to
+cast:
+  - { id: gate, name: "gates", note: "publisher", kind: caller, at: [0, 1] }
+  - { id: log, name: "topic: spots", note: "log: (empty)", at: [1, 1] }
+  - { id: board, name: "board subscription", note: "offset 0", at: [2, 0] }
+  - { id: stats, name: "analytics subscription", note: "offset 0, slow", at: [2, 2] }
+steps:
+  - say: "The topic is a list that only grows. Each subscription keeps its own offset: the number of the next message it will read."
+    note: "Nothing is ever removed by reading."
+    show: [gate, log, board, stats]
+    link:
+      - { from: gate, to: log }
+      - { from: board, to: log }
+      - { from: stats, to: log }
+    focus: [log]
+  - say: "Gates publish three events. Each is appended with the next number. Publishing returns at once; no subscriber has run yet."
+    send:
+      - { from: gate, to: log, label: "publish(KA01 parked)", reply: "offset 0" }
+      - { from: gate, to: log, label: "publish(KA02 parked)", reply: "offset 1" }
+      - { from: gate, to: log, label: "publish(KA01 left)", reply: "offset 2" }
+    set: { log: "log: 0, 1, 2" }
+    focus: [log]
+  - say: "The board is fast. It reads offset 0, 1 and 2 in turn, moving its offset after each one it handles."
+    code: [4, 7, 8]
+    send:
+      - { from: board, to: log, label: "read(0)", reply: "KA01 parked" }
+      - { from: board, to: log, label: "read(1)", reply: "KA02 parked" }
+      - { from: board, to: log, label: "read(2)", reply: "KA01 left" }
+    set: { board: "offset 3, up to date" }
+    focus: [board]
+  - say: "Analytics is slow. It has handled only the first message so far."
+    code: [4, 7, 8]
+    send:
+      - { from: stats, to: log, label: "read(0)", reply: "KA01 parked" }
+    set: { stats: "offset 1, behind" }
+    focus: [stats]
+    predict:
+      question: "Is the board held up by slow analytics?"
+      options:
+        - "Yes: it must wait until analytics catches up"
+        - "No: each subscription has its own offset and thread"
+        - "Yes: the log removes messages only when everyone has read them"
+      answer: 1
+      why: "Reading removes nothing, and each subscription keeps its own offset. Analytics being behind only affects analytics."
+  - say: "Analytics had a bug, now fixed. It rewinds to offset 0 and replays everything, while the board stays at 3."
+    note: "Rewind is just a smaller offset."
+    code: [10, 11]
+    set: { stats: "offset 0, replaying" }
+    send:
+      - { from: stats, to: log, label: "read(0)", reply: "KA01 parked" }
+    focus: [stats, board]
