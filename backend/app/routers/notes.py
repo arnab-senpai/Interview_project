@@ -17,6 +17,7 @@ from backend.app.db.database import (
     upsert_user_note,
 )
 from backend.app.services.auth import require_user
+from backend.app.services.notebook import notebook
 
 router = APIRouter(prefix="/api/notes", tags=["notes"], dependencies=[Depends(require_user)])
 
@@ -57,6 +58,12 @@ def list_notes(
     return {
         "notes": list_user_notes(_uid(user), topic_id=topic_id, q=q, source_kind=source_kind, source_id=source_id)
     }
+
+
+@router.get("/notebook")
+def get_notebook(q: Annotated[str, Query(max_length=200)] = "", user: dict = Depends(require_user)) -> dict:
+    """Notes and attempt notes together, newest first, or best match first when searching. Declared before /{topic_id}."""
+    return notebook(_uid(user), q=q)
 
 
 @router.post("", status_code=201)

@@ -145,6 +145,29 @@ export interface StudyNote {
 
 export type NoteSourceKind = "guide" | "problem" | "day" | "topic" | "loose";
 
+/** One row of the Notes tab: a note, or the note and mistake logged with a problem attempt (read-only here). */
+export interface NotebookItem {
+  type: "note" | "attempt";
+  /** A note's key (its topicId), or attempt-<id>. */
+  key: string;
+  title: string;
+  /** Markdown for a note; plain text for an attempt. */
+  text: string;
+  quote: string | null;
+  tags: string[];
+  pinned: boolean;
+  sourceKind: NoteSourceKind;
+  sourceId: string | null;
+  anchor: string | null;
+  sourceLabel: string | null;
+  track: "dsa" | "lld" | "hld" | null;
+  result?: string;
+  mistake?: string | null;
+  mistakeLabel?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface HldModuleItem {
   id: string;
   moduleNumber: number;
@@ -608,6 +631,8 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
+  notebook: (q = "") =>
+    fetchJson<{ items: NotebookItem[]; query: string }>(`/api/notes/notebook${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`),
   createNote: (body: {
     sourceKind: NoteSourceKind;
     sourceId?: string | null;
