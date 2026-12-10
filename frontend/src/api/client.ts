@@ -146,8 +146,23 @@ export interface StudyNote {
 export type NoteSourceKind = "guide" | "problem" | "day" | "topic" | "loose";
 
 /** One row of the Notes tab: a note, or the note and mistake logged with a problem attempt (read-only here). */
+export interface Highlight {
+  id: string;
+  guideId: string;
+  /** The section heading id ("sec-…") the highlight sits under. */
+  anchor: string | null;
+  quote: string;
+  prefix: string;
+  suffix: string;
+  note: string;
+  /** The phrase its review card hides; null when it is not a card. */
+  cloze: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface NotebookItem {
-  type: "note" | "attempt";
+  type: "note" | "attempt" | "highlight";
   /** A note's key (its topicId), or attempt-<id>. */
   key: string;
   title: string;
@@ -164,6 +179,7 @@ export interface NotebookItem {
   result?: string;
   mistake?: string | null;
   mistakeLabel?: string | null;
+  cloze?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -355,6 +371,8 @@ export interface ReviewItem {
   isNew: boolean;
   dueAt: string;
   changedSinceLastSeen?: boolean;
+  /** A card the learner made, from a highlight or a note's recall question. */
+  userMade?: boolean;
 }
 
 export type ReviewRating = "again" | "hard" | "good" | "easy";
@@ -633,6 +651,19 @@ export const api = {
     }),
   notebook: (q = "") =>
     fetchJson<{ items: NotebookItem[]; query: string }>(`/api/notes/notebook${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`),
+  listHighlights: (guideId?: string) =>
+    fetchJson<{ highlights: Highlight[] }>(`/api/highlights${guideId ? `?guideId=${encodeURIComponent(guideId)}` : ""}`),
+  highlightsToday: () => fetchJson<{ items: (Highlight & { guideTitle: string })[] }>("/api/highlights/today"),
+  createHighlight: (body: { guideId: string; anchor?: string | null; quote: string; prefix?: string; suffix?: string; note?: string }) =>
+    fetchJson<{ highlight: Highlight }>("/api/highlights", { method: "POST", body: JSON.stringify(body) }),
+  updateHighlight: (id: string, body: Partial<Pick<Highlight, "note" | "anchor" | "quote" | "prefix" | "suffix">>) =>
+    fetchJson<{ highlight: Highlight }>(`/api/highlights/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteHighlight: (id: string) =>
+    fetchJson<{ deleted: boolean; id: string }>(`/api/highlights/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  makeHighlightCard: (id: string, cloze: string) =>
+    fetchJson<{ highlight: Highlight }>(`/api/highlights/${encodeURIComponent(id)}/card`, { method: "PUT", body: JSON.stringify({ cloze }) }),
+  removeHighlightCard: (id: string) =>
+    fetchJson<{ highlight: Highlight }>(`/api/highlights/${encodeURIComponent(id)}/card`, { method: "DELETE" }),
   createNote: (body: {
     sourceKind: NoteSourceKind;
     sourceId?: string | null;

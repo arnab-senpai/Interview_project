@@ -1,11 +1,12 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowUpRight, Compass, Download, Pin, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowUpRight, Compass, Download, Highlighter, Layers, Pin, Plus, Search, Trash2 } from "lucide-react";
 import { api, type NotebookItem, type NoteSourceKind } from "../api/client";
 import type { Route } from "../router";
 import { TagInput } from "./notes/TagInput";
 import { notePreview, noteWhen } from "./notes/notePreview";
 import { NotesSheetButton } from "./notes/NotesSheetButton";
+import { BlankedQuote } from "./notes/GuideHighlights";
 import { saveStatusText, useAutosave } from "./notes/useAutosave";
 
 const NoteEditor = lazy(() => import("./notes/NoteEditor"));
@@ -17,12 +18,13 @@ interface NotesVaultViewProps {
   onDataChanged: () => void;
 }
 
-type From = "all" | "pinned" | "guide" | "problem" | "day" | "attempt" | "loose" | "topic";
+type From = "all" | "pinned" | "highlight" | "guide" | "problem" | "day" | "attempt" | "loose" | "topic";
 type Track = "all" | "dsa" | "lld" | "hld";
 
 const FROM: { id: From; label: string }[] = [
   { id: "all", label: "All notes" },
   { id: "pinned", label: "Pinned" },
+  { id: "highlight", label: "Highlights" },
   { id: "guide", label: "Guides" },
   { id: "problem", label: "Problems" },
   { id: "day", label: "Plan days" },
@@ -46,6 +48,8 @@ function inFrom(i: NotebookItem, f: From): boolean {
       return i.pinned;
     case "attempt":
       return i.type === "attempt";
+    case "highlight":
+      return i.type === "highlight";
     default:
       return i.type === "note" && i.sourceKind === f;
   }
@@ -296,6 +300,36 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
         <Plus size={14} aria-hidden /> Write a note
       </button>
     </div>
+  ) : current.type === "highlight" ? (
+    <section className="notes-doc nb-attempt nb-highlight" aria-label="Highlight">
+      <div className="notes-doc-head">
+        <h2 className="notes-title as-text">
+          <Highlighter size={16} aria-hidden /> Highlight
+        </h2>
+      </div>
+      <p className="nb-origin">
+        {current.sourceLabel ?? "Guide"} · {noteWhen(current.createdAt)}
+        {current.cloze ? " · in Review as a card" : ""}
+      </p>
+      <blockquote className="hl-item-quote nb-hl-quote">{current.quote}</blockquote>
+      {current.text && <p className="nb-attempt-text">{current.text}</p>}
+      <div className="nb-hl-recall">
+        <span className="hl-card-label">Recall it</span>
+        <BlankedQuote quote={current.quote ?? ""} cloze={current.cloze ?? null} />
+      </div>
+      <div className="nb-attempt-actions">
+        {current.sourceId && (
+          <button type="button" className="btn-secondary" onClick={() => onNavigate({ name: "guide", id: current.sourceId as string })}>
+            <ArrowUpRight size={14} aria-hidden /> Open guide
+          </button>
+        )}
+        {!current.cloze && (
+          <span className="nb-origin">
+            <Layers size={12} aria-hidden /> Make it a card from the guide's Highlights list.
+          </span>
+        )}
+      </div>
+    </section>
   ) : current.type === "attempt" ? (
     <section className="notes-doc nb-attempt" aria-label="Attempt note">
       <div className="notes-doc-head">
@@ -404,7 +438,11 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
                         <span className="notes-item-preview empty">{i.type === "attempt" ? i.mistakeLabel ?? "Attempt" : "Empty"}</span>
                       ) : null}
                       <span className="notes-item-meta">
-                        {noteWhen(i.updatedAt)} · {i.type === "attempt" ? `Attempt${i.mistakeLabel ? ` · ${i.mistakeLabel}` : ""}` : KIND_WORD[i.sourceKind]}
+                        {noteWhen(i.updatedAt)} · {i.type === "attempt"
+                          ? `Attempt${i.mistakeLabel ? ` · ${i.mistakeLabel}` : ""}`
+                          : i.type === "highlight"
+                            ? `Highlight${i.cloze ? " · in Review" : ""}`
+                            : KIND_WORD[i.sourceKind]}
                       </span>
                     </button>
                   );

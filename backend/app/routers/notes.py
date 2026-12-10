@@ -17,6 +17,7 @@ from backend.app.db.database import (
     upsert_user_note,
 )
 from backend.app.services.auth import require_user
+from backend.app.services.highlights import drop_note_cards, sync_note_cards
 from backend.app.services.notebook import notebook
 
 router = APIRouter(prefix="/api/notes", tags=["notes"], dependencies=[Depends(require_user)])
@@ -83,6 +84,7 @@ def create_note(payload: NoteCreateIn, user: dict = Depends(require_user)) -> di
         content_md=payload.content_md,
         tags=payload.tags,
     )
+    sync_note_cards(_uid(user), note)
     return {"note": note}
 
 
@@ -120,6 +122,7 @@ def save_note(topic_id: str, payload: NoteSaveIn, user: dict = Depends(require_u
         tags=payload.tags,
         pinned=payload.pinned,
     )
+    sync_note_cards(_uid(user), saved)
     return {"note": saved}
 
 
@@ -128,4 +131,5 @@ def remove_note(topic_id: str, user: dict = Depends(require_user)) -> dict:
     deleted = delete_user_note(_uid(user), topic_id)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Note for topic '{topic_id}' not found")
+    drop_note_cards(_uid(user), topic_id)
     return {"deleted": True, "topicId": topic_id}

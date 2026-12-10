@@ -7,6 +7,7 @@ import { prepApi, type MistakeTag, type PrepPlanResponse, type PrepProblem, type
 import { LogAttemptButton, PRACTICE_KINDS, ProblemRow, TaskRow, day, thisMonday, type TaskActions } from "./PrepParts";
 import { readLastRead, type LastRead } from "../utils/lastRead";
 import { SurveySheet } from "./SurveySheet";
+import { TodayHighlights } from "./notes/GuideHighlights";
 import { PlanSettingsPanel } from "./PlanSettingsPanel";
 
 interface TodayViewProps extends TaskActions {}
@@ -463,6 +464,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
               </BlockSection>
 
               <BlockSection id="wrap" seed={today.date} minutes={10} done={false} empty="">
+                <TodayHighlights onOpenGuide={actions.onOpenGuide} />
                 <ul className="today-wrap">
                   <li>
                     <span>Write down the main mistake from any attempt that went wrong.</span>

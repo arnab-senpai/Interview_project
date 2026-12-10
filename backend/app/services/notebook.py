@@ -12,6 +12,7 @@ from typing import Any
 
 from backend.app.content.prep import PrepContent, get_prep
 from backend.app.db.database import get_conn, list_user_notes
+from backend.app.services.highlights import list_highlights
 
 _DAY_ID = re.compile(r"^w(\d+)d(\d+)$")
 
@@ -105,6 +106,26 @@ def notebook(user_id: str, q: str = "") -> dict[str, Any]:
             "mistakeLabel": labels.get(a["mistake"]) if a["mistake"] else None,
             "createdAt": a["created_at"],
             "updatedAt": a["created_at"],
+        })
+
+    for h in list_highlights(user_id):
+        label, track = _source(content, "guide", h["guideId"])
+        items.append({
+            "type": "highlight",
+            "key": h["id"],
+            "title": label or h["guideId"],
+            "text": h["note"],
+            "quote": h["quote"],
+            "tags": [],
+            "pinned": False,
+            "sourceKind": "guide",
+            "sourceId": h["guideId"],
+            "anchor": h["anchor"],
+            "sourceLabel": label,
+            "track": track,
+            "cloze": h["cloze"],
+            "createdAt": h["createdAt"],
+            "updatedAt": h["updatedAt"],
         })
 
     words = _words(q)

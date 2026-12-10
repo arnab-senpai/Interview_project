@@ -1,10 +1,11 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
-import { ArrowLeft, Clock, NotebookPen, Target, X } from "lucide-react";
-import { api, type StudyNote } from "../api/client";
+import { ArrowLeft, Clock, Highlighter, NotebookPen, Target, X } from "lucide-react";
+import { api, type Highlight, type StudyNote } from "../api/client";
 import { SourceNotes, type NoteRequest } from "./notes/SourceNotes";
 import { SelectionNoteButton } from "./notes/SelectionNoteButton";
+import { CardDialog, HighlightMenu, HighlightsPanel, useGuideHighlights } from "./notes/GuideHighlights";
 import { prepApi, type MistakeTag, type PrepGuide, type PrepProblem } from "../api/prep";
 import { extractFigures, headingId, renderMarkdown, type Figure } from "../utils/markdown";
 import { saveLastRead } from "../utils/lastRead";
@@ -118,7 +119,9 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
   const xwide = useWide("(min-width: 1280px)");
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: "systemcraft-guide-split", storage: safeStorage });
   const figLayout = useDefaultLayout({ id: "systemcraft-guide-figures", storage: safeStorage });
-  const [paneTab, setPaneTab] = useState<"figures" | "apply" | "notes">("figures");
+  const [paneTab, setPaneTab] = useState<"figures" | "apply" | "notes" | "highlights">("figures");
+  const [hlOpen, setHlOpen] = useState(false);
+  const [cardFor, setCardFor] = useState<Highlight | null>(null);
   // Notes on this guide: the list (for counts in the outline), a request to start one, and the sheet on smaller screens.
   const [notes, setNotes] = useState<StudyNote[]>([]);
   const [noteReq, setNoteReq] = useState<NoteRequest | null>(null);
@@ -193,6 +196,17 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
   const figures = useMemo(() => extractFigures(body), [body]);
   // On a wide screen the figures leave the text and sit in a pane beside it, so the diagram stays in view.
   const pinFigures = xwide && figures.length > 0;
+  const hl = useGuideHighlights(guideId, bodyRef, `${guideId}:${layer}:${pinFigures}:${guide ? 1 : 0}`);
+  // In a two-layer lesson, a highlight in the layer not on screen is listed as being there, not as lost.
+  const otherLayerSections = useMemo(() => {
+    if (!layers) return new Set<string>();
+    const other = layer === "learn" ? layers.notes : layers.learn;
+    return new Set(other.split("\n").filter((l) => l.startsWith("## ")).map((l) => headingId(l.slice(3).trim())));
+  }, [layers, layer]);
+  const elsewhere = useCallback(
+    (h: Highlight) => (h.anchor && otherLayerSections.has(h.anchor) ? (layer === "learn" ? "In Interview notes" : "In Learn it") : null),
+    [otherLayerSections, layer],
+  );
 
   // The figures for the section being read; a section without any keeps the last section's that had some.
   const paneFigures = useMemo(() => {
@@ -264,6 +278,11 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     for (const n of notes) if (n.anchor) m.set(n.anchor, (m.get(n.anchor) ?? 0) + 1);
     return m;
   }, [notes]);
+  const hlBySection = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const h of hl.list) if (h.anchor && hl.placed.has(h.id)) m.set(h.anchor, (m.get(h.anchor) ?? 0) + 1);
+    return m;
+  }, [hl.list, hl.placed]);
   const sectionName = useCallback(
     (anchor: string) => sections.find((s) => headingId(s) === anchor),
     [sections],
@@ -301,6 +320,19 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     else setNotesOpen(true);
   };
   const openNotes = () => (pinFigures ? setPaneTab("notes") : setNotesOpen(true));
+  const openHighlights = () => (pinFigures ? setPaneTab("highlights") : setHlOpen(true));
+  const highlightsPanel = (
+    <HighlightsPanel
+      hl={hl}
+      sectionName={sectionName}
+      elsewhere={layers ? elsewhere : undefined}
+      onShown={pinFigures ? undefined : () => setHlOpen(false)}
+      onCard={(h) => {
+        setHlOpen(false);
+        setCardFor(h);
+      }}
+    />
+  );
   const jumpTo = (anchor: string) => {
     setNotesOpen(false);
     window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
@@ -340,6 +372,11 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
                   <NotebookPen size={11} aria-hidden /> {notesBySection.get(headingId(s))}
                 </span>
               ) : null}
+              {hlBySection.get(headingId(s)) ? (
+                <span className="guide-outline-notes guide-outline-hl" aria-label={`${hlBySection.get(headingId(s))} highlights`} title="Your highlights in this section">
+                  <Highlighter size={11} aria-hidden /> {hlBySection.get(headingId(s))}
+                </span>
+              ) : null}
             </button>
           </li>
         ))}
@@ -353,9 +390,14 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
         <button className="link-btn guide-back" onClick={onBack}>
           <ArrowLeft size={14} aria-hidden /> Back
         </button>
-        <button className="btn-secondary guide-notes-btn" onClick={openNotes}>
-          <NotebookPen size={14} aria-hidden /> {notes.length ? `Your notes · ${notes.length}` : "Take a note"}
-        </button>
+        <div className="guide-topbar-btns">
+          <button className="btn-secondary guide-notes-btn" onClick={openHighlights}>
+            <Highlighter size={14} aria-hidden /> {hl.list.length ? `Highlights · ${hl.list.length}` : "Highlights"}
+          </button>
+          <button className="btn-secondary guide-notes-btn" onClick={openNotes}>
+            <NotebookPen size={14} aria-hidden /> {notes.length ? `Your notes · ${notes.length}` : "Take a note"}
+          </button>
+        </div>
       </div>
       <div className="learn-kicker">
         {TRACK_LABEL[guide.track]} · {KIND_LABEL[guide.kind]}
@@ -432,7 +474,22 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
           ))}
         </ul>
       </footer>
-      <SelectionNoteButton root={bodyRef} onNote={startNote} />
+      <SelectionNoteButton
+        root={bodyRef}
+        onNote={startNote}
+        onHighlight={(r, a) => void hl.create(r, a)}
+        onCard={async (r, a) => {
+          const h = await hl.create(r, a);
+          if (h) setCardFor(h);
+        }}
+      />
+      <HighlightMenu hl={hl} onNote={(h) => startNote(h.quote, h.anchor ?? undefined)} onCard={setCardFor} />
+      <CardDialog
+        highlight={cardFor ? (hl.list.find((h) => h.id === cardFor.id) ?? cardFor) : null}
+        onClose={() => setCardFor(null)}
+        onSave={(cloze, note) => hl.saveCard(cardFor!.id, cloze, note)}
+        onRemoveCard={() => hl.removeCard(cardFor!.id)}
+      />
     </article>
   );
 
@@ -449,6 +506,9 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
             Apply it · {problems.length}
           </button>
         )}
+        <button role="tab" className="guide-pane-tab" aria-selected={paneTab === "highlights"} onClick={() => setPaneTab("highlights")}>
+          Highlights{hl.list.length ? ` · ${hl.list.length}` : ""}
+        </button>
         <button role="tab" className="guide-pane-tab" aria-selected={paneTab === "notes"} onClick={() => setPaneTab("notes")}>
           Notes{notes.length ? ` · ${notes.length}` : ""}
         </button>
@@ -456,6 +516,8 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
       <div className="guide-pane-body" ref={paneRef} role="tabpanel">
         {paneTab === "notes" ? (
           notesPanel
+        ) : paneTab === "highlights" ? (
+          highlightsPanel
         ) : paneTab === "apply" && hasApply ? (
           <aside className="guide-apply" aria-label="Apply it now">
             {applyNote}
@@ -501,6 +563,23 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     </div>
   );
 
+  const highlightsSheet = (
+    <Dialog.Root open={hlOpen} onOpenChange={setHlOpen}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="sc-backdrop" />
+        <Dialog.Popup className="sc-sheet notes-sheet">
+          <div className="sc-dialog-head">
+            <Dialog.Title className="sc-dialog-title">Highlights in {guide.title}</Dialog.Title>
+            <Dialog.Close className="icon-btn" aria-label="Close">
+              <X size={14} />
+            </Dialog.Close>
+          </div>
+          {highlightsPanel}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+
   const notesSheet = (
     <Dialog.Root open={notesOpen} onOpenChange={setNotesOpen}>
       <Dialog.Portal>
@@ -541,6 +620,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     return (
       <div className="guide-split">
         {notesSheet}
+        {highlightsSheet}
         {outline && <aside className="guide-rail">{outline}</aside>}
         {hasApply ? (
           <Group className="guide-group" orientation="horizontal" defaultLayout={defaultLayout} onLayoutChanged={onLayoutChanged}>
@@ -570,6 +650,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
   return (
     <div className="learn-home guide" ref={scrollRef}>
       {notesSheet}
+      {highlightsSheet}
       {outline && <div className="guide-outline-narrow">{outline}</div>}
       {article}
       {hasApply && (
