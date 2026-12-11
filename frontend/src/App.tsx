@@ -560,7 +560,6 @@ export function App() {
                   tab="hld"
                   onTab={goLibrary}
                   onOpenGuide={(id) => navigate({ name: "guide", id })}
-                  lessons={overview?.lessons ?? []}
                   caseStudies={overview?.caseStudies ?? []}
                   onOpenChapter={openTopic}
                   onOpenDesign={setActiveCaseId}
@@ -578,6 +577,8 @@ export function App() {
                   onBack={() => goBack({ name: "plan" })}
                   onOpenSandbox={(lessonId) => setActiveLessonId(lessonId)}
                   onOpenChapter={openPlanTopic}
+                  onOpenGuide={(id) => navigate({ name: "guide", id })}
+                  onOpenDesign={(id) => navigate({ name: "design", id })}
                   onOpenReview={(id) => navigate({ name: "review", topicId: id, all: true })}
                   isGuest={Boolean(currentUser?.isGuest)}
                   onSaveProgress={() => openAuth("register")}
@@ -587,7 +588,6 @@ export function App() {
                   tab={route.tab}
                   onTab={goLibrary}
                   onOpenGuide={(id) => navigate({ name: "guide", id })}
-                  lessons={overview!.lessons}
                   caseStudies={overview!.caseStudies}
                   onOpenChapter={openTopic}
                   onOpenDesign={setActiveCaseId}

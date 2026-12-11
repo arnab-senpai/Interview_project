@@ -2,7 +2,7 @@
   "id": "caching-and-stampede",
   "track": "hld",
   "category": "building-blocks",
-  "layer": 3,
+  "layer": 4,
   "title": "Caching Strategies & Thundering Herd Defense",
   "subtitle": "Cache-Aside, Write-Through/Behind, Singleflight & Bloom Filters",
   "difficulty": "Mid",

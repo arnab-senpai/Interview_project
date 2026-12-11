@@ -2,7 +2,7 @@
   "id": "sql-acid-and-isolation",
   "track": "hld",
   "category": "foundations",
-  "layer": 4,
+  "layer": 5,
   "title": "Relational DBs, MVCC & Isolation Levels",
   "subtitle": "Read Committed, Snapshot Isolation, Write Skew anomalies & Serializable SSI",
   "difficulty": "Senior",

@@ -73,7 +73,8 @@ def plan_today(user: dict[str, Any], profile: dict[str, Any], path: dict[str, An
         left -= mins
 
     cont = path.get("continue")
-    chapters = [c for s in path["stages"] for c in s["chapters"]]
+    # Linked plan content (prep guides, timed designs) is tracked by the plan, not here.
+    chapters = [c for s in path["stages"] for c in s["chapters"] if c["format"] not in ("guide", "design")]
     if cont:
         topic = content.public(cont["topicId"])
         prereqs = topic.get("prerequisites", []) if topic else []

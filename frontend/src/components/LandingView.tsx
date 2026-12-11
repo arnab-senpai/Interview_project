@@ -9,7 +9,7 @@ interface LandingViewProps {
 }
 
 const POINTS = [
-  { icon: Layers, title: "One path, in order", text: "Thirty short chapters: one request followed layer by layer, from the browser to the disk, then the designs interviewers ask for. Each uses only what came before." },
+  { icon: Layers, title: "One path, in order", text: "Short chapters: one request followed layer by layer, from the browser to the disk, then the patterns and timed designs interviewers ask for. Each uses only what came before." },
   { icon: Gauge, title: "Pictures with real numbers", text: "Every step adds one box to the design, and the numbers update as you change the traffic." },
   { icon: BookOpen, title: "Review that fits in a coffee", text: "When you finish a chapter, its key points come back as a few cards over the next days." },
 ];

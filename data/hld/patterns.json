@@ -40,7 +40,7 @@
         "Synchronous row-by-row SQL inserts on hot request threads",
         "Partitioning on a low-cardinality key causing one broker to saturate"
       ],
-      "relatedCaseStudies": ["metrics-monitoring", "uber-rideshare", "realtime-analytics-olap"]
+      "relatedCaseStudies": ["uber-rideshare"]
     },
     {
       "id": "timeline-fanout",
@@ -60,7 +60,7 @@
         "Pure fan-out-on-write causing minutes-long lag when a celebrity posts",
         "Pure fan-out-on-read slamming follower DB joins on every feed open"
       ],
-      "relatedCaseStudies": ["news-feed", "instagram-media"]
+      "relatedCaseStudies": ["news-feed"]
     },
     {
       "id": "geospatial-proximity",
@@ -100,7 +100,7 @@
         "Using random UUIDv4 as a clustered primary key, causing severe B-Tree page splits",
         "Ignoring backward NTP clock jumps that can emit duplicate IDs"
       ],
-      "relatedCaseStudies": ["unique-id-generator", "news-feed", "whatsapp-chat"]
+      "relatedCaseStudies": ["news-feed", "whatsapp-chat"]
     },
     {
       "id": "key-shortening-kgs",
@@ -180,7 +180,7 @@
         "Proxying multi-GB video uploads through application API servers",
         "Serving monolithic MP4s instead of adaptive bitrate (ABR) chunks"
       ],
-      "relatedCaseStudies": ["video-streaming", "dropbox-sync", "instagram-media"]
+      "relatedCaseStudies": ["video-streaming"]
     },
     {
       "id": "flash-sale-concurrency",
@@ -220,7 +220,7 @@
         "Running heavy neural cross-encoders over the full corpus instead of top-100 candidates",
         "Stale index sync lag between primary DB mutations and search shards"
       ],
-      "relatedCaseStudies": ["distributed-search-engine", "enterprise-rag-system"]
+      "relatedCaseStudies": ["chatgpt-streaming-assistant"]
     },
     {
       "id": "production-rag-llm-gateway",
@@ -241,7 +241,7 @@
         "Retrieving private chunks first and filtering permissions post-LLM generation (data leak risk)",
         "Rate-limiting only by RPM when single long-context prompts exhaust GPU KV-cache"
       ],
-      "relatedCaseStudies": ["chatgpt-streaming-assistant", "enterprise-rag-system", "llm-inference-platform"]
+      "relatedCaseStudies": ["chatgpt-streaming-assistant"]
     }
   ]
 }

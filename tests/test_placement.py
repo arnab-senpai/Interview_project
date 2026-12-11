@@ -63,7 +63,7 @@ def test_every_test_out_stage_has_questions_for_each_chapter() -> None:
     assert stages
     for s in stages:
         for e in s.chapters:
-            if e.status == "ready":
+            if e.status == "ready" and not e.link:
                 assert placement.pool(content.public(e.topic)), e.topic
 
 

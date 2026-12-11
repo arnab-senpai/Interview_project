@@ -2,7 +2,7 @@
   "id": "distributed-locking-fencing",
   "track": "hld",
   "category": "patterns",
-  "layer": 5,
+  "layer": 7,
   "title": "Distributed Locks, Redlock & Fencing Tokens",
   "subtitle": "Why GC pauses break naive TTL locks and how monotonic tokens save state",
   "difficulty": "Senior",

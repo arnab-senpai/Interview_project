@@ -2,7 +2,7 @@
   "id": "btrees-vs-lsm-trees",
   "track": "hld",
   "category": "foundations",
-  "layer": 4,
+  "layer": 5,
   "title": "Storage Engines: B-Trees vs LSM-Trees",
   "subtitle": "Write-Ahead Logs, MemTables, SSTable compaction vs in-place B-Tree page splits",
   "difficulty": "Senior",

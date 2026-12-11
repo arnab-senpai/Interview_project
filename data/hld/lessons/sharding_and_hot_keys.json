@@ -2,7 +2,7 @@
   "id": "sharding-and-hot-keys",
   "track": "hld",
   "category": "patterns",
-  "layer": 4,
+  "layer": 5,
   "title": "Database Sharding, Resharding & Hot-Key Mitigation",
   "subtitle": "Range vs Hash partitioning, key salting & directory routers",
   "difficulty": "Senior",

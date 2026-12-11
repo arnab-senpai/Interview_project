@@ -20,7 +20,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, Any, Literal, Union
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 ID_PATTERN = r"^[a-z0-9][a-z0-9-]*$"
 BlockId = Annotated[str, Field(pattern=ID_PATTERN, max_length=80)]
@@ -445,6 +445,27 @@ class PathEntry(_M):
     status: Literal["ready", "planned"] = "ready"
     summary: str | None = None  # beginner-facing one-liner; wins over the topic's own summary on the path
     note: str | None = None
+    # A chapter that lives in the 12-week plan's content instead of a v2 topic:
+    # a prep guide (content/prep/guides) or a timed design (content/prep/designs).
+    # ``topic`` is then only this entry's id on the path, never a v2 topic.
+    guide: str | None = None
+    design: str | None = None
+
+    @model_validator(mode="after")
+    def _one_link(self) -> "PathEntry":
+        if self.guide and self.design:
+            raise ValueError(f"chapter {self.number}: link a guide or a design, not both")
+        if (self.guide or self.design) and self.status != "ready":
+            raise ValueError(f"chapter {self.number}: a linked guide or design is ready by definition; drop status")
+        return self
+
+    @property
+    def link(self) -> tuple[str, str] | None:
+        if self.guide:
+            return ("guide", self.guide)
+        if self.design:
+            return ("design", self.design)
+        return None
 
 
 class PathStage(_M):

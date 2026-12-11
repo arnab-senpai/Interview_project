@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { BookMarked, Boxes, Code2, Compass, Flag, Layers, LibraryBig } from "lucide-react";
-import { api, type CaseStudyIndexItem, type LessonIndexItem } from "../api/client";
+import { BookMarked, Boxes, Code2, Compass, Flag, Layers } from "lucide-react";
+import { api, type CaseStudyIndexItem } from "../api/client";
 import { prepApi, type PrepDsa, type PrepGuide, type PrepTask } from "../api/prep";
 import type { StudyPathResponse } from "../content/types";
 import { LIBRARY_EXTRAS, LIBRARY_TABS, levelLabel } from "../copy";
@@ -13,7 +13,6 @@ interface LibraryViewProps {
   tab: LibraryShelf;
   onTab: (tab: LibraryShelf) => void;
   onOpenGuide: (id: string) => void;
-  lessons: LessonIndexItem[];
   caseStudies: CaseStudyIndexItem[];
   onOpenChapter: (topicId: string) => void;
   onOpenDesign: (id: string) => void;
@@ -28,22 +27,10 @@ const TAB_ICONS: Record<LibraryShelf, typeof Layers> = {
   dsa: Code2,
   lld: Boxes,
   hld: Flag,
-  topics: LibraryBig,
   designs: Layers,
   reading: BookMarked,
   playground: Compass,
 };
-
-type Level = "all" | "Beginner" | "Intermediate" | "Advanced";
-
-interface TopicRow {
-  id: string;
-  title: string;
-  meta: string;
-  level: string;
-  preview: boolean;
-  open: () => void;
-}
 
 /** Browse everything once you know your way around. The path on Learn stays the way in for beginners. */
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
@@ -63,9 +50,8 @@ function hldGroups(tasks: PrepTask[]): Array<{ title: string; tasks: PrepTask[] 
   return [...groups.entries()].sort((a, b) => order(a[0]) - order(b[0])).map(([title, list]) => ({ title, tasks: list }));
 }
 
-export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuide, lessons, caseStudies, onOpenChapter, onOpenDesign, onOpenPlanTopic, onOpenPlanDesign, children }) => {
+export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuide, caseStudies, onOpenChapter, onOpenDesign, onOpenPlanTopic, onOpenPlanDesign, children }) => {
   const [path, setPath] = useState<StudyPathResponse | null>(null);
-  const [level, setLevel] = useState<Level>("all");
   const [dsa, setDsa] = useState<PrepDsa | null>(null);
   const [guides, setGuides] = useState<Array<Omit<PrepGuide, "body">> | null>(null);
   const [hld, setHld] = useState<PrepTask[] | null>(null);
@@ -80,45 +66,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
   }, [tab, dsa, guides]);
 
   useEffect(() => {
-    if (tab !== "topics") return;
+    if (tab !== "hld" || path) return;
     api.getPath("start-here").then(setPath).catch(() => setPath(null));
-  }, [tab]);
+  }, [tab, path]);
 
-  const rows = useMemo<TopicRow[]>(() => {
-    const out: TopicRow[] = [];
-    const seen = new Set<string>();
-    const lessonById = new Map(lessons.map((l) => [l.id, l]));
-    for (const stage of path?.stages ?? []) {
-      for (const ch of stage.chapters) {
-        if (!ch.available) continue;
-        seen.add(ch.topicId);
-        const lesson = lessonById.get(ch.topicId);
-        out.push({
-          id: ch.topicId,
-          title: ch.title,
-          meta: `Chapter ${ch.number}${ch.minutes || lesson ? ` · ${ch.minutes ?? lesson?.estimatedMinutes} min` : ""}`,
-          level: levelLabel(lesson?.difficulty) || (ch.number <= 3 ? "Beginner" : "Intermediate"),
-          preview: ch.format !== "v2" || Boolean(ch.legacy),
-          open: () => onOpenChapter(ch.topicId),
-        });
-      }
-    }
-    for (const l of lessons) {
-      if (seen.has(l.id) || l.status !== "ready") continue;
-      out.push({
-        id: l.id,
-        title: l.title,
-        meta: `Topic · ${l.estimatedMinutes} min`,
-        level: levelLabel(l.difficulty),
-        preview: true,
-        open: () => onOpenChapter(l.id),
-      });
-    }
-    return out;
-  }, [path, lessons, onOpenChapter]);
+  /** Chapters on the HLD path that no plan task opens (consistent hashing, locks, sagas): optional, so listed apart. */
+  const extraChapters = useMemo(() => {
+    if (!path || !hld) return [];
+    const inPlan = new Set(hld.filter((t) => t.kind !== "design").map((t) => t.topicId).filter(Boolean));
+    return path.stages.flatMap((s) => s.chapters).filter((c) => c.format === "v2" && c.available && !inPlan.has(c.topicId));
+  }, [path, hld]);
 
-  const designs = caseStudies.filter((c) => c.status === "ready");
-  const visible = level === "all" ? rows : rows.filter((r) => r.level === level);
+  // A worked example whose design is also a timed write-up in the plan is the same design twice: keep the write-up.
+  const timedTopics = new Set((hld ?? []).filter((t) => t.kind === "design").map((t) => t.topicId).filter(Boolean));
+  const designs = hld ? caseStudies.filter((c) => c.status === "ready" && !timedTopics.has(c.id)) : [];
 
   return (
     <div className="library-shell">
@@ -135,17 +96,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
             </React.Fragment>
           );
         })}
-        {tab === "topics" && (
-          <label className="library-filter">
-            <span>Level</span>
-            <select id="library-level" value={level} onChange={(e) => setLevel(e.target.value as Level)}>
-              <option value="all">All levels</option>
-              <option value="Beginner">Beginner</option>
-              <option value="Intermediate">Intermediate</option>
-              <option value="Advanced">Advanced</option>
-            </select>
-          </label>
-        )}
       </div>
 
       {tab === "dsa" ? (
@@ -222,24 +172,25 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
               </div>
             </div>
           ))}
+          {extraChapters.length > 0 && (
+            <div className="library-group">
+              <h2 className="library-group-title">Optional chapters</h2>
+              <p className="library-intro">On the HLD path but not in your plan's weeks. Read them when a design needs them.</p>
+              <div className="library-grid">
+                {extraChapters.map((c) => (
+                  <button key={c.topicId} className="library-card" onClick={() => onOpenChapter(c.topicId)}>
+                    <span className="library-card-title">{c.title.replace(/^Layer \d+ · /, "")}</span>
+                    <span className="library-card-meta">
+                      Chapter {c.number}
+                      {c.minutes ? ` · ${c.minutes} min` : ""}
+                      {c.legacy && <span className="pill-preview">Preview</span>}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {!hld && <div className="library-empty">Loading…</div>}
-        </div>
-      ) : tab === "topics" ? (
-        <div className="library-body">
-          <p className="library-intro">Every topic, for browsing. The HLD path lists them in your plan's order.</p>
-          <div className="library-grid">
-            {visible.map((r) => (
-              <button key={r.id} className="library-card" onClick={r.open}>
-                <span className="library-card-title">{r.title}</span>
-                <span className="library-card-meta">
-                  {r.meta}
-                  {r.level ? ` · ${r.level}` : ""}
-                  {r.preview && <span className="pill-preview">Preview</span>}
-                </span>
-              </button>
-            ))}
-            {visible.length === 0 && <div className="library-empty">No topics at this level yet.</div>}
-          </div>
         </div>
       ) : tab === "designs" && !children ? (
         <div className="library-body">
@@ -261,8 +212,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
               {!hld && <div className="library-empty">Loading…</div>}
             </div>
           </div>
-          <h2 className="library-group-title">Worked examples</h2>
-          <p className="library-intro">Older step-by-step walkthroughs of classic designs, for reading after you've tried one yourself.</p>
+          {designs.length > 0 && <h2 className="library-group-title">Advanced worked examples</h2>}
+          {designs.length > 0 && <p className="library-intro">Older walkthroughs of designs the plan doesn't time: larger systems for after the plan, or for a senior or staff loop.</p>}
           <div className="library-grid">
             {designs.map((c) => (
               <button key={c.id} className="library-card" onClick={() => onOpenDesign(c.id)}>
