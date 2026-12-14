@@ -1,0 +1,88 @@
+id: scatter-gather
+guide: hld-sharding
+title: "One shard, or every shard"
+grid: [3, 3]
+code: |
+  def my_orders(customer_id):
+      shard = shard_map[logical_shard(customer_id)]
+      return shard.query("... WHERE customer = ? ORDER BY placed_at DESC LIMIT 20")
+
+  def live_orders(restaurant_id):          # version 1: orders are sharded by customer
+      parts = [s.query("... WHERE restaurant = ?") for s in all_shards]   # in parallel
+      return merge(parts)                  # done when the slowest shard answers
+
+  def live_orders_v2(restaurant_id):       # version 2: a copy sharded by restaurant
+      shard = restaurant_map[logical_shard(restaurant_id)]
+      return shard.query("... WHERE restaurant = ?")
+cast:
+  - { id: app, name: "customer app", note: "cust_42", kind: caller, at: [0, 0] }
+  - { id: router, name: "shard router", note: "holds the shard map", at: [1, 0] }
+  - { id: dash, name: "restaurant dashboard", note: "restaurant 77", kind: caller, at: [2, 0] }
+  - { id: s1, name: "orders shard 1", note: "by customer", at: [0, 1] }
+  - { id: s2, name: "orders shard 2", note: "by customer", at: [1, 1] }
+  - { id: s3, name: "orders shard 3", note: "by customer", at: [2, 1] }
+  - { id: copy, name: "restaurant_orders", note: "sharded by restaurant", kind: abstract, at: [1, 2] }
+steps:
+  - say: "A customer opens 'My orders'. The router hashes cust_42 to its logical shard and looks up the machine: shard 2."
+    code: [1, 2]
+    show: [app, router, s2]
+    link:
+      - { from: app, to: router }
+      - { from: router, to: s2 }
+    send: [{ from: app, to: router, label: "my orders, cust_42" }]
+    focus: [router]
+  - say: "One shard holds every order of cust_42, so one query answers it."
+    code: [3]
+    send: [{ from: router, to: s2, label: "WHERE customer = 42", reply: "20 orders, 4 ms" }]
+    focus: [s2]
+  - say: "Restaurant 77's dashboard asks for its live orders. Its orders belong to many customers, so they are on every shard."
+    code: [5, 6]
+    show: [dash, s1, s3]
+    link:
+      - { from: dash, to: router }
+      - { from: router, to: s1 }
+      - { from: router, to: s3 }
+    send: [{ from: dash, to: router, label: "live orders, restaurant 77" }]
+    focus: [router]
+  - say: "The router sends the query to all three shards at once. Shard 3 is in the middle of a backup and answers slowly."
+    code: [6]
+    send:
+      - { from: router, to: s1, label: "WHERE restaurant = 77", reply: "6 rows, 5 ms" }
+      - { from: router, to: s2, label: "WHERE restaurant = 77", reply: "4 rows, 4 ms" }
+      - { from: router, to: s3, label: "WHERE restaurant = 77" }
+    set: { s3: "busy: answering in 900 ms" }
+    focus: [s3]
+    predict:
+      question: "Two shards answered in 5 ms. How long does the dashboard wait?"
+      options:
+        - "About 5 ms, the typical shard"
+        - "About 300 ms, the average of the three"
+        - "About 900 ms, the slowest shard"
+      answer: 2
+      why: "The merge needs every shard's part, so a scatter-gather query is as slow as its slowest shard. With 16 shards, a 1% chance of a slow shard becomes a 15% chance of a slow query."
+  - say: "Shard 3 answers at 900 ms, and only then can the router merge and reply. Every refresh of every dashboard also loads every shard."
+    note: "Fan-out turns one slow shard into a slow query."
+    code: [7]
+    link:
+      - { from: s3, to: router }
+      - { from: router, to: dash }
+    send:
+      - { from: s3, to: router, label: "5 rows, 900 ms" }
+      - { from: router, to: dash, label: "15 live orders, 902 ms" }
+    focus: [dash]
+  - say: "Version 2 keeps a second copy, restaurant_orders, sharded by restaurant and fed from the orders shards about a second behind."
+    code: [9, 10]
+    show: [copy]
+    link:
+      - { from: s1, to: copy }
+      - { from: s3, to: copy }
+      - { from: router, to: copy }
+    send:
+      - { from: s1, to: copy, label: "order events" }
+      - { from: s3, to: copy, label: "order events" }
+    set: { s3: "by customer" }
+    focus: [copy]
+  - say: "Now the dashboard's query goes to one place, like the customer's did. The price: a second of lag and a pipeline to run."
+    code: [10, 11]
+    send: [{ from: router, to: copy, label: "WHERE restaurant = 77", reply: "15 live orders, 5 ms" }]
+    focus: [dash]

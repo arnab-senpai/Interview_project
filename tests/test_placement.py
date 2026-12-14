@@ -123,7 +123,7 @@ def test_all_right_places_stage_out(client: TestClient) -> None:
 
 def test_second_miss_stops_and_missed_chapter_stays_open(client: TestClient) -> None:
     h = _signup(client, "unsure")
-    start = client.post("/api/paths/start-here/stages/stage-1/check", headers=h).json()
+    start = client.post("/api/paths/start-here/stages/stage-0/check", headers=h).json()
     first = start["chapters"][0]
     result = _run(client, h, start, wrong_topics={first}, wrong_count=2)
     assert first in result["needsStudy"]

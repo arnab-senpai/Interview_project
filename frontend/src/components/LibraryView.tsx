@@ -74,8 +74,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
   /** Chapters on the HLD path that no plan task opens (consistent hashing, locks, sagas): optional, so listed apart. */
   const extraChapters = useMemo(() => {
     if (!path || !hld) return [];
-    const inPlan = new Set(hld.filter((t) => t.kind !== "design").map((t) => t.topicId).filter(Boolean));
-    return path.stages.flatMap((s) => s.chapters).filter((c) => c.format === "v2" && c.available && !inPlan.has(c.topicId));
+    const study = hld.filter((t) => t.kind !== "design");
+    const inPlan = new Set(study.map((t) => t.topicId).filter(Boolean));
+    const guidesInPlan = new Set(study.map((t) => t.guideId).filter(Boolean));
+    return path.stages
+      .flatMap((s) => s.chapters)
+      .filter((c) =>
+        c.format === "guide"
+          ? !!c.linkId && !guidesInPlan.has(c.linkId)
+          : c.format === "v2" && c.available && !inPlan.has(c.topicId),
+      );
   }, [path, hld]);
 
   // A worked example whose design is also a timed write-up in the plan is the same design twice: keep the write-up.
@@ -179,7 +187,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
               <p className="library-intro">On the HLD path but not in your plan's weeks. Read them when a design needs them.</p>
               <div className="library-grid">
                 {extraChapters.map((c) => (
-                  <button key={c.topicId} className="library-card" onClick={() => onOpenChapter(c.topicId)}>
+                  <button
+                    key={c.topicId}
+                    className="library-card"
+                    onClick={() => (c.format === "guide" && c.linkId ? onOpenGuide(c.linkId) : onOpenChapter(c.topicId))}
+                  >
                     <span className="library-card-title">{c.title.replace(/^Layer \d+ · /, "")}</span>
                     <span className="library-card-meta">
                       Chapter {c.number}

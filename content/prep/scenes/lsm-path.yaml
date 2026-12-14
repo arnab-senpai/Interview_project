@@ -1,0 +1,80 @@
+id: lsm-path
+guide: hld-storage-engines
+title: "One ping in, one read out"
+grid: [3, 2]
+code: |
+  def put(key, value):
+      log.append((key, value))          # 1. sequential append, survives a crash
+      memtable[key] = value             # 2. sorted, in memory
+      if memtable_full():
+          flush_as_new_sstable()        # 3. one sequential write of a sorted file
+
+  def get(key):
+      if key in memtable:
+          return memtable[key]
+      for f in sstables_newest_first:
+          if not f.bloom.might_contain(key):
+              continue                  # skipped with no disk read
+          if key in f:
+              return f[key]             # the first hit is the newest value
+      return None
+cast:
+  - { id: rider, name: "rider app", note: "rider r7, every 5 s", kind: caller, at: [0, 0] }
+  - { id: store, name: "LSM store", note: "one node", at: [1, 0] }
+  - { id: log, name: "write-ahead log", note: "on disk, append only", kind: abstract, at: [2, 0] }
+  - { id: mem, name: "memtable", note: "in memory: 63 MB of 64", kind: abstract, at: [1, 1] }
+  - { id: files, name: "SSTables", note: "file 3 (newest), 2, 1", kind: abstract, at: [2, 1] }
+steps:
+  - say: "Rider r7 sends a location ping. The store first appends it to the write-ahead log: a quick, sequential write."
+    code: [1, 2]
+    show: [rider, store, log]
+    link:
+      - { from: rider, to: store }
+      - { from: store, to: log }
+    send:
+      - { from: rider, to: store, label: "put r7 @ 20:15:05" }
+      - { from: store, to: log, label: "append" }
+    focus: [log]
+  - say: "Then it puts the ping in the memtable, kept sorted in memory, and answers OK. No page on disk was rewritten."
+    code: [3]
+    show: [mem]
+    link:
+      - { from: store, to: mem }
+    send: [{ from: store, to: mem, label: "insert r7", reply: "ok" }]
+    set: { mem: "in memory: 64 MB of 64 (full)" }
+    focus: [mem]
+  - say: "The memtable is full. It is written out as a new sorted file, file 4, in one long sequential write, and the log is cleared."
+    code: [4, 5]
+    show: [files]
+    link:
+      - { from: mem, to: files }
+    send: [{ from: mem, to: files, label: "flush as file 4" }]
+    set: { mem: "in memory: empty", files: "file 4 (newest), 3, 2, 1" }
+    focus: [files]
+  - say: "The customer's tracking screen asks where r7 is now. The memtable is empty, so the store looks in the files, newest first."
+    code: [7, 8, 10]
+    link:
+      - { from: store, to: files }
+    send: [{ from: rider, to: store, label: "get r7 (tracking screen)" }]
+    focus: [store]
+    predict:
+      question: "Files 4 and 1 both hold an entry for r7. Which one does the read return?"
+      options:
+        - "File 1, because it was written first"
+        - "File 4's, the first hit when reading newest first"
+        - "Both, and the app picks the later timestamp"
+      answer: 1
+      why: "Files are checked newest first, so the first file that holds the key has its latest value. Older entries for the same key are shadowed until compaction removes them."
+  - say: "File 4's Bloom filter says 'maybe', and the key is there: the read stops at the first hit."
+    code: [10, 11, 13, 14]
+    send: [{ from: store, to: files, label: "file 4: bloom maybe, found", reply: "r7 @ 20:15:05" }]
+    focus: [files]
+  - say: "A read for a rider who never pinged checks every file. The Bloom filters answer 'definitely not here' for each, so not one file is read from disk."
+    note: "Bloom filters make misses cheap."
+    code: [11, 12, 15]
+    send: [{ from: store, to: files, label: "get r99: 4 filters say no", reply: "none" }]
+    focus: [files]
+  - say: "In the background, compaction merges files 1 to 4 into one, keeps only each key's newest entry, and drops pings past their 30-day TTL."
+    code: [10]
+    set: { files: "file 5 (merged)" }
+    focus: [files]

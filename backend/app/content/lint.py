@@ -223,6 +223,9 @@ def lint_graph(topics: list[CompiledTopic], v1_ids: Iterable[str]) -> list[str]:
             if s.stageCheck:
                 from backend.app.content.placement_pool import pool
 
+                if all(e.link for e in s.chapters):
+                    errors.append(f"path {p.id}: stage {s.id} has a test-out but every chapter is a guide or design; set stageCheck: false")
+
                 for e in s.chapters:
                     if not e.link and e.status == "ready" and e.topic in v2 and not pool(v2[e.topic].public):
                         errors.append(

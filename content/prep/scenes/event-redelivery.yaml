@@ -1,0 +1,71 @@
+id: event-redelivery
+guide: hld-queues-streams
+title: "A consumer crashes after the work, before the commit"
+grid: [3, 2]
+code: |
+  for event in consumer.poll():                 # partition 5 of order-events
+      with db.transaction():
+          if db.seen(event.id):                 # handled before: skip
+              continue
+          send_to_restaurant_tablet(event)      # the real work
+          db.mark_seen(event.id)
+      consumer.commit(event.offset + 1)         # "I have read up to here"
+cast:
+  - { id: orders, name: "order service", note: "producer", kind: caller, at: [0, 0] }
+  - { id: topic, name: "order-events", note: "partition 5: offsets 0..41", kind: abstract, at: [1, 0] }
+  - { id: worker, name: "restaurant notifier", note: "committed offset: 41", at: [2, 0] }
+  - { id: tablet, name: "restaurant tablet", note: "restaurant 77", at: [2, 1] }
+  - { id: seen, name: "seen event ids", note: "in the notifier's database", kind: abstract, at: [1, 1] }
+steps:
+  - say: "Order o9 is placed. The order service appends an event keyed by o9; the key picks partition 5, where it gets offset 42."
+    show: [orders, topic]
+    link:
+      - { from: orders, to: topic }
+    send: [{ from: orders, to: topic, label: "OrderPlaced o9 (event e501)", reply: "offset 42" }]
+    set: { topic: "partition 5: offsets 0..42" }
+    focus: [topic]
+  - say: "The restaurant notifier polls partition 5 and receives offset 42. It has not seen event e501 before."
+    code: [1, 2, 3]
+    show: [worker, seen]
+    link:
+      - { from: worker, to: topic }
+      - { from: worker, to: seen }
+    send:
+      - { from: worker, to: topic, label: "poll from 42", reply: "e501" }
+      - { from: worker, to: seen, label: "seen e501?", reply: "no" }
+    focus: [worker]
+  - say: "It does the work: the restaurant's tablet shows the new order. It records e501 as seen."
+    code: [5, 6]
+    show: [tablet]
+    link:
+      - { from: worker, to: tablet }
+    send: [{ from: worker, to: tablet, label: "new order o9" }]
+    set: { seen: "e501 seen" }
+    focus: [tablet]
+  - say: "Before it can commit offset 43, the notifier's machine is replaced in a deploy."
+    note: "The work happened; the commit did not."
+    code: [7]
+    fail: [worker]
+    focus: [worker]
+  - say: "A new notifier takes over partition 5. The last committed offset is still 42, so it reads e501 again."
+    code: [1, 2]
+    set: { worker: "new instance, committed offset: 42" }
+    send: [{ from: worker, to: topic, label: "poll from 42", reply: "e501 (again)" }]
+    focus: [worker]
+    predict:
+      question: "What does the restaurant tablet see this time?"
+      options:
+        - "The order twice, so the kitchen cooks two"
+        - "Nothing new: the notifier finds e501 already seen and skips it"
+        - "An error, because the broker refuses to redeliver"
+      answer: 1
+      why: "Delivery is at-least-once, so the repeat is expected. The notifier checks its seen ids, which were written in the same transaction as the work, and skips e501."
+  - say: "The notifier finds e501 already seen, does nothing, and commits offset 43."
+    code: [3, 4, 7]
+    send:
+      - { from: worker, to: seen, label: "seen e501?", reply: "yes" }
+      - { from: worker, to: topic, label: "commit 43" }
+    set: { worker: "committed offset: 43" }
+    focus: [seen]
+  - say: "One order on the tablet, nothing lost. At-least-once delivery plus an idempotent consumer gives an exactly-once effect."
+    focus: [tablet]

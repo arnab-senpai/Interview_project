@@ -60,7 +60,7 @@ def test_new_account_has_one_plan_card_and_nothing_due(client: TestClient) -> No
     first = today["chapters"][0]
     assert first["state"] == "current" and first["stageId"] == "stage-0" and first["stageTitle"].startswith("Stage 0")
     states = {c["number"]: c["state"] for c in today["chapters"]}
-    assert states[6] == "preview" and 13 not in states and states[9] == "open"
+    assert "preview" not in states.values() and 6 not in states and 13 not in states and states[9] == "open"
     assert client.get("/api/review/queue", headers=h).json() == {"due": 0, "items": []}
 
 
@@ -69,13 +69,13 @@ def test_profile_round_trip_enrolls_and_sets_pace(client: TestClient) -> None:
     assert client.get("/api/me/profile", headers=h).json()["onboarded"] is False
     bad = client.put("/api/me/profile", headers=h, json={"timezone": "Nowhere/Land"})
     assert bad.status_code == 400
-    soon = (datetime.now(timezone.utc).date() + timedelta(days=14)).isoformat()
+    soon = (datetime.now(timezone.utc).date() + timedelta(days=1)).isoformat()
     res = client.put("/api/me/profile", headers=h, json={"goals": ["hld"], "startLevel": "built_apps", "interviewDate": soon,
-                                                          "hoursPerWeek": 2, "timezone": "Asia/Kolkata"})
+                                                          "hoursPerWeek": 1, "timezone": "Asia/Kolkata"})
     prof = res.json()
     assert prof["onboarded"] and prof["paths"] == ["start-here"] and prof["timezone"] == "Asia/Kolkata"
     pace = client.get("/api/me/today", headers=h).json()["pace"]
-    assert pace["interviewDate"] == soon and pace["onTrack"] is False  # 15 chapters at 2 h a week takes longer than 2 weeks
+    assert pace["interviewDate"] == soon and pace["onTrack"] is False  # the remaining v2 chapters at 1 h a week take longer than a day
     cleared = client.put("/api/me/profile", headers=h, json={"clearInterviewDate": True}).json()
     assert cleared["interviewDate"] is None and cleared["startLevel"] == "built_apps"
 

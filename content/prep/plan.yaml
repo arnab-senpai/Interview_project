@@ -50,8 +50,8 @@ weeks:
       - { id: w2-lld-solid, track: lld, kind: study, title: "SOLID, one refactoring drill per principle", minutes: 90, guideId: lld-solid }
       - { id: w2-lld-logger, track: lld, kind: problem, title: "Logger with levels and sinks", minutes: 60, guideId: lld-logger }
       - { id: w2-lld-vending, track: lld, kind: problem, title: "Vending machine", minutes: 75, guideId: lld-vending-machine }
-      - { id: w2-hld-dns-cdn, track: hld, kind: study, title: "Layer 1: DNS and CDN", minutes: 60, topicId: dns-and-cdn }
-      - { id: w2-hld-transport, track: hld, kind: study, title: "Layer 1: HTTP, long polling, SSE and WebSockets", minutes: 60, topicId: realtime-transport-protocols }
+      - { id: w2-hld-dns-cdn, track: hld, kind: study, title: "Layer 1: DNS and CDN", minutes: 60, guideId: hld-dns-cdn }
+      - { id: w2-hld-transport, track: hld, kind: study, title: "Layer 1: HTTP, long polling, SSE and WebSockets", minutes: 60, guideId: hld-realtime-transport }
   - week: 3
     phase: Foundations
     focus: Binary search and linked lists; creational patterns; the entry layer
@@ -60,8 +60,8 @@ weeks:
       - { id: w3-lld-creational, track: lld, kind: study, title: "Creational patterns: factory, builder, singleton", minutes: 60, guideId: lld-creational-patterns }
       - { id: w3-lld-strategy-observer, track: lld, kind: study, title: "Strategy and Observer", minutes: 45, guideId: lld-strategy-observer }
       - { id: w3-lld-parking, track: lld, kind: problem, title: "Parking lot", minutes: 90, guideId: lld-parking-lot }
-      - { id: w3-hld-lb, track: hld, kind: study, title: "Layer 2: load balancing", minutes: 60, topicId: l7-load-balancer }
-      - { id: w3-hld-gateway, track: hld, kind: study, title: "Layer 2: API gateway and rate limiting", minutes: 60, topicId: distributed-rate-limiter }
+      - { id: w3-hld-lb, track: hld, kind: study, title: "Layer 2: load balancing", minutes: 60, guideId: hld-load-balancing }
+      - { id: w3-hld-gateway, track: hld, kind: study, title: "Layer 2: API gateway and rate limiting", minutes: 60, guideId: hld-gateway-rate-limiting }
       - { id: w3-drill, track: practice, kind: drill, title: "Recognition drill: patterns from weeks 1 to 3", minutes: 15, drillUpToWeek: 3 }
   - week: 4
     phase: Core
@@ -72,7 +72,7 @@ weeks:
       - { id: w4-lld-state-template, track: lld, kind: study, title: "State and template method", minutes: 40, guideId: lld-state-template }
       - { id: w4-lld-commands-trees, track: lld, kind: study, title: "Command, chain of responsibility, composite, iterator", minutes: 60, guideId: lld-commands-trees }
       - { id: w4-lld-lru, track: lld, kind: problem, title: "LRU cache", minutes: 60, guideId: lld-lru-cache }
-      - { id: w4-hld-service, track: hld, kind: study, title: "Layer 3: stateless services, retries, idempotency, circuit breakers", minutes: 60, topicId: idempotency-and-circuit-breakers }
+      - { id: w4-hld-service, track: hld, kind: study, title: "Layer 3: stateless services, retries, idempotency, circuit breakers", minutes: 60, guideId: hld-retries-idempotency }
       - { id: w4-hld-cache, track: hld, kind: study, title: "Layer 4: caching and the stampede", minutes: 60, topicId: caching-and-stampede }
       - { id: w4-hld-url, track: hld, kind: design, title: "Timed design: URL shortener, 45 minutes", minutes: 60, designId: url-shortener, topicId: url-shortener }
   - week: 5
@@ -82,9 +82,9 @@ weeks:
     tasks:
       - { id: w5-lld-concurrency, track: lld, kind: study, guideId: lld-concurrency, title: "Concurrency: threads, locks, atomics, producer-consumer, read-write locks", minutes: 90, language: java, javaReason: "java.util.concurrent has the exact tools these questions test, and Java threads run in parallel so races show up in your tests. The Python version (threading, queue.Queue) is shown beside it." }
       - { id: w5-lld-ratelimiter, track: lld, kind: problem, guideId: lld-thread-safe-rate-limiter, title: "Thread-safe rate limiter", minutes: 75, language: java, javaReason: "Thread safety is the point of the question; ConcurrentHashMap and atomics make it explicit." }
-      - { id: w5-hld-sql, track: hld, kind: study, title: "Layer 5: SQL, transactions and isolation", minutes: 60, topicId: sql-acid-and-isolation }
-      - { id: w5-hld-storage, track: hld, kind: study, title: "Layer 5: storage engines and indexes", minutes: 45, topicId: btrees-vs-lsm-trees }
-      - { id: w5-hld-replication, track: hld, kind: study, title: "Layer 5: replication", minutes: 60, topicId: replication-and-consensus }
+      - { id: w5-hld-sql, track: hld, kind: study, title: "Layer 5: SQL, transactions and isolation", minutes: 60, guideId: hld-sql-transactions }
+      - { id: w5-hld-storage, track: hld, kind: study, title: "Layer 5: storage engines and indexes", minutes: 45, guideId: hld-storage-engines }
+      - { id: w5-hld-replication, track: hld, kind: study, title: "Layer 5: replication", minutes: 60, guideId: hld-replication }
       - { id: w5-hld-ratelimiter, track: hld, kind: design, title: "Timed design: rate limiter, 45 minutes", minutes: 60, designId: rate-limiter, topicId: distributed-rate-limiter }
   - week: 6
     phase: Core
@@ -93,7 +93,7 @@ weeks:
     tasks:
       - { id: w6-lld-elevator, track: lld, kind: problem, guideId: lld-elevator, title: "Elevator system", minutes: 90 }
       - { id: w6-lld-splitwise, track: lld, kind: problem, guideId: lld-splitwise, title: "Splitwise", minutes: 90 }
-      - { id: w6-hld-sharding, track: hld, kind: study, title: "Layer 5: sharding and consistent hashing", minutes: 60, topicId: sharding-and-hot-keys }
+      - { id: w6-hld-sharding, track: hld, kind: study, title: "Layer 5: sharding and consistent hashing", minutes: 60, guideId: hld-sharding }
       - { id: w6-hld-cap, track: hld, kind: study, guideId: hld-cap-pacelc, title: "Layer 5: consistency, CAP and PACELC", minutes: 45 }
       - { id: w6-hld-id, track: hld, kind: design, title: "Timed design: unique ID generator, 45 minutes", minutes: 60, designId: unique-id-generator }
       - { id: w6-mock1, track: practice, kind: mock, title: "Mock 1: one DSA round and one HLD round, 45 minutes each", minutes: 120, mockId: mock-1 }
@@ -103,8 +103,8 @@ weeks:
     dsaTarget: 12
     tasks:
       - { id: w7-lld-booking, track: lld, kind: problem, guideId: lld-movie-booking, title: "Movie ticket booking with seat holds", minutes: 90, language: java, javaReason: "Two people booking the same seat is a locking question; Java's locks and ConcurrentHashMap let you show it precisely." }
-      - { id: w7-hld-queues, track: hld, kind: study, title: "Layer 6: queues and streams", minutes: 60, topicId: kafka-event-streaming }
-      - { id: w7-hld-outbox, track: hld, kind: study, title: "Layer 6: outbox and change data capture", minutes: 45, topicId: outbox-and-cdc }
+      - { id: w7-hld-queues, track: hld, kind: study, title: "Layer 6: queues and streams", minutes: 60, guideId: hld-queues-streams }
+      - { id: w7-hld-outbox, track: hld, kind: study, title: "Layer 6: outbox and change data capture", minutes: 45, guideId: hld-outbox-cdc }
       - { id: w7-hld-kv, track: hld, kind: design, title: "Timed design: key-value store, 45 minutes", minutes: 60, designId: key-value-store, topicId: consistent-hashing }
       - { id: w7-hld-feed, track: hld, kind: design, title: "Timed design: news feed, 45 minutes", minutes: 60, designId: news-feed, topicId: news-feed }
   - week: 8

@@ -1,0 +1,70 @@
+id: coupon-race
+guide: hld-sql-transactions
+title: "Two checkouts, one coupon left"
+grid: [3, 2]
+code: |
+  # version 1: read, decide in the app, write
+  n = db.one("SELECT count(*) FROM redemptions WHERE code = 'DIWALI100'")
+  if n < 1000:
+      db.run("INSERT INTO redemptions VALUES ('DIWALI100', :customer)")
+  db.commit()
+
+  # version 2: the database decides, in one statement
+  took = db.run("UPDATE coupons SET used = used + 1"
+                " WHERE code = 'DIWALI100' AND used < cap")
+  if took.rowcount == 1:
+      db.run("INSERT INTO redemptions VALUES ('DIWALI100', :customer)")
+cast:
+  - { id: a, name: "checkout A", note: "Asha's phone", kind: caller, at: [0, 0] }
+  - { id: db, name: "PostgreSQL", note: "repeatable read (snapshot)", at: [1, 0] }
+  - { id: b, name: "checkout B", note: "Ravi's phone", kind: caller, at: [2, 0] }
+  - { id: data, name: "DIWALI100", note: "999 of 1,000 used", kind: abstract, at: [1, 1] }
+steps:
+  - say: "999 coupons are used. Asha's checkout starts a transaction and counts the redemptions."
+    code: [2]
+    show: [a, db, data]
+    link:
+      - { from: a, to: db }
+      - { from: db, to: data }
+    send: [{ from: a, to: db, label: "SELECT count(*)", reply: "999" }]
+    focus: [a]
+  - say: "At the same moment Ravi's checkout starts its own transaction. Its snapshot also says 999."
+    code: [2]
+    show: [b]
+    link:
+      - { from: b, to: db }
+    send: [{ from: b, to: db, label: "SELECT count(*)", reply: "999" }]
+    focus: [b]
+  - say: "999 is under 1,000, so A inserts Asha's redemption and commits."
+    code: [3, 4, 5]
+    send: [{ from: a, to: db, label: "INSERT asha; COMMIT", reply: "ok" }]
+    set: { data: "1,000 of 1,000 used" }
+    focus: [data]
+  - say: "B still sees its snapshot: 999. It inserts Ravi's row, a different row from Asha's."
+    code: [3, 4]
+    send: [{ from: b, to: db, label: "INSERT ravi" }]
+    focus: [db]
+    predict:
+      question: "B now commits. What does PostgreSQL do at repeatable read?"
+      options:
+        - "Refuses the commit, because A changed the count"
+        - "Commits it: 1,001 coupons used"
+        - "Makes B wait until A is done, then re-counts"
+      answer: 1
+      why: "Snapshot isolation only catches two transactions writing the same row. A and B wrote different rows, so nothing conflicts and both commit. This is write skew; only serializable would abort one of them."
+  - say: "Both committed. The cap is broken without any write overwriting another."
+    note: "Write skew: same facts read, different rows written."
+    code: [5]
+    send: [{ from: b, to: db, label: "COMMIT", reply: "ok" }]
+    set: { data: "1,001 of 1,000 used" }
+    fail: [data]
+  - say: "Version 2, replayed from 999. A runs one conditional UPDATE on the coupon's row. The database locks that row while it checks and adds, so 1 row changes."
+    code: [8, 9, 10, 11]
+    set: { data: "coupons.used = 1,000 (row locked by A)" }
+    send: [{ from: a, to: db, label: "UPDATE ... WHERE used < cap", reply: "1 row" }]
+    focus: [data]
+  - say: "B runs the same UPDATE. It waits for A's lock, then re-checks the row as A left it: 1,000 is not under the cap, so 0 rows change. Ravi sees 'sold out', and the cap holds."
+    code: [8, 9, 10]
+    send: [{ from: b, to: db, label: "UPDATE ... WHERE used < cap", reply: "0 rows" }]
+    set: { data: "coupons.used = 1,000" }
+    focus: [b]

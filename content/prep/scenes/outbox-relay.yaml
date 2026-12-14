@@ -1,0 +1,71 @@
+id: outbox-relay
+guide: hld-outbox-cdc
+title: "The deploy that stops a server after the commit"
+grid: [3, 2]
+code: |
+  def place_order(order):
+      with db.transaction():                      # both rows, or neither
+          db.insert("orders", order)
+          db.insert("outbox", event("OrderPlaced", order))
+      return "order placed"
+
+  def relay_forever():
+      while True:
+          for row in db.unsent_outbox_rows_in_order():
+              kafka.publish(row.key, row.event)
+              db.mark_sent(row.seq)               # only after Kafka has it
+cast:
+  - { id: svc, name: "order service", note: "server 3 of 6", kind: caller, at: [0, 0] }
+  - { id: db, name: "orders database", note: "orders + outbox", at: [1, 0] }
+  - { id: outbox, name: "outbox table", note: "no unsent rows", kind: abstract, at: [1, 1] }
+  - { id: relay, name: "outbox relay", note: "polls every 100 ms", at: [2, 0] }
+  - { id: kafka, name: "order-events", note: "Kafka topic", kind: abstract, at: [2, 1] }
+steps:
+  - say: "8:10 pm. Order o9 is placed. One transaction inserts the order and an OrderPlaced row into the outbox."
+    code: [1, 2, 3, 4]
+    show: [svc, db, outbox]
+    link:
+      - { from: svc, to: db }
+      - { from: db, to: outbox }
+    send: [{ from: svc, to: db, label: "BEGIN; order o9; outbox row; COMMIT", reply: "committed" }]
+    set: { outbox: "seq 812: OrderPlaced o9 (unsent)" }
+    focus: [outbox]
+  - say: "The deploy stops server 3 right after the commit. With the old code, this is where the publish to Kafka was lost."
+    note: "There is no publish left to lose."
+    code: [5]
+    fail: [svc]
+    focus: [svc]
+  - say: "The relay, a separate process, polls the outbox and finds row 812 unsent."
+    code: [7, 8, 9]
+    show: [relay]
+    link:
+      - { from: relay, to: db }
+    send: [{ from: relay, to: db, label: "unsent rows, in order", reply: "812: OrderPlaced o9" }]
+    focus: [relay]
+  - say: "It publishes the event to Kafka, keyed by o9."
+    code: [10]
+    show: [kafka]
+    link:
+      - { from: relay, to: kafka }
+    send: [{ from: relay, to: kafka, label: "OrderPlaced o9", reply: "offset 42" }]
+    set: { kafka: "OrderPlaced o9 at offset 42" }
+    focus: [kafka]
+    predict:
+      question: "The relay now crashes before it marks row 812 as sent. What happens when it restarts?"
+      options:
+        - "Row 812 is skipped, because Kafka already has it"
+        - "Row 812 is published again; consumers skip the repeat by its event id"
+        - "The order is rolled back"
+      answer: 1
+      why: "The relay only knows what the outbox says, and row 812 still says unsent, so it publishes again. That is at-least-once: nothing is lost, and the idempotent consumers from the last lesson make the repeat harmless."
+  - say: "The relay restarts, publishes row 812 again, and this time marks it sent."
+    code: [10, 11]
+    send:
+      - { from: relay, to: kafka, label: "OrderPlaced o9 (again)", reply: "offset 43" }
+      - { from: relay, to: db, label: "mark 812 sent" }
+    set: { outbox: "seq 812: sent", kafka: "o9 at offsets 42 and 43" }
+    focus: [outbox]
+  - say: "The restaurant notifier reads offset 42, shows o9 on the tablet, then reads 43 and skips it: event id already handled."
+    focus: [kafka]
+  - say: "A server stopped between two writes, and the restaurant still heard about the order exactly once. The order and its event can no longer disagree."
+    focus: [db]

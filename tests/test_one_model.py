@@ -64,9 +64,9 @@ def test_path_lint_requires_every_ready_chapter_to_be_a_v2_topic(tmp_path: Path,
     v1_ids = [f.stem for _k, f in ready_v1_sources()] + [t.id for t in topics]
     assert lint_graph(topics, v1_ids) == []
 
-    # Drop the adapted topics: the path now points at things that are not v2 topics.
-    errors = lint_graph(written, v1_ids)
-    assert any("not a v2 topic" in e and "l7-load-balancer" in e for e in errors)
+    # Drop a written topic: the path now points at something that is not a v2 topic.
+    errors = lint_graph([t for t in topics if t.id != "caching-and-stampede"], v1_ids)
+    assert any("not a v2 topic" in e and "caching-and-stampede" in e for e in errors)
 
     paths, _ = load_paths()
     linked = {e.topic: e.link for s in paths[0].stages for e in s.chapters if e.link}
@@ -84,11 +84,13 @@ def test_adapted_lesson_carries_module_essays_as_further_reading() -> None:
 # ---------------------------------------------------------------- path route
 
 
-def test_path_is_one_model_with_preview_and_linked_chapters(client: TestClient) -> None:
+def test_path_is_one_model_with_linked_chapters(client: TestClient) -> None:
     h = _signup(client, "path_reader")
     path = client.get("/api/paths/start-here", headers=h).json()
     chapters = {c["number"]: c for s in path["stages"] for c in s["chapters"]}
-    assert chapters[6]["format"] == "v2" and chapters[6]["legacy"] is True and chapters[6]["available"]
+    assert not [c for c in chapters.values() if c.get("legacy")]   # chapters 4-19 are all lessons now
+    assert chapters[6]["format"] == "guide" and chapters[6]["linkId"] == "hld-load-balancing"
+    assert chapters[18]["format"] == "guide" and chapters[18]["linkId"] == "hld-sagas"
     assert chapters[9]["legacy"] is False
     assert chapters[13]["format"] == "guide" and chapters[13]["linkId"] == "hld-cap-pacelc" and chapters[13]["available"]
     assert chapters[23]["format"] == "design" and chapters[23]["linkId"] == "url-shortener"
@@ -96,12 +98,12 @@ def test_path_is_one_model_with_preview_and_linked_chapters(client: TestClient) 
     assert path["continue"]["topicId"] == "how-to-approach-a-design-question"
     assert path["continue"]["blockId"] and path["continue"]["layer"] == "understand"
     assert path["continue"]["stepKey"] == "section-problem"
-    assert path["chaptersAvailable"] == 18 and path["chaptersDone"] == 0
+    assert path["chaptersAvailable"] == sum(1 for c in chapters.values() if c["format"] == "v2") and path["chaptersDone"] == 0
 
-    legacy = client.get("/api/tracks/hld/topics/l7-load-balancer", headers=h).json()
+    legacy = client.get("/api/tracks/hld/topics/distributed-transactions-saga", headers=h).json()
     assert legacy["topic"]["legacy"]["kind"] == "lesson"
-    assert chapters[6]["title"] == "Layer 2 · Load balancing" and chapters[23]["title"] == "URL shortener"
-    assert legacy["topic"]["title"] == "Layer 2 · Load balancing" and legacy["topic"]["originalTitle"].startswith("L4 vs L7")
+    assert chapters[18]["title"] == "Layer 6 · Sagas: one workflow across several services" and chapters[23]["title"] == "URL shortener"
+    assert legacy["topic"]["title"].startswith("Distributed Transactions")   # the old v1 topic stays served for Sandbox and progress
     assert legacy["progress"]["status"] == "not_started"
 
 
@@ -151,9 +153,9 @@ def test_v1_completion_and_quiz_history_move_with_migration_0004(client: TestCli
         n = conn.execute("SELECT COUNT(*) AS n FROM attempts WHERE user_id = ? AND content_version = 'v1'", (uid,)).fetchone()["n"]
     assert n == 1
 
-    path = client.get("/api/paths/start-here", headers=h).json()
-    dns = next(c for s in path["stages"] for c in s["chapters"] if c["topicId"] == "dns-and-cdn")
-    assert dns["status"] == "completed"
+    # The path now links a rewritten lesson for chapter 4; the old topic keeps the migrated progress.
+    dns = client.get("/api/tracks/hld/topics/dns-and-cdn", headers=h).json()
+    assert dns["progress"]["status"] == "completed"
     states = client.get("/api/progress/blocks?topicId=consistent-hashing", headers=h).json()["blocks"]
     assert states["q-ch-1"]["status"] == "passed"
 

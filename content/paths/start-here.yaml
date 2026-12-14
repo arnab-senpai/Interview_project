@@ -13,34 +13,34 @@ stages:
   - id: stage-1
     title: "Layers 1 to 3 · Edge, entry and service"
     summary: "Where a request first lands: finding the server, keeping the connection open, spreading load, turning away too much traffic, and surviving a slow dependency."
-    stageCheck: true
+    stageCheck: false   # every chapter here is a lesson guide; guides have no test-out questions
     chapters:
-      - { number: 4, topic: dns-and-cdn, title: "Layer 1 · DNS and CDN" }
-      - { number: 5, topic: realtime-transport-protocols, title: "Layer 1 · HTTP, long polling, SSE and WebSockets" }
-      - { number: 6, topic: l7-load-balancer, title: "Layer 2 · Load balancing" }
-      - { number: 7, topic: distributed-rate-limiter, title: "Layer 2 · API gateway and rate limiting" }
-      - { number: 8, topic: idempotency-and-circuit-breakers, title: "Layer 3 · Retries, idempotency and circuit breakers" }
+      - { number: 4, topic: dns-and-cdn, guide: hld-dns-cdn, title: "Layer 1 · DNS and CDN" }
+      - { number: 5, topic: realtime-transport-protocols, guide: hld-realtime-transport, title: "Layer 1 · HTTP, long polling, SSE and WebSockets" }
+      - { number: 6, topic: l7-load-balancer, guide: hld-load-balancing, title: "Layer 2 · Load balancing" }
+      - { number: 7, topic: distributed-rate-limiter, guide: hld-gateway-rate-limiting, title: "Layer 2 · API gateway and rate limiting" }
+      - { number: 8, topic: idempotency-and-circuit-breakers, guide: hld-retries-idempotency, title: "Layer 3 · Retries, idempotency and circuit breakers" }
   - id: stage-2
     title: "Layers 4 and 5 · Cache and storage"
     summary: "Where the data lives: what to cache and how it goes stale, how a database keeps a transaction safe, how it copies itself, and how it splits when one machine is not enough."
     stageCheck: true
     chapters:
       - { number: 9, topic: caching-and-stampede, title: "Layer 4 · Caching and the stampede" }
-      - { number: 10, topic: sql-acid-and-isolation, title: "Layer 5 · SQL, transactions and isolation" }
-      - { number: 11, topic: btrees-vs-lsm-trees, title: "Layer 5 · Storage engines and indexes" }
-      - { number: 12, topic: replication-and-consensus, title: "Layer 5 · Replication" }
+      - { number: 10, topic: sql-acid-and-isolation, guide: hld-sql-transactions, title: "Layer 5 · SQL, transactions and isolation" }
+      - { number: 11, topic: btrees-vs-lsm-trees, guide: hld-storage-engines, title: "Layer 5 · Storage engines and indexes" }
+      - { number: 12, topic: replication-and-consensus, guide: hld-replication, title: "Layer 5 · Replication" }
       - { number: 13, topic: cap-and-pacelc, guide: hld-cap-pacelc, title: "Layer 5 · Consistency, CAP and PACELC" }
-      - { number: 14, topic: sharding-and-hot-keys, title: "Layer 5 · Sharding and hot keys" }
-      - { number: 15, topic: consistent-hashing, title: "Layer 5 · Consistent hashing" }
+      - { number: 14, topic: sharding-and-hot-keys, guide: hld-sharding, title: "Layer 5 · Sharding and hot keys" }
+      - { number: 15, topic: consistent-hashing, guide: hld-consistent-hashing, title: "Layer 5 · Consistent hashing" }
   - id: stage-3
     title: "Layers 6 and 7 · Async work and reliability"
     summary: "Work that happens after the response: queues, streams, keeping a database and a stream in step, and workflows that span services; then locks, failure and how you know something broke."
-    stageCheck: true
+    stageCheck: false   # every chapter here is a lesson guide; guides have no test-out questions
     chapters:
-      - { number: 16, topic: kafka-event-streaming, title: "Layer 6 · Queues and streams" }
-      - { number: 17, topic: outbox-and-cdc, title: "Layer 6 · Outbox and change data capture" }
-      - { number: 18, topic: distributed-transactions-saga, title: "Layer 6 · Sagas: one workflow across several services" }
-      - { number: 19, topic: distributed-locking-fencing, title: "Layer 7 · Distributed locks and fencing" }
+      - { number: 16, topic: kafka-event-streaming, guide: hld-queues-streams, title: "Layer 6 · Queues and streams" }
+      - { number: 17, topic: outbox-and-cdc, guide: hld-outbox-cdc, title: "Layer 6 · Outbox and change data capture" }
+      - { number: 18, topic: distributed-transactions-saga, guide: hld-sagas, title: "Layer 6 · Sagas: one workflow across several services" }
+      - { number: 19, topic: distributed-locking-fencing, guide: hld-distributed-locks, title: "Layer 7 · Distributed locks and fencing" }
       - { number: 20, topic: reliability-and-observability, guide: hld-reliability-observability, title: "Layer 7 · Reliability and observability" }
   - id: stage-patterns
     title: "Patterns · The shapes designs repeat"

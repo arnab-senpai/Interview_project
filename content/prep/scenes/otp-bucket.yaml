@@ -1,0 +1,73 @@
+id: otp-bucket
+guide: hld-gateway-rate-limiting
+title: "Three texts, then one a minute"
+grid: [3, 2]
+code: |
+  def allow(phone: str, now: float, rate: float = 1 / 60, capacity: int = 3) -> bool:
+      tokens, last = buckets.get(phone, (capacity, now))
+      tokens = min(capacity, tokens + (now - last) * rate)   # refill since last time
+      if tokens < 1:
+          buckets[phone] = (tokens, now)
+          return False                                        # 429, no SMS
+      buckets[phone] = (tokens - 1, now)                      # take one token
+      return True
+cast:
+  - { id: script, name: "attacker's script", note: "targets 98765 00001", kind: caller, at: [0, 0] }
+  - { id: gateway, name: "API gateway", note: "checks every request", at: [1, 0] }
+  - { id: bucket, name: "Redis bucket", note: "otp:98765 00001: 3 tokens", kind: abstract, at: [2, 0] }
+  - { id: sms, name: "SMS provider", note: "20 paise a text", at: [1, 1] }
+steps:
+  - say: "A script asks Thali to text a login code to one phone number."
+    code: [1]
+    show: [script, gateway]
+    link:
+      - { from: script, to: gateway }
+    send: [{ from: script, to: gateway, label: "POST /otp 98765 00001" }]
+    focus: [gateway]
+  - say: "The gateway asks that number's bucket in Redis for a token. The bucket starts full, with 3."
+    code: [2, 3, 7, 8]
+    show: [bucket]
+    link:
+      - { from: gateway, to: bucket }
+    send: [{ from: gateway, to: bucket, label: "take a token", reply: "ok, 2 left" }]
+    set: { bucket: "otp:98765 00001: 2 tokens" }
+    focus: [bucket]
+  - say: "Allowed, so the text goes out."
+    code: [8]
+    show: [sms]
+    link:
+      - { from: gateway, to: sms }
+    send: [{ from: gateway, to: sms, label: "send code" }]
+    focus: [sms]
+  - say: "Two more requests a second apart use the last two tokens. A real customer who taps 'resend' twice gets exactly this."
+    code: [7, 8]
+    send:
+      - { from: script, to: gateway, label: "POST /otp (2nd, 3rd)" }
+      - { from: gateway, to: bucket, label: "take a token x2", reply: "ok, 0 left" }
+    set: { bucket: "otp:98765 00001: 0 tokens" }
+    focus: [bucket]
+  - say: "Ten seconds later the script asks again for the same number."
+    code: [2, 3]
+    send: [{ from: script, to: gateway, label: "POST /otp (4th)" }]
+    focus: [gateway]
+    predict:
+      question: "Ten seconds have refilled a sixth of a token. What happens to the 4th request?"
+      options:
+        - "The text is sent, because limits are per IP address"
+        - "The gateway answers 429 with Retry-After, and no text is sent"
+        - "The SMS provider rejects it and Thali pays anyway"
+      answer: 1
+      why: "The bucket holds about 0.17 tokens, less than the 1 a request needs. The gateway refuses before anything reaches the SMS provider, so the attack costs Thali nothing and the victim's phone stays quiet."
+  - say: "Refused at the front door: 429, with Retry-After telling an honest app how long to wait."
+    note: "Rate is the refill; burst is the size of the bucket."
+    code: [4, 5, 6]
+    link:
+      - { from: gateway, to: script }
+    send:
+      - { from: gateway, to: bucket, label: "take a token", reply: "no: 0.17" }
+      - { from: gateway, to: script, label: "429, Retry-After: 50" }
+    fail: [script]
+  - say: "A minute after the first text, one whole token has come back, so one more code may be sent: at most one a minute, whatever the script does."
+    code: [3, 7, 8]
+    set: { bucket: "otp:98765 00001: 1 token" }
+    focus: [bucket]
