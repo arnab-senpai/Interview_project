@@ -13,13 +13,13 @@ stages:
   - id: stage-1
     title: "Layers 1 to 3 · Edge, entry and service"
     summary: "Where a request first lands: finding the server, keeping the connection open, spreading load, turning away too much traffic, and surviving a slow dependency."
-    stageCheck: true
+    stageCheck: false   # every chapter here is a lesson guide; guides have no test-out questions
     chapters:
       - { number: 4, topic: dns-and-cdn, guide: hld-dns-cdn, title: "Layer 1 · DNS and CDN" }
       - { number: 5, topic: realtime-transport-protocols, guide: hld-realtime-transport, title: "Layer 1 · HTTP, long polling, SSE and WebSockets" }
       - { number: 6, topic: l7-load-balancer, guide: hld-load-balancing, title: "Layer 2 · Load balancing" }
       - { number: 7, topic: distributed-rate-limiter, guide: hld-gateway-rate-limiting, title: "Layer 2 · API gateway and rate limiting" }
-      - { number: 8, topic: idempotency-and-circuit-breakers, title: "Layer 3 · Retries, idempotency and circuit breakers" }
+      - { number: 8, topic: idempotency-and-circuit-breakers, guide: hld-retries-idempotency, title: "Layer 3 · Retries, idempotency and circuit breakers" }
   - id: stage-2
     title: "Layers 4 and 5 · Cache and storage"
     summary: "Where the data lives: what to cache and how it goes stale, how a database keeps a transaction safe, how it copies itself, and how it splits when one machine is not enough."

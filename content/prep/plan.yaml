@@ -72,7 +72,7 @@ weeks:
       - { id: w4-lld-state-template, track: lld, kind: study, title: "State and template method", minutes: 40, guideId: lld-state-template }
       - { id: w4-lld-commands-trees, track: lld, kind: study, title: "Command, chain of responsibility, composite, iterator", minutes: 60, guideId: lld-commands-trees }
       - { id: w4-lld-lru, track: lld, kind: problem, title: "LRU cache", minutes: 60, guideId: lld-lru-cache }
-      - { id: w4-hld-service, track: hld, kind: study, title: "Layer 3: stateless services, retries, idempotency, circuit breakers", minutes: 60, topicId: idempotency-and-circuit-breakers }
+      - { id: w4-hld-service, track: hld, kind: study, title: "Layer 3: stateless services, retries, idempotency, circuit breakers", minutes: 60, guideId: hld-retries-idempotency }
       - { id: w4-hld-cache, track: hld, kind: study, title: "Layer 4: caching and the stampede", minutes: 60, topicId: caching-and-stampede }
       - { id: w4-hld-url, track: hld, kind: design, title: "Timed design: URL shortener, 45 minutes", minutes: 60, designId: url-shortener, topicId: url-shortener }
   - week: 5

@@ -1,0 +1,73 @@
+id: pay-retry
+guide: hld-retries-idempotency
+title: "The same tap, twice, one charge"
+grid: [3, 2]
+code: |
+  def pay(customer, key, body):
+      try:
+          claim(customer, key, body)             # INSERT; unique (customer, key)
+      except AlreadyClaimed:
+          row = lookup(customer, key)
+          if row.request != body: return 422
+          if row.state == "in_progress": return 409
+          return row.code, row.response          # replay, no new charge
+      response = payco.charge(body, key=key)     # pass the key on
+      save(customer, key, 201, response)
+      return 201, response
+cast:
+  - { id: phone, name: "customer's phone", note: "on a train", kind: caller, at: [0, 0] }
+  - { id: api, name: "order service", note: "checkout", at: [1, 0] }
+  - { id: table, name: "idempotency table", note: "unique (customer, key)", kind: abstract, at: [2, 0] }
+  - { id: payco, name: "PayCo", note: "charges the card", at: [1, 1] }
+steps:
+  - say: "The customer taps Pay ₹420. The app made key k7 when the payment screen opened, and sends it with the request."
+    code: [1]
+    show: [phone, api]
+    link:
+      - { from: phone, to: api }
+    send: [{ from: phone, to: api, label: "POST /payments, Idempotency-Key: k7" }]
+    focus: [api]
+  - say: "The service claims k7 by inserting a row. Nobody has it yet, so the insert wins."
+    code: [2, 3]
+    show: [table]
+    link:
+      - { from: api, to: table }
+    send: [{ from: api, to: table, label: "INSERT cust_42, k7", reply: "ok, new" }]
+    set: { table: "cust_42 k7: in progress" }
+    focus: [table]
+  - say: "Only the winner charges, and it passes the same key to PayCo."
+    code: [9]
+    show: [payco]
+    link:
+      - { from: api, to: payco }
+    send: [{ from: api, to: payco, label: "charge ₹420, key k7", reply: "ok, pay_88" }]
+    focus: [payco]
+  - say: "The service saves the answer next to the key and replies. The train enters a tunnel and the reply never arrives."
+    note: "The card is charged; the phone does not know."
+    code: [10, 11]
+    set: { table: "cust_42 k7: done, 201 pay_88" }
+    link:
+      - { from: api, to: phone }
+    send: [{ from: api, to: phone, label: "201 pay_88", fail: true }]
+    fail: [phone]
+  - say: "The app shows 'Something went wrong', and the customer taps Pay again. The app sends the same key, k7."
+    code: [1, 2, 3]
+    send: [{ from: phone, to: api, label: "POST /payments, Idempotency-Key: k7" }]
+    focus: [api]
+    predict:
+      question: "The service tries to insert cust_42, k7 again. What happens next?"
+      options:
+        - "PayCo is charged again, because this is a new HTTP request"
+        - "The insert fails, the row says done, and the saved answer goes back with no new charge"
+        - "The service answers 409, because the key was already used"
+      answer: 1
+      why: "The unique constraint refuses the second insert. The row holds the same request and is done, so the service replays 201 pay_88. A 409 is only for a first request still in progress, and 422 only for the same key with a different request."
+  - say: "The insert fails, the row is done and the request matches, so the service replays the saved answer. PayCo is not called."
+    code: [4, 5, 8]
+    send:
+      - { from: api, to: table, label: "INSERT cust_42, k7", reply: "exists: done, pay_88" }
+      - { from: api, to: phone, label: "201 pay_88 (replayed)" }
+    focus: [phone]
+  - say: "One charge, one order. Had a buggy app reused k7 for a ₹999 cart, the request would not match and the answer would be 422, not a charge."
+    code: [6]
+    focus: [table]
