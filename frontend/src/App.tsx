@@ -36,6 +36,7 @@ import { AuthPortalModal } from "./components/AuthPortalModal";
 import { CaseStudiesView } from "./components/CaseStudiesView";
 import { ChapterView } from "./components/chapter/ChapterView";
 import { ExplorerWorkspace } from "./components/ExplorerWorkspace";
+import { LabView } from "./components/lab/LabView";
 import { LibraryView, type LibraryShelf } from "./components/LibraryView";
 import { ModulesView } from "./components/ModulesView";
 import { NotesVaultView } from "./components/NotesVaultView";
@@ -601,6 +602,8 @@ export function App() {
                       onNoteSaved={refreshSummary}
                       onOpenTopic={openReadyTopic}
                     />
+                  ) : route.tab === "lab" ? (
+                    <LabView drillId={route.id} onOpen={(id) => navigate({ name: "library", tab: "lab", id: id ?? undefined })} />
                   ) : route.tab === "playground" ? (
                     <ExplorerWorkspace
                       lessonsIndex={overview!.lessons}

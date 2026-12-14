@@ -32,7 +32,7 @@ export const NAV = {
 } as const;
 
 /** The first four are the plan's shelves; the rest are older material, shown under "Extras". */
-export const LIBRARY_EXTRAS = ["reading", "playground"] as const;
+export const LIBRARY_EXTRAS = ["reading", "lab"] as const;
 
 export const LIBRARY_TABS = {
   dsa: "DSA patterns",
@@ -40,7 +40,7 @@ export const LIBRARY_TABS = {
   hld: "HLD",
   designs: "Designs",
   reading: "Reading list",
-  playground: "Playground",
+  lab: "Failure lab",
 } as const;
 
 export const PREVIEW_NOTE = "This chapter still uses the older lesson page.";

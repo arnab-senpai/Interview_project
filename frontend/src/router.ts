@@ -16,12 +16,13 @@ import { useCallback, useEffect, useState } from "react";
  *   /learn/:topicId[/:stepKey]     a chapter, optionally at one step
  *   /welcome, /check/*, /drill/*   the retired guided flow: they open Plan or Practice
  *   /review[/all]                  due cards, or every card and quiz (?topic= filters to one chapter)
- *   /library[/:tab]                dsa | lld | designs, plus extras reading | playground (hld and the old topics shelf go to /learn)
+ *   /library[/:tab]                dsa | lld | designs, plus extras reading | lab (hld and the old topics shelf go to /learn)
  *   /library/designs/:id           one guided design (case study)
- *   /library/playground/:lessonId  the simulator on one lesson
+ *   /library/lab/:drillId          one Failure lab incident drill
+ *   /library/playground/:lessonId  the old scene viewer on one lesson (still opened from Preview chapters; no tab)
  *   /notes, /feedback
  */
-export type LibraryTab = "dsa" | "lld" | "designs" | "reading" | "playground";
+export type LibraryTab = "dsa" | "lld" | "designs" | "reading" | "lab" | "playground";
 
 export type Route =
   | { name: "today" }
@@ -39,7 +40,7 @@ export type Route =
   | { name: "notes" }
   | { name: "feedback" };
 
-const LIBRARY_TABS: LibraryTab[] = ["dsa", "lld", "designs", "reading", "playground"];
+const LIBRARY_TABS: LibraryTab[] = ["dsa", "lld", "designs", "reading", "lab", "playground"];
 
 export function parseRoute(pathname: string, search = ""): Route {
   const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
