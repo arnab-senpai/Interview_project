@@ -1,0 +1,195 @@
+# Failure lab drill. Based on Cloudflare's public postmortem of 2 July 2019 (source below).
+# Numbers are scaled down so the simulation runs in a browser; the mechanism is the same.
+id: waf-rule-cpu
+title: The rule update that ate every CPU
+summary: 502s everywhere, traffic flat, every edge CPU pinned. Find what changed and stop it before a slow rollback does.
+difficulty: warm-up
+minutes: 10
+concepts: [saturation, change management, kill switches, staged rollout]
+seed: 20190702
+clockStart: "13:41"
+maxSec: 1500
+scaleNote: Scaled down. One simulated request stands for about 10,000 real ones, and one edge server for a whole data center's cores.
+
+page:
+  title: "Edge: 502 errors above 50% in every region"
+  body: >-
+    You are on call for a CDN that sits in front of millions of sites. Every site behind it started
+    returning 502 Bad Gateway a few minutes ago, in every region at once. Find out why and bring the
+    error rate back under 1%.
+
+system:
+  stations:
+    - {id: edge, label: Edge (proxy + WAF), kind: edge, servers: 16, serviceMs: 3, queueLimit: 200, at: [1, 0]}
+    - {id: origin, label: Customer origins, kind: service, servers: 40, serviceMs: 20, queueLimit: 400, at: [2, 0]}
+  caches: []
+  members: []
+  flows:
+    - id: users
+      label: Visitors
+      rate: 600
+      timeoutMs: 3000
+      retries: 1
+      backoffMs: 300
+      path: [{station: edge}, {station: origin}]
+      at: [0, 0]
+  links:
+    - {from: users, to: edge, label: HTTPS}
+    - {from: edge, to: origin, label: proxied}
+
+slo: {flow: users, successAtLeast: 0.99, p99Below: 1000}
+resolve:
+  holdSec: 60
+  require:
+    - {metric: flow.users.admit, equals: 1}
+  requireText: Errors under 1% and p99 under 1s for a full minute, with no visitors turned away by a rate limit.
+
+faults:
+  - at: 60
+    effects:
+      - {set: station.edge.cpuMultiplier, to: 30}
+
+logs:
+  - {at: 58, text: "Deploy bot: WAF managed rules release 2019-07-02.1 pushed to all data centers", level: info}
+  - {at: 75, text: "Edge: worker heartbeat late on 194 of 194 data centers", level: warn}
+  - {at: 90, text: "Support: customers report 502 Bad Gateway on every site", level: warn}
+  - {at: 110, text: "Edge profile: 91% of CPU time inside the WAF's regex matcher", level: warn}
+  - {at: 140, text: "SRE: internal dashboards are slow to load; some engineers can't reach the control panel", level: warn}
+
+changes:
+  - {at: -2400, who: Dashboard team, text: "Dashboard UI release (customer-facing pages only)"}
+  - {at: -86400, who: DNS team, text: "Lowered TTL on internal service records to 60s"}
+  - {at: 58, who: Deploy bot, text: "WAF managed rules: one new XSS rule, pushed globally in one step (non-emergency change)"}
+
+charts:
+  - {metric: flow.users.success, label: Requests answered OK, unit: "%", target: 99}
+  - {metric: flow.users.rps, label: Visitor requests per second, unit: rps}
+  - {metric: station.edge.util, label: Edge CPU busy, unit: "%"}
+  - {metric: station.origin.util, label: Origin busy, unit: "%"}
+  - {metric: flow.users.p99, label: p99 latency (answered), unit: ms, target: 1000}
+
+actions:
+  - id: kill-waf
+    label: Turn the WAF off everywhere (global kill switch)
+    detail: Disables the web application firewall in every data center. Sites lose WAF protection until it is turned back on. You have to use the emergency bypass to reach the tooling, which takes a minute.
+    takesSec: 60
+    effects:
+      - {set: station.edge.cpuMultiplier, to: 1}
+    log: "WAF disabled globally. Edge CPU falling."
+    group: Change
+  - id: rollback
+    label: Roll back the rules release
+    detail: The rollback runs the full WAF build twice and redeploys, about 10 minutes.
+    takesSec: 600
+    effects:
+      - {set: station.edge.cpuMultiplier, to: 1}
+    log: "WAF rules rolled back to 2019-07-01.4."
+    group: Change
+  - id: scale-edge
+    label: Add 25% more edge capacity
+    detail: Bring spare servers into rotation in every data center. Takes 5 minutes to boot and warm.
+    takesSec: 300
+    effects:
+      - {set: station.edge.servers, to: 20}
+    log: "Edge: 4 more servers per data center in rotation."
+    group: Capacity
+  - id: rate-limit
+    label: Rate-limit visitors to 30% of normal
+    detail: Turn away 70% of requests at the door so the rest have room. Treats this as an attack.
+    takesSec: 20
+    effects:
+      - {set: flow.users.admit, to: 0.3}
+    log: "Rate limit on: 70% of visitor requests turned away with 429."
+    group: Traffic
+  - id: lift-limit
+    label: Remove the rate limit
+    detail: Let every visitor request in again.
+    takesSec: 10
+    repeatable: true
+    effects:
+      - {set: flow.users.admit, to: 1}
+    log: "Rate limit off."
+    group: Traffic
+
+hints:
+  - Compare the request rate before and after the page. Is this more traffic, or the same traffic costing more?
+  - Which box is at 100% busy, and what part of its work changed? Read the recent changes.
+  - Two actions undo the change. One takes ten times longer than the other.
+
+diagnose:
+  question: What is causing the 502s?
+  options:
+    - text: A traffic surge or DDoS attack is overwhelming the edge
+      why: Requests per second are flat across the page. The same traffic suddenly costs far more CPU, which points at the work, not the load.
+    - text: The new WAF rule is burning CPU on every request
+      correct: true
+      why: The release landed seconds before CPU hit 100% everywhere at once, and the profile shows the regex matcher eating the CPU. Global at once means a global push.
+    - text: Customer origins are slow, so the edge is waiting on them
+      why: Origins sit around 20% busy. The edge is the box at 100%.
+    - text: The DNS TTL change is sending traffic to the wrong servers
+      why: That change is a day old and errors began within a minute of the WAF release. Traffic still arrives at the edge at the normal rate.
+
+prevent:
+  question: Which follow-ups would have stopped this, or made it much smaller? Pick every one you'd do.
+  options:
+    - text: Roll rule changes out in stages (a few data centers first), with automatic checks between stages
+      good: true
+      why: The rule reached every data center at once. A staged rollout would have hit a small slice and stopped there.
+    - text: Use a regex engine with guaranteed linear run time (such as RE2 or Rust's regex)
+      good: true
+      why: Backtracking engines can take exponential time on some inputs. Linear-time engines can't blow up like this.
+    - text: Put back the CPU limit that stops one rule from using too much
+      good: true
+      why: A protection like this had been removed by mistake weeks earlier. With it, the rule would have been cut off.
+    - text: Keep 50% spare edge capacity in every data center, so sudden spikes have room
+      good: false
+      why: The rule made each request about 30 times more expensive. No sane amount of spare capacity covers that.
+    - text: Require two senior reviewers to approve every WAF rule change before it ships
+      good: false
+      why: The rule looked fine to its reviewers and passed CI. The danger was its CPU cost on real traffic, which a review doesn't measure.
+
+debrief:
+  whatHappened: >-
+    On 2 July 2019 Cloudflare deployed a new WAF managed rule whose regular expression backtracked
+    enormously. The rules ship to every data center within seconds, so every core that served HTTP and
+    HTTPS traffic hit 100% CPU at the same moment, and visitors got 502s. The team identified the WAF
+    as the cause, used a global kill to turn the WAF off, and traffic recovered within minutes.
+    The rollback path was slower, because it needed the full WAF build to run twice. A CPU protection
+    that would have stopped the rule had been removed by mistake a few weeks earlier, and staff could
+    not easily reach internal tools because those ran behind the same edge.
+  timeline:
+    - {when: "13:42 UTC", text: "Automatic deployment of the WAF rules release begins"}
+    - {when: "about 13:45", text: "First page fires"}
+    - {when: "14:00", text: "The WAF is identified as the cause"}
+    - {when: "14:02", text: "A global WAF kill is proposed"}
+    - {when: "14:07", text: "Global WAF kill executed"}
+    - {when: "14:09", text: "Traffic and CPU back to expected levels"}
+    - {when: "14:52", text: "WAF re-enabled everywhere after the rule was fixed"}
+  lessons:
+    - When the same traffic costs much more, look at what changed in the code path, not at capacity.
+    - A kill switch that is fast and practised beats a rollback that is correct but slow.
+    - Global, instant config pushes turn a small mistake into a global outage. Stage them.
+    - Keep emergency access to your own tools off the system that is failing.
+
+source:
+  title: Details of the Cloudflare outage on July 2, 2019
+  publisher: Cloudflare blog
+  date: "2019-07-12"
+  url: https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/
+
+checks:
+  - name: kill switch fixes it
+    plan: [{at: 30, action: kill-waf}]
+    resolves: true
+  - name: rollback fixes it, slowly
+    plan: [{at: 30, action: rollback}]
+    resolves: true
+  - name: doing nothing does not
+    plan: []
+    resolves: false
+  - name: more capacity does not
+    plan: [{at: 20, action: scale-edge}]
+    resolves: false
+  - name: a rate limit does not
+    plan: [{at: 20, action: rate-limit}, {at: 400, action: lift-limit}]
+    resolves: false

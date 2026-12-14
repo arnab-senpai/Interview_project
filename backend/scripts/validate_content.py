@@ -476,9 +476,23 @@ def validate_prep() -> list[str]:
     return [f"prep {e}" for e in check_prep(content, topic_ids)]
 
 
+def validate_lab() -> list[str]:
+    """Failure lab drills (content/lab). The sim checks of each drill run in CI with check-lab.mjs."""
+    root = Path(__file__).resolve().parents[2]
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    from backend.app.content.lab import load_lab
+
+    try:
+        load_lab()
+    except Exception as exc:
+        return [f"lab: {exc}"]
+    return []
+
+
 def main() -> int:
     summary = validate_all()
-    summary["errors"] = [*summary["errors"], *validate_prep()]
+    summary["errors"] = [*summary["errors"], *validate_prep(), *validate_lab()]
     v2 = validate_v2()
     summary["v2_topics"] = v2["topics"]
     summary["errors"] = [*summary["errors"], *(f"v2 {e}" for e in v2["errors"])]

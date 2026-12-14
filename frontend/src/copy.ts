@@ -31,8 +31,8 @@ export const NAV = {
   feedback: "Feedback",
 } as const;
 
-/** The first four are the plan's shelves; the rest are older material, shown under "Extras". */
-export const LIBRARY_EXTRAS = ["playground"] as const;
+/** The plan's shelves and the Engineer's shelf; the Failure lab sits apart, under "Extras". */
+export const LIBRARY_EXTRAS = ["lab"] as const;
 
 export const LIBRARY_TABS = {
   dsa: "DSA patterns",
@@ -40,7 +40,7 @@ export const LIBRARY_TABS = {
   hld: "HLD",
   designs: "Designs",
   shelf: "Engineer's shelf",
-  playground: "Playground",
+  lab: "Failure lab",
 } as const;
 
 export const PREVIEW_NOTE = "This chapter still uses the older lesson page.";

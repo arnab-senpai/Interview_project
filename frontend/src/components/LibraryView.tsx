@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { BookMarked, Boxes, Code2, Compass, Flag, Layers, ScrollText } from "lucide-react";
+import { BookMarked, Boxes, Code2, Compass, Flag, Layers, ScrollText, Siren } from "lucide-react";
 import { api, type CaseStudyIndexItem } from "../api/client";
 import { prepApi, type PrepDsa, type PrepGuide, type PrepTask } from "../api/prep";
 import type { StudyPathResponse } from "../content/types";
@@ -19,7 +19,7 @@ interface LibraryViewProps {
   /** A plan task's chapter (opens in the reader) and timed design write-up. */
   onOpenPlanTopic: (topicId: string) => void;
   onOpenPlanDesign: (designId: string) => void;
-  /** What to show on the tabs that host another screen (guided designs, the shelf, DDIA summaries, playground). */
+  /** What to show on the tabs that host another screen (guided designs, the shelf, DDIA summaries, Failure lab, old playground). */
   children?: React.ReactNode;
 }
 
@@ -30,6 +30,7 @@ const TAB_ICONS: Record<LibraryShelf, typeof Layers> = {
   designs: Layers,
   shelf: BookMarked,
   ddia: ScrollText,
+  lab: Siren,
   playground: Compass,
 };
 

@@ -3,8 +3,8 @@
 - shelf_reads: one row per (user, shelf entry) the learner marked as read. The entry is a guide id
   from content/prep/shelf; its highlights, notes and cards live in the existing tables.
 
-Revision ID: 0015_shelf_reads
-Revises: 0014_user_highlights
+Revision ID: 0016_shelf_reads
+Revises: 0015_lab_runs
 Create Date: 2026-12-14
 """
 
@@ -13,8 +13,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0015_shelf_reads"
-down_revision = "0014_user_highlights"
+revision = "0016_shelf_reads"
+down_revision = "0015_lab_runs"
 branch_labels = None
 depends_on = None
 
