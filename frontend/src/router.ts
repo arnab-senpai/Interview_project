@@ -16,12 +16,14 @@ import { useCallback, useEffect, useState } from "react";
  *   /learn/:topicId[/:stepKey]     a chapter, optionally at one step
  *   /welcome, /check/*, /drill/*   the retired guided flow: they open Plan or Practice
  *   /review[/all]                  due cards, or every card and quiz (?topic= filters to one chapter)
- *   /library[/:tab]                dsa | lld | designs, plus extras reading | playground (hld and the old topics shelf go to /learn)
+ *   /library[/:tab]                dsa | lld | designs | shelf, plus the playground extra (hld and the old topics shelf go to /learn)
+ *   /library/shelf[/:week]         the Engineer's shelf: outside papers, articles and postmortems (optionally one plan week)
+ *   /library/ddia                  the six DDIA chapter summaries that used to be the Reading list (/library/reading opens the shelf)
  *   /library/designs/:id           one guided design (case study)
  *   /library/playground/:lessonId  the simulator on one lesson
  *   /notes, /feedback
  */
-export type LibraryTab = "dsa" | "lld" | "designs" | "reading" | "playground";
+export type LibraryTab = "dsa" | "lld" | "designs" | "shelf" | "ddia" | "playground";
 
 export type Route =
   | { name: "today" }
@@ -39,7 +41,7 @@ export type Route =
   | { name: "notes" }
   | { name: "feedback" };
 
-const LIBRARY_TABS: LibraryTab[] = ["dsa", "lld", "designs", "reading", "playground"];
+const LIBRARY_TABS: LibraryTab[] = ["dsa", "lld", "designs", "shelf", "ddia", "playground"];
 
 export function parseRoute(pathname: string, search = ""): Route {
   const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
@@ -66,6 +68,7 @@ export function parseRoute(pathname: string, search = ""): Route {
     }
     case "library": {
       if (a === "hld" || a === "topics") return { name: "learn" };
+      if (a === "reading") return { name: "library", tab: "shelf" };
       const tab = (LIBRARY_TABS as string[]).includes(a ?? "") ? (a as LibraryTab) : "dsa";
       return { name: "library", tab, id: b };
     }

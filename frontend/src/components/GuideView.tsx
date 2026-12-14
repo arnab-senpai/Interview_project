@@ -1,11 +1,13 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
-import { ArrowLeft, Clock, Highlighter, NotebookPen, Target, X } from "lucide-react";
+import { ArrowLeft, Check, Clock, ExternalLink, Highlighter, Layers, NotebookPen, Target, X } from "lucide-react";
 import { api, type Highlight, type StudyNote } from "../api/client";
 import { SourceNotes, type NoteRequest } from "./notes/SourceNotes";
 import { SelectionNoteButton } from "./notes/SelectionNoteButton";
-import { CardDialog, HighlightMenu, HighlightsPanel, useGuideHighlights } from "./notes/GuideHighlights";
+import { CardDialog, HighlightMenu, HighlightsPanel, PASSAGE_ANCHOR, useGuideHighlights } from "./notes/GuideHighlights";
+import { ShelfLinks } from "./ShelfView";
+import { SHELF_TYPES } from "../copy";
 import { prepApi, type MistakeTag, type PrepGuide, type PrepProblem } from "../api/prep";
 import { extractFigures, headingId, renderMarkdown, type Figure } from "../utils/markdown";
 import { saveLastRead } from "../utils/lastRead";
@@ -27,6 +29,7 @@ const KIND_LABEL: Record<PrepGuide["kind"], string> = {
   chapter: "Chapter",
   problem: "Problem",
   template: "Template",
+  reading: "Reading",
 };
 
 type Layer = "learn" | "notes";
@@ -41,7 +44,7 @@ function splitLayers(body: string): { learn: string; notes: string } | null {
   return { learn: body.slice(0, at), notes: body.slice(at) };
 }
 
-const TRACK_LABEL: Record<PrepGuide["track"], string> = { dsa: "DSA", lld: "LLD", hld: "HLD" };
+const TRACK_LABEL: Record<PrepGuide["track"], string> = { dsa: "DSA", lld: "LLD", hld: "HLD", shelf: "Engineer's shelf" };
 
 function useWide(query = "(min-width: 1100px)"): boolean {
   const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
@@ -103,6 +106,113 @@ function ApplyList({ problems, tags, onLogged }: { problems: PrepProblem[]; tags
         );
       })}
     </ul>
+  );
+}
+
+/**
+ * The top of an Engineer's shelf entry: where the original is, a "read it" mark, and a box to keep a line from it.
+ * A kept line is a highlight with no place on this page; it can become a review card like any other.
+ */
+function ShelfSource({
+  guide,
+  onRead,
+  onKeep,
+  kept,
+  onShowKept,
+}: {
+  guide: PrepGuide;
+  onRead: (readOn: string | null) => void;
+  onKeep: (text: string) => Promise<boolean>;
+  kept: number;
+  onShowKept: () => void;
+}) {
+  const r = guide.read!;
+  const [busy, setBusy] = useState(false);
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      const out = await prepApi.setShelfRead(guide.id, !guide.readOn);
+      onRead(out.readOn);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const keep = async () => {
+    if (!text.trim()) return;
+    setBusy(true);
+    try {
+      if (await onKeep(text)) {
+        setText("");
+        setOpen(false);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="shelf-source card" aria-label="The original">
+      <div className="shelf-source-main">
+        <div className="shelf-source-who">
+          <span className="shelf-type" data-type={r.type}>
+            {SHELF_TYPES[r.type].label}
+          </span>
+          <span>
+            {r.authors ? `${r.authors} · ` : ""}
+            {r.publisher}
+            {r.year ? ` · ${r.year}` : ""}
+          </span>
+        </div>
+        <div className="shelf-source-btns">
+          <a className="btn-primary" href={r.url} target="_blank" rel="noreferrer">
+            <ExternalLink size={14} aria-hidden /> Read the original
+          </a>
+          <button className="btn-secondary" aria-pressed={Boolean(guide.readOn)} disabled={busy} onClick={toggle}>
+            <Check size={14} aria-hidden /> {guide.readOn ? `Read on ${guide.readOn}` : "Mark as read"}
+          </button>
+        </div>
+      </div>
+      <p className="shelf-source-hint">
+        Read this brief first, keep its questions in mind, then open the original. Highlight lines in the brief as usual; for a
+        line from the original itself, paste it below and turn its key words into a card.
+      </p>
+      {open ? (
+        <div className="shelf-keep">
+          <label className="hl-card-label" htmlFor="shelf-keep-text">
+            A line from the original, in its words
+          </label>
+          <textarea
+            id="shelf-keep-text"
+            className="hl-card-note"
+            rows={3}
+            maxLength={600}
+            value={text}
+            placeholder="Paste one or two sentences worth remembering"
+            onChange={(e) => setText(e.target.value)}
+          />
+          <div className="shelf-keep-btns">
+            <button className="link-btn" onClick={() => (setOpen(false), setText(""))}>
+              Cancel
+            </button>
+            <button className="btn-primary" disabled={busy || text.trim().length < 2} onClick={keep}>
+              <Layers size={14} aria-hidden /> Keep and make a card
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="shelf-keep-row">
+          <button className="btn-secondary" onClick={() => setOpen(true)}>
+            <Highlighter size={14} aria-hidden /> Keep a line from the original
+          </button>
+          {kept > 0 && (
+            <button className="link-btn" onClick={onShowKept}>
+              {kept} kept so far
+            </button>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -204,7 +314,14 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     return new Set(other.split("\n").filter((l) => l.startsWith("## ")).map((l) => headingId(l.slice(3).trim())));
   }, [layers, layer]);
   const elsewhere = useCallback(
-    (h: Highlight) => (h.anchor && otherLayerSections.has(h.anchor) ? (layer === "learn" ? "In Interview notes" : "In Learn it") : null),
+    (h: Highlight) =>
+      h.anchor === PASSAGE_ANCHOR
+        ? "From the original"
+        : h.anchor && otherLayerSections.has(h.anchor)
+          ? layer === "learn"
+            ? "In Interview notes"
+            : "In Learn it"
+          : null,
     [otherLayerSections, layer],
   );
 
@@ -325,7 +442,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     <HighlightsPanel
       hl={hl}
       sectionName={sectionName}
-      elsewhere={layers ? elsewhere : undefined}
+      elsewhere={layers || guide.read ? elsewhere : undefined}
       onShown={pinFigures ? undefined : () => setHlOpen(false)}
       onCard={(h) => {
         setHlOpen(false);
@@ -400,13 +517,29 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
         </div>
       </div>
       <div className="learn-kicker">
-        {TRACK_LABEL[guide.track]} · {KIND_LABEL[guide.kind]}
+        {TRACK_LABEL[guide.track]} · {guide.read ? SHELF_TYPES[guide.read.type].label : KIND_LABEL[guide.kind]}
         <span className="prep-dates">
-          <Clock size={12} aria-hidden /> {guide.minutes} min · {guide.language === "python" ? "Python" : "Java"}
+          <Clock size={12} aria-hidden />{" "}
+          {guide.read
+            ? `Brief ${guide.minutes} min · original about ${guide.read.minutes} min`
+            : `${guide.minutes} min · ${guide.language === "python" ? "Python" : "Java"}`}
         </span>
       </div>
       <h1 className="guide-title">{guide.title}</h1>
       <p className="guide-summary">{guide.summary}</p>
+      {guide.read && (
+        <ShelfSource
+          guide={guide}
+          onRead={(readOn) => setGuide((g) => (g ? { ...g, readOn } : g))}
+          onKeep={async (text) => {
+            const h = await hl.addPassage(text);
+            if (h) setCardFor(h);
+            return Boolean(h);
+          }}
+          kept={hl.list.filter((h) => h.anchor === PASSAGE_ANCHOR).length}
+          onShowKept={openHighlights}
+        />
+      )}
       {guide.language === "java" && guide.javaReason && <p className="prep-java-why">Why Java: {guide.javaReason}</p>}
       {layers && (
         <>
@@ -459,7 +592,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
         </ExerciseProvider>
       </div>
       <footer className="guide-sources">
-        <div className="guide-sources-head">Sources · checked {guide.lastVerified}</div>
+        <div className="guide-sources-head">{guide.read ? "The original" : "Sources"} · link checked {guide.lastVerified}</div>
         <ul>
           {guide.sources.map((s) => (
             <li key={s.title}>
@@ -474,6 +607,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
           ))}
         </ul>
       </footer>
+      {guide.track === "hld" && <ShelfLinks forRef={guide.id} onOpen={onOpenGuide} />}
       <SelectionNoteButton
         root={bodyRef}
         onNote={startNote}

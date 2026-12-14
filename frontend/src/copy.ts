@@ -32,15 +32,23 @@ export const NAV = {
 } as const;
 
 /** The first four are the plan's shelves; the rest are older material, shown under "Extras". */
-export const LIBRARY_EXTRAS = ["reading", "playground"] as const;
+export const LIBRARY_EXTRAS = ["playground"] as const;
 
 export const LIBRARY_TABS = {
   dsa: "DSA patterns",
   lld: "LLD",
   hld: "HLD",
   designs: "Designs",
-  reading: "Reading list",
+  shelf: "Engineer's shelf",
   playground: "Playground",
 } as const;
 
 export const PREVIEW_NOTE = "This chapter still uses the older lesson page.";
+
+/** Engineer's shelf: what kind of outside reading an entry points to. */
+export const SHELF_TYPES = {
+  paper: { label: "Paper", plural: "Papers" },
+  article: { label: "Engineering blog", plural: "Engineering blogs" },
+  postmortem: { label: "Postmortem", plural: "Postmortems" },
+  reference: { label: "Reference", plural: "References" },
+} as const;

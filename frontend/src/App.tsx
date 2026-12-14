@@ -38,6 +38,7 @@ import { ChapterView } from "./components/chapter/ChapterView";
 import { ExplorerWorkspace } from "./components/ExplorerWorkspace";
 import { LibraryView, type LibraryShelf } from "./components/LibraryView";
 import { ModulesView } from "./components/ModulesView";
+import { ShelfView } from "./components/ShelfView";
 import { NotesVaultView } from "./components/NotesVaultView";
 import { PracticeAndDdiaView } from "./components/PracticeAndDdiaView";
 import { SearchModal } from "./components/SearchModal";
@@ -547,7 +548,7 @@ export function App() {
               ) : route.name === "mock" ? (
                 <MockView key={route.id} mockId={route.id} onBack={() => goBack({ name: "practice" })} />
               ) : route.name === "design" ? (
-                <DesignView key={route.id} designId={route.id} onBack={() => goBack({ name: "today" })} />
+                <DesignView key={route.id} designId={route.id} onBack={() => goBack({ name: "today" })} onOpenGuide={(id) => navigate({ name: "guide", id })} />
               ) : route.name === "guide" ? (
                 <GuideView
                   key={route.id}
@@ -594,7 +595,13 @@ export function App() {
                   onOpenPlanTopic={openPlanTopic}
                   onOpenPlanDesign={(id) => navigate({ name: "design", id })}
                 >
-                  {route.tab === "reading" ? (
+                  {route.tab === "shelf" ? (
+                    <ShelfView
+                      key={currentUser?.id ?? "guest"}
+                      onOpen={(id) => navigate({ name: "guide", id })}
+                      onOpenDdia={() => navigate({ name: "library", tab: "ddia" })}
+                    />
+                  ) : route.tab === "ddia" ? (
                     <ModulesView
                       modules={modules}
                       topicMetaById={topicMeta}

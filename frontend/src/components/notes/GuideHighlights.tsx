@@ -14,6 +14,9 @@ import {
   type TextIndex,
 } from "./highlightAnchor";
 
+/** The anchor of a line kept from an outside original rather than marked on the page. */
+export const PASSAGE_ANCHOR = "original";
+
 /** Highlights per section past which the reader is nudged to mark less. */
 export const SOFT_CAP = 3;
 
@@ -45,6 +48,8 @@ export interface GuideHighlightsApi {
   /** Highlights in reading order, then the ones that could not be placed. */
   ordered: Highlight[];
   create: (range: Range, anchor: string | undefined) => Promise<Highlight | null>;
+  /** Keep a line typed or pasted from outside the page (an Engineer's shelf original). It is never painted. */
+  addPassage: (quote: string) => Promise<Highlight | null>;
   remove: (id: string) => Promise<void>;
   saveCard: (id: string, cloze: string, note: string) => Promise<void>;
   removeCard: (id: string) => Promise<void>;
@@ -87,6 +92,7 @@ export function useGuideHighlights(guideId: string, bodyRef: React.RefObject<HTM
       indexRef.current = index;
       const next = new Map<string, Placed>();
       for (const h of list) {
+        if (h.anchor === PASSAGE_ANCHOR) continue;
         const at = locate(index, h);
         if (!at) continue;
         const range = toRange(index, at.start, at.end);
@@ -233,6 +239,24 @@ export function useGuideHighlights(guideId: string, bodyRef: React.RefObject<HTM
     [bodyRef, guideId, list, placed],
   );
 
+  const addPassage = useCallback(
+    async (quote: string) => {
+      const q = quote.replace(/\s+/g, " ").trim();
+      if (q.length < 2) return null;
+      const dup = list.find((h) => h.anchor === PASSAGE_ANCHOR && h.quote === q);
+      if (dup) return dup;
+      try {
+        const r = await api.createHighlight({ guideId, anchor: PASSAGE_ANCHOR, quote: q, prefix: "", suffix: "" });
+        setList((l) => [...l, r.highlight]);
+        return r.highlight;
+      } catch (e) {
+        toast.error((e as Error).message);
+        return null;
+      }
+    },
+    [guideId, list],
+  );
+
   const remove = useCallback(async (id: string) => {
     const gone = list.find((h) => h.id === id);
     setList((l) => l.filter((h) => h.id !== id));
@@ -289,6 +313,7 @@ export function useGuideHighlights(guideId: string, bodyRef: React.RefObject<HTM
     placed,
     ordered,
     create,
+    addPassage,
     remove,
     saveCard,
     removeCard,

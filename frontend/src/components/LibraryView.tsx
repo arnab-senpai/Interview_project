@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { BookMarked, Boxes, Code2, Compass, Flag, Layers } from "lucide-react";
+import { BookMarked, Boxes, Code2, Compass, Flag, Layers, ScrollText } from "lucide-react";
 import { api, type CaseStudyIndexItem } from "../api/client";
 import { prepApi, type PrepDsa, type PrepGuide, type PrepTask } from "../api/prep";
 import type { StudyPathResponse } from "../content/types";
@@ -19,7 +19,7 @@ interface LibraryViewProps {
   /** A plan task's chapter (opens in the reader) and timed design write-up. */
   onOpenPlanTopic: (topicId: string) => void;
   onOpenPlanDesign: (designId: string) => void;
-  /** What to show on the tabs that host an existing screen (guided designs, reading list, playground). */
+  /** What to show on the tabs that host another screen (guided designs, the shelf, DDIA summaries, playground). */
   children?: React.ReactNode;
 }
 
@@ -28,7 +28,8 @@ const TAB_ICONS: Record<LibraryShelf, typeof Layers> = {
   lld: Boxes,
   hld: Flag,
   designs: Layers,
-  reading: BookMarked,
+  shelf: BookMarked,
+  ddia: ScrollText,
   playground: Compass,
 };
 
@@ -84,13 +85,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
   return (
     <div className="library-shell">
       <div className="library-tabs" role="tablist" aria-label="Library sections">
-        {(Object.keys(LIBRARY_TABS) as LibraryShelf[]).map((t, i, all) => {
+        {(Object.keys(LIBRARY_TABS) as Array<keyof typeof LIBRARY_TABS>).map((t, i, all) => {
           const Icon = TAB_ICONS[t];
           const firstExtra = (LIBRARY_EXTRAS as readonly string[]).includes(t) && !(LIBRARY_EXTRAS as readonly string[]).includes(all[i - 1]);
           return (
             <React.Fragment key={t}>
               {firstExtra && <span className="library-filter" aria-hidden>Extras</span>}
-              <button role="tab" aria-selected={tab === t} className="chip-btn" data-active={tab === t} onClick={() => onTab(t)}>
+              <button
+                role="tab"
+                aria-selected={tab === t || (t === "shelf" && tab === "ddia")}
+                className="chip-btn"
+                data-active={tab === t || (t === "shelf" && tab === "ddia")}
+                onClick={() => onTab(t)}
+              >
                 <Icon size={12} /> {LIBRARY_TABS[t]}
               </button>
             </React.Fragment>
