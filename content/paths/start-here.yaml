@@ -30,8 +30,8 @@ stages:
       - { number: 11, topic: btrees-vs-lsm-trees, guide: hld-storage-engines, title: "Layer 5 · Storage engines and indexes" }
       - { number: 12, topic: replication-and-consensus, guide: hld-replication, title: "Layer 5 · Replication" }
       - { number: 13, topic: cap-and-pacelc, guide: hld-cap-pacelc, title: "Layer 5 · Consistency, CAP and PACELC" }
-      - { number: 14, topic: sharding-and-hot-keys, title: "Layer 5 · Sharding and hot keys" }
-      - { number: 15, topic: consistent-hashing, title: "Layer 5 · Consistent hashing" }
+      - { number: 14, topic: sharding-and-hot-keys, guide: hld-sharding, title: "Layer 5 · Sharding and hot keys" }
+      - { number: 15, topic: consistent-hashing, guide: hld-consistent-hashing, title: "Layer 5 · Consistent hashing" }
   - id: stage-3
     title: "Layers 6 and 7 · Async work and reliability"
     summary: "Work that happens after the response: queues, streams, keeping a database and a stream in step, and workflows that span services; then locks, failure and how you know something broke."

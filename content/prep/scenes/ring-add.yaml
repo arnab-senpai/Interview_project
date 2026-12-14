@@ -1,0 +1,68 @@
+id: ring-add
+guide: hld-consistent-hashing
+title: "A server joins the ring, and one leaves"
+grid: [3, 2]
+code: |
+  def node_for(key):
+      p = hash(key)                          # the key's place on the ring
+      i = bisect(points, p) % len(points)    # first server position clockwise
+      return owner[points[i]]
+
+  def add(server):
+      for i in range(vnodes):
+          insort(points, hash(f"{server}#{i}"))   # only keys just before these points move
+cast:
+  - { id: api, name: "API server", note: "computes owners itself", kind: caller, at: [0, 0] }
+  - { id: ring, name: "hash ring", note: "cache0 | cache1 | cache2 | cache3", kind: abstract, at: [1, 0] }
+  - { id: c1, name: "cache1", note: "owns the arc before it", at: [2, 0] }
+  - { id: c4, name: "cache4", note: "new, empty", at: [1, 1] }
+  - { id: c2, name: "cache2", note: "next clockwise", at: [2, 1] }
+steps:
+  - say: "An API server needs menu:7. It hashes the key to a place on the ring and walks clockwise to the first server: cache1."
+    code: [1, 2, 3, 4]
+    show: [api, ring, c1]
+    link:
+      - { from: api, to: ring }
+      - { from: api, to: c1 }
+    send:
+      - { from: api, to: ring, label: "where is menu:7?", reply: "cache1" }
+      - { from: api, to: c1, label: "get menu:7", reply: "hit" }
+    focus: [ring]
+  - say: "7:55 pm: cache4 joins. Its positions land inside other servers' arcs, one of them just before cache1."
+    code: [6, 7, 8]
+    show: [c4]
+    set: { ring: "cache0 | cache4 | cache1 | cache2 | cache3" }
+    focus: [c4]
+  - say: "menu:7 sits between cache4's new point and cache1, so the walk now stops at cache4 first."
+    code: [2, 3, 4]
+    link:
+      - { from: api, to: c4 }
+    send: [{ from: api, to: ring, label: "where is menu:7?", reply: "cache4" }]
+    focus: [ring]
+    predict:
+      question: "Thali has 50,000 menu keys on 4 servers. After cache4 joins, about how many keys change owner?"
+      options:
+        - "About 40,000, like hash % 5"
+        - "About 10,000: only keys in cache4's new arcs, all moving to cache4"
+        - "None until the servers are restarted"
+      answer: 1
+      why: "Only keys whose clockwise walk now meets one of cache4's points move, about 1/5 of them, and they all move to cache4. Every other key keeps its server and stays warm."
+  - say: "cache4 is empty, so menu:7 misses once and is loaded from the database. About a fifth of keys miss once like this; the rest still hit."
+    send: [{ from: api, to: c4, label: "get menu:7", reply: "miss, then filled" }]
+    set: { c4: "warming: 1 of 5 keys" }
+    focus: [c4]
+  - say: "Later, cache1 crashes."
+    fail: [c1]
+    focus: [c1]
+  - say: "Its points leave the ring. Each key it owned walks on to the next server clockwise. With virtual nodes, cache1's many small arcs go to many different servers, not all to one."
+    note: "A failure moves only the failed server's keys."
+    hide: [c1]
+    show: [c2]
+    link:
+      - { from: api, to: c2 }
+    set: { ring: "cache0 | cache4 | cache2 | cache3" }
+    send: [{ from: api, to: ring, label: "where is menu:12?", reply: "cache2 (was cache1)" }]
+    focus: [ring]
+  - say: "Keys on cache0, cache2, cache3 and cache4 did not move at all. Only cache1's keys miss, once."
+    send: [{ from: api, to: c2, label: "get menu:12", reply: "miss, then filled" }]
+    focus: [c2]
