@@ -15,6 +15,7 @@ import type { Block, LayerName, NumberInput, TopicProgressV2, TopicV2 } from "..
 import { BlockRenderer, type BlockContext } from "./ChapterBlocks";
 import { LAYER_LABELS, PREVIEW_NOTE } from "../../copy";
 import { renderMarkdown } from "../../utils/markdown";
+import { ShelfLinks } from "../ShelfView";
 
 const SECTION_TITLES: Record<string, string> = {
   problem: "The problem",
@@ -626,9 +627,10 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
                 </button>
               </section>
             )}
+            {onOpenGuide && <ShelfLinks forRef={topicId} onOpen={onOpenGuide} title="Go deeper: on the Engineer's shelf" />}
             {(topic.furtherReading?.length ?? 0) > 0 && (
               <section className="chapter-further">
-                <div className="chapter-further-head">Go deeper</div>
+                <div className="chapter-further-head">Our book notes (DDIA)</div>
                 <div className="chapter-further-essays">
                   {topic.furtherReading!.map((r) => (
                     <details key={r.title} className="card chapter-essay">

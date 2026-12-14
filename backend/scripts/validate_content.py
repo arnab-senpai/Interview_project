@@ -467,6 +467,12 @@ def validate_prep() -> list[str]:
         return [f"prep: {exc}"]
     topic_ids = {f.stem for f in (root / "data" / "hld" / "practice").glob("*.json")}
     topic_ids |= {d.name for d in (root / "content" / "hld").iterdir() if d.is_dir()}
+    # Path chapters that are prep guides (CAP, reliability, patterns) have a topic id on the path only.
+    import yaml
+
+    for f in (root / "content" / "paths").glob("*.yaml"):
+        path = yaml.safe_load(f.read_text(encoding="utf-8"))
+        topic_ids |= {c["topic"] for s in path.get("stages", []) for c in s.get("chapters", [])}
     return [f"prep {e}" for e in check_prep(content, topic_ids)]
 
 

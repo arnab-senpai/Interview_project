@@ -2994,6 +2994,65 @@ button.src-note-section:hover { text-decoration: underline; }
 .nb-hl-recall { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--border); font-size: 14.5px; line-height: 1.6; }
 .review-back mark { background: var(--hl-paint); color: inherit; border-radius: 2px; padding: 0 2px; font-weight: 600; }
 
+/* ---------- Engineer's shelf: outside reading with our briefs ---------- */
+.library-host > .shelf { overflow-y: auto; }
+.shelf-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; flex-wrap: wrap; }
+.shelf-head .library-intro { max-width: 680px; }
+.shelf-stats { display: flex; gap: 22px; margin: 0 0 14px; }
+.shelf-stats div { display: flex; flex-direction: column; gap: 2px; }
+.shelf-stats dt { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-muted); }
+.shelf-stats dd { margin: 0; font-family: var(--font-mono); font-size: 20px; font-weight: 600; color: var(--ink-primary); }
+.shelf-stats dd span { font-size: 12px; color: var(--ink-muted); font-weight: 500; }
+.shelf-now { margin: 4px 0 18px; padding: 14px; border-radius: var(--radius-lg); background: var(--bg-active-card); border: 1px solid var(--border-soft); }
+.shelf-now .library-group-title { display: flex; align-items: center; gap: 6px; color: var(--accent); }
+.shelf-now-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.shelf-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; }
+.shelf-filters .chip-btn { font-size: 12.5px; padding: 5px 11px; }
+.shelf-filter-n { font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted); margin-left: 3px; }
+.shelf-unread { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-secondary); cursor: pointer; }
+.shelf-week-focus { font-weight: 500; color: var(--ink-muted); }
+.shelf-now-pill { background: var(--accent-soft); color: var(--accent); margin-left: 8px; }
+.shelf-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.shelf-type { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 650; letter-spacing: 0.02em; padding: 1px 8px; border-radius: 999px; background: var(--tag-teal-bg); color: var(--tag-teal); white-space: nowrap; }
+.shelf-type[data-type="paper"] { background: var(--tag-plum-bg); color: var(--tag-plum); }
+.shelf-type[data-type="postmortem"] { background: var(--tag-clay-bg); color: var(--tag-clay); }
+.shelf-type[data-type="reference"] { background: var(--tag-sage-bg); color: var(--tag-sage); }
+.shelf-read-mark { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--success); }
+.shelf-card[data-read="true"] { background: var(--bg-surface); }
+.shelf-card[data-read="true"] .library-card-title { color: var(--ink-secondary); }
+.shelf-card-source { font-size: 12px; color: var(--ink-muted); }
+.shelf-card-meta { gap: 10px; margin-top: auto; }
+.shelf-count { display: inline-flex; align-items: center; gap: 3px; color: var(--highlight); }
+.library-card-title svg { vertical-align: -2px; margin-right: 4px; }
+.shelf-book-notes { margin-top: 26px; }
+
+/* The original's card at the top of a shelf brief */
+.shelf-source { margin: 14px 0 20px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.shelf-source-main { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.shelf-source-who { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-secondary); flex-wrap: wrap; }
+.shelf-source-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.shelf-source-btns a.btn-primary, .shelf-source-btns .btn-secondary { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.shelf-source-btns .btn-secondary[aria-pressed="true"] { color: var(--success); border-color: var(--success); }
+.shelf-source-hint { margin: 0; font-size: 12.5px; color: var(--ink-muted); line-height: 1.5; }
+.shelf-keep { display: flex; flex-direction: column; gap: 6px; }
+.shelf-keep-btns { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
+.shelf-keep-row { display: flex; align-items: center; gap: 12px; }
+.shelf-keep-row .btn-secondary { display: inline-flex; align-items: center; gap: 6px; }
+
+/* "On the shelf" links under a chapter, chapter guide or timed design */
+.shelf-links { margin-top: 18px; }
+.shelf-links ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.shelf-links li { font-size: 13.5px; }
+.shelf-link { font-size: 13.5px; text-align: left; }
+.shelf-link-meta { font-size: 12px; color: var(--ink-muted); }
+
+@media (max-width: 760px) {
+  .shelf-stats { gap: 16px; }
+  .shelf-unread { margin-left: 0; }
+  .shelf-source-btns { width: 100%; }
+  .shelf-source-btns > * { flex: 1; justify-content: center; }
+}
+
 /* --- Failure lab ------------------------------------------------------------ */
 .lab-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 .lab-card { gap: 7px; }
