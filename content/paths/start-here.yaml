@@ -17,8 +17,8 @@ stages:
     chapters:
       - { number: 4, topic: dns-and-cdn, guide: hld-dns-cdn, title: "Layer 1 · DNS and CDN" }
       - { number: 5, topic: realtime-transport-protocols, guide: hld-realtime-transport, title: "Layer 1 · HTTP, long polling, SSE and WebSockets" }
-      - { number: 6, topic: l7-load-balancer, title: "Layer 2 · Load balancing" }
-      - { number: 7, topic: distributed-rate-limiter, title: "Layer 2 · API gateway and rate limiting" }
+      - { number: 6, topic: l7-load-balancer, guide: hld-load-balancing, title: "Layer 2 · Load balancing" }
+      - { number: 7, topic: distributed-rate-limiter, guide: hld-gateway-rate-limiting, title: "Layer 2 · API gateway and rate limiting" }
       - { number: 8, topic: idempotency-and-circuit-breakers, title: "Layer 3 · Retries, idempotency and circuit breakers" }
   - id: stage-2
     title: "Layers 4 and 5 · Cache and storage"

@@ -1,0 +1,75 @@
+id: lb-eject
+guide: hld-load-balancing
+title: "A server that fails fast"
+grid: [3, 3]
+code: |
+  def route(request):
+      healthy = [s for s in servers if not s.ejected]
+      s = min(healthy, key=lambda s: s.in_flight)     # least outstanding requests
+      reply = s.handle(request)
+      if reply.status >= 500:
+          s.errors_in_a_row += 1
+          if s.errors_in_a_row >= 5:
+              s.eject(for_seconds=30)                  # then try it again
+      else:
+          s.errors_in_a_row = 0
+      return reply
+cast:
+  - { id: phone, name: "customers", note: "dinner rush", kind: caller, at: [0, 1] }
+  - { id: lb, name: "load balancer", note: "least outstanding", at: [1, 1] }
+  - { id: app1, name: "api-1", note: "3 in flight", at: [2, 0] }
+  - { id: app2, name: "api-2", note: "1 in flight", at: [2, 1] }
+  - { id: app3, name: "api-3", note: "2 in flight", at: [2, 2] }
+steps:
+  - say: "Requests reach Thali's one public address: the load balancer."
+    code: [1]
+    show: [phone, lb]
+    link:
+      - { from: phone, to: lb }
+    send: [{ from: phone, to: lb, label: "POST /orders" }]
+    focus: [lb]
+  - say: "It picks the server with the fewest requests in progress, api-2, and the order goes through."
+    code: [2, 3, 4]
+    show: [app1, app2, app3]
+    link:
+      - { from: lb, to: app1 }
+      - { from: lb, to: app2 }
+      - { from: lb, to: app3 }
+    send: [{ from: lb, to: app2, label: "POST /orders", reply: "201 created" }]
+    focus: [app2]
+  - say: "api-2 loses its database connections. It still runs, but every request now fails at once with a 500."
+    code: [5, 6]
+    send: [{ from: lb, to: app2, label: "GET /menus/42", fail: true }]
+    set: { app2: "500s, 0 in flight" }
+    fail: [app2]
+  - say: "Because api-2 fails in a millisecond, it never has requests in flight."
+    code: [3]
+    focus: [app2]
+    predict:
+      question: "With least outstanding requests and no error check, what happens to api-2's share of traffic?"
+      options:
+        - "It shrinks, because the balancer sees the errors"
+        - "It grows, because failing fast makes api-2 look like the least busy server"
+        - "Nothing changes; every server keeps a third"
+      answer: 1
+      why: "An empty queue looks like an idle server. Least-busy routing alone pours traffic into the broken one, so most customers get errors. Health has to be judged by errors, not only by load."
+  - say: "The fifth error in a row ejects api-2 for 30 seconds."
+    note: "Judge health by errors, not just by load."
+    code: [7, 8]
+    send: [{ from: lb, to: app2, label: "GET /menus/7", fail: true }]
+    set: { app2: "ejected for 30 s" }
+    fail: [app2]
+  - say: "New requests go only to api-1 and api-3. Customers stop seeing errors."
+    code: [2, 3, 4]
+    unlink:
+      - { from: lb, to: app2 }
+    send: [{ from: lb, to: app3, label: "GET /menus/7", reply: "200" }]
+    set: { app3: "3 in flight" }
+    focus: [app3]
+  - say: "After 30 seconds the balancer tries api-2 again. Its database is back, so it rejoins the pool."
+    code: [9, 10]
+    link:
+      - { from: lb, to: app2 }
+    send: [{ from: lb, to: app2, label: "GET /menus/9", reply: "200" }]
+    set: { app2: "healthy, 1 in flight" }
+    focus: [app2]

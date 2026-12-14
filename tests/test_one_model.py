@@ -66,7 +66,7 @@ def test_path_lint_requires_every_ready_chapter_to_be_a_v2_topic(tmp_path: Path,
 
     # Drop the adapted topics: the path now points at things that are not v2 topics.
     errors = lint_graph(written, v1_ids)
-    assert any("not a v2 topic" in e and "l7-load-balancer" in e for e in errors)
+    assert any("not a v2 topic" in e and "distributed-transactions-saga" in e for e in errors)
 
     paths, _ = load_paths()
     linked = {e.topic: e.link for s in paths[0].stages for e in s.chapters if e.link}
@@ -88,7 +88,8 @@ def test_path_is_one_model_with_preview_and_linked_chapters(client: TestClient) 
     h = _signup(client, "path_reader")
     path = client.get("/api/paths/start-here", headers=h).json()
     chapters = {c["number"]: c for s in path["stages"] for c in s["chapters"]}
-    assert chapters[6]["format"] == "v2" and chapters[6]["legacy"] is True and chapters[6]["available"]
+    assert chapters[18]["format"] == "v2" and chapters[18]["legacy"] is True and chapters[18]["available"]
+    assert chapters[6]["format"] == "guide" and chapters[6]["linkId"] == "hld-load-balancing"
     assert chapters[9]["legacy"] is False
     assert chapters[13]["format"] == "guide" and chapters[13]["linkId"] == "hld-cap-pacelc" and chapters[13]["available"]
     assert chapters[23]["format"] == "design" and chapters[23]["linkId"] == "url-shortener"
@@ -98,10 +99,10 @@ def test_path_is_one_model_with_preview_and_linked_chapters(client: TestClient) 
     assert path["continue"]["stepKey"] == "section-problem"
     assert path["chaptersAvailable"] == sum(1 for c in chapters.values() if c["format"] == "v2") and path["chaptersDone"] == 0
 
-    legacy = client.get("/api/tracks/hld/topics/l7-load-balancer", headers=h).json()
+    legacy = client.get("/api/tracks/hld/topics/distributed-transactions-saga", headers=h).json()
     assert legacy["topic"]["legacy"]["kind"] == "lesson"
-    assert chapters[6]["title"] == "Layer 2 · Load balancing" and chapters[23]["title"] == "URL shortener"
-    assert legacy["topic"]["title"] == "Layer 2 · Load balancing" and legacy["topic"]["originalTitle"].startswith("L4 vs L7")
+    assert chapters[18]["title"] == "Layer 6 · Sagas: one workflow across several services" and chapters[23]["title"] == "URL shortener"
+    assert legacy["topic"]["title"] == chapters[18]["title"] and legacy["topic"]["originalTitle"].startswith("Distributed Transactions")
     assert legacy["progress"]["status"] == "not_started"
 
 
