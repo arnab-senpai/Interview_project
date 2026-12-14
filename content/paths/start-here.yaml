@@ -35,12 +35,12 @@ stages:
   - id: stage-3
     title: "Layers 6 and 7 · Async work and reliability"
     summary: "Work that happens after the response: queues, streams, keeping a database and a stream in step, and workflows that span services; then locks, failure and how you know something broke."
-    stageCheck: true
+    stageCheck: false   # every chapter here is a lesson guide; guides have no test-out questions
     chapters:
-      - { number: 16, topic: kafka-event-streaming, title: "Layer 6 · Queues and streams" }
-      - { number: 17, topic: outbox-and-cdc, title: "Layer 6 · Outbox and change data capture" }
-      - { number: 18, topic: distributed-transactions-saga, title: "Layer 6 · Sagas: one workflow across several services" }
-      - { number: 19, topic: distributed-locking-fencing, title: "Layer 7 · Distributed locks and fencing" }
+      - { number: 16, topic: kafka-event-streaming, guide: hld-queues-streams, title: "Layer 6 · Queues and streams" }
+      - { number: 17, topic: outbox-and-cdc, guide: hld-outbox-cdc, title: "Layer 6 · Outbox and change data capture" }
+      - { number: 18, topic: distributed-transactions-saga, guide: hld-sagas, title: "Layer 6 · Sagas: one workflow across several services" }
+      - { number: 19, topic: distributed-locking-fencing, guide: hld-distributed-locks, title: "Layer 7 · Distributed locks and fencing" }
       - { number: 20, topic: reliability-and-observability, guide: hld-reliability-observability, title: "Layer 7 · Reliability and observability" }
   - id: stage-patterns
     title: "Patterns · The shapes designs repeat"

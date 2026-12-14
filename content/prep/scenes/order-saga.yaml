@@ -1,0 +1,77 @@
+id: order-saga
+guide: hld-sagas
+title: "The restaurant declines after the money is held"
+grid: [3, 2]
+code: |
+  STEPS = [("reserve dish", menu.reserve, menu.release),
+           ("authorise payment", payments.authorise, payments.void),
+           ("restaurant accepts", restaurant.ask, None)]      # the pivot
+
+  def run(order):
+      for name, act, undo in STEPS:
+          state.record(order, name, "started")               # durable, via the outbox
+          ok = act(order)
+          if not ok:
+              for done_name, _, done_undo in reversed(state.done(order)):
+                  done_undo(order)                           # idempotent, retried until it works
+              return "cancelled"
+          state.record(order, name, "done")
+      return "confirmed"
+cast:
+  - { id: saga, name: "order saga", note: "orchestrator, state in its own table", at: [1, 0] }
+  - { id: menu, name: "menu service", note: "biryani: 5 left", at: [0, 0] }
+  - { id: pay, name: "payments", note: "no hold", at: [2, 0] }
+  - { id: rest, name: "restaurant service", note: "restaurant 77 tablet", at: [1, 1] }
+steps:
+  - say: "Order o9 starts its saga. Step 1: the menu service reserves one biryani in its own database."
+    code: [1, 6, 7, 8]
+    show: [saga, menu]
+    link:
+      - { from: saga, to: menu }
+    send: [{ from: saga, to: menu, label: "reserve biryani for o9", reply: "reserved" }]
+    set: { menu: "biryani: 4 left (1 held for o9)" }
+    focus: [menu]
+  - say: "Step 2: payments authorises ₹320 on the customer's card. The money is held, not taken."
+    code: [2, 7, 8, 13]
+    show: [pay]
+    link:
+      - { from: saga, to: pay }
+    send: [{ from: saga, to: pay, label: "authorise ₹320 for o9", reply: "held" }]
+    set: { pay: "₹320 held for o9" }
+    focus: [pay]
+  - say: "Step 3, the pivot: ask the restaurant to accept, with a 3-minute deadline."
+    code: [3, 7, 8]
+    show: [rest]
+    link:
+      - { from: saga, to: rest }
+    send: [{ from: saga, to: rest, label: "accept o9? (3 min)" }]
+    focus: [rest]
+  - say: "The kitchen is closing early. The restaurant declines."
+    code: [9]
+    link:
+      - { from: rest, to: saga }
+    send: [{ from: rest, to: saga, label: "declined: kitchen closing", fail: true }]
+    fail: [rest]
+    focus: [saga]
+    predict:
+      question: "Which compensation does the saga run first?"
+      options:
+        - "Release the biryani, because it was reserved first"
+        - "Void the payment hold: the newest completed step is undone first"
+        - "Delete the order row in every service"
+      answer: 1
+      why: "Compensations run in reverse order of the steps that completed. Payments was the last one done, so its hold is voided first, then the dish is released. Nothing is deleted: each undo is a new, recorded action."
+  - say: "Compensation for step 2: payments voids the hold. The customer's ₹320 is free again in minutes, not 7 days."
+    code: [10, 11]
+    send: [{ from: saga, to: pay, label: "void hold for o9", reply: "voided" }]
+    set: { pay: "o9: held, then voided" }
+    focus: [pay]
+  - say: "Compensation for step 1: the menu service releases the biryani, so other customers can order it."
+    code: [10, 11]
+    send: [{ from: saga, to: menu, label: "release biryani for o9", reply: "released" }]
+    set: { menu: "biryani: 5 left" }
+    focus: [menu]
+  - say: "The saga ends as cancelled, every service consistent again, and the customer is told at once. Had the orchestrator crashed midway, its saved state would let it resume the compensations."
+    note: "Done fully, or undone fully."
+    code: [12]
+    focus: [saga]

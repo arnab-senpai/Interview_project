@@ -1,0 +1,70 @@
+id: lock-pause
+guide: hld-distributed-locks
+title: "A worker pauses past its lease"
+grid: [3, 2]
+code: |
+  token = lock_service.acquire("payout", ttl=30)       # every grant: a bigger number
+  for rider in unpaid_riders():
+      ok = db.execute("UPDATE payouts SET paid = true, fence = :token"
+                      " WHERE rider = :rider AND paid = false"
+                      " AND (SELECT max_fence FROM fences) <= :token")
+      if ok:
+          bank.pay(rider, idempotency_key=f"payout-{rider}-{today}")
+cast:
+  - { id: a, name: "worker A", note: "payout job", at: [0, 0] }
+  - { id: lock, name: "lock service", note: "etcd lease: free", kind: abstract, at: [1, 0] }
+  - { id: b, name: "worker B", note: "payout job", at: [2, 0] }
+  - { id: db, name: "payouts database", note: "highest token seen: 0", at: [1, 1] }
+steps:
+  - say: "2:00:00 am. Worker A takes the payout lease for 30 s and gets fencing token 1."
+    code: [1]
+    show: [a, lock]
+    link:
+      - { from: a, to: lock }
+    send: [{ from: a, to: lock, label: "acquire payout (30 s)", reply: "token 1" }]
+    set: { lock: "held by A until 2:00:30, token 1" }
+    focus: [lock]
+  - say: "A pays rider r1, sending its token with the write. The database records token 1 as the highest seen."
+    code: [2, 3, 4, 5, 6, 7]
+    show: [db]
+    link:
+      - { from: a, to: db }
+    send: [{ from: a, to: db, label: "pay r1, token 1", reply: "ok" }]
+    set: { db: "r1 paid; highest token: 1" }
+    focus: [db]
+  - say: "A freezes in a 40-second garbage-collection pause. It cannot renew the lease, and it does not know time is passing."
+    note: "Nothing inside A can notice its own pause."
+    fail: [a]
+    focus: [a]
+  - say: "2:00:31. The lease has expired. Worker B takes it and gets token 2, then pays rider r2."
+    code: [1, 3, 4, 5]
+    show: [b]
+    link:
+      - { from: b, to: lock }
+      - { from: b, to: db }
+    send:
+      - { from: b, to: lock, label: "acquire payout (30 s)", reply: "token 2" }
+      - { from: b, to: db, label: "pay r2, token 2", reply: "ok" }
+    set: { lock: "held by B until 2:01:01, token 2", db: "r1, r2 paid; highest token: 2" }
+    focus: [db]
+  - say: "2:00:40. A wakes up, still believing it holds the lease, and tries to pay r2."
+    code: [3, 4, 5]
+    send: [{ from: a, to: db, label: "pay r2, token 1" }]
+    set: { a: "awake, thinks it holds token 1" }
+    focus: [a]
+    predict:
+      question: "What does the payouts database do with A's write?"
+      options:
+        - "Accepts it, because A did hold the lease once"
+        - "Refuses it: token 1 is lower than the highest token it has seen, 2"
+        - "Waits until A's lease is renewed"
+      answer: 1
+      why: "The store compares tokens, not clocks. It has already accepted a write with token 2, so any write with token 1 comes from a holder that has been replaced, and it is refused."
+  - say: "The database refuses: token 1 is stale. r2 is not paid twice, and no bank call is made."
+    code: [5, 6]
+    send: [{ from: a, to: db, label: "pay r2, token 1", reply: "refused: stale token", fail: true }]
+    focus: [db]
+  - say: "A learns it lost the lease and stops. The lock decided who should work; the fence made sure the old worker could not."
+    code: [6, 7]
+    set: { a: "stopped" }
+    focus: [lock]
