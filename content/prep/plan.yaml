@@ -50,8 +50,8 @@ weeks:
       - { id: w2-lld-solid, track: lld, kind: study, title: "SOLID, one refactoring drill per principle", minutes: 90, guideId: lld-solid }
       - { id: w2-lld-logger, track: lld, kind: problem, title: "Logger with levels and sinks", minutes: 60, guideId: lld-logger }
       - { id: w2-lld-vending, track: lld, kind: problem, title: "Vending machine", minutes: 75, guideId: lld-vending-machine }
-      - { id: w2-hld-dns-cdn, track: hld, kind: study, title: "Layer 1: DNS and CDN", minutes: 60, topicId: dns-and-cdn }
-      - { id: w2-hld-transport, track: hld, kind: study, title: "Layer 1: HTTP, long polling, SSE and WebSockets", minutes: 60, topicId: realtime-transport-protocols }
+      - { id: w2-hld-dns-cdn, track: hld, kind: study, title: "Layer 1: DNS and CDN", minutes: 60, guideId: hld-dns-cdn }
+      - { id: w2-hld-transport, track: hld, kind: study, title: "Layer 1: HTTP, long polling, SSE and WebSockets", minutes: 60, guideId: hld-realtime-transport }
   - week: 3
     phase: Foundations
     focus: Binary search and linked lists; creational patterns; the entry layer

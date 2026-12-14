@@ -1,0 +1,69 @@
+id: sse-resume
+guide: hld-realtime-transport
+title: "A tracking screen walks into a lift"
+grid: [3, 1]
+code: |
+  def events(order_id: int, last_event_id: int = 0):
+      yield "retry: 3000\n\n"                            # reconnect after 3 seconds
+      for ev in log.since(order_id, last_event_id):      # first, what was missed
+          yield f"id: {ev.id}\nevent: {ev.kind}\ndata: {ev.json}\n\n"
+      for ev in log.follow(order_id):                    # then, live
+          yield f"id: {ev.id}\nevent: {ev.kind}\ndata: {ev.json}\n\n"
+cast:
+  - { id: phone, name: "customer's phone", note: "tracking order 42", kind: caller, at: [0, 0] }
+  - { id: server, name: "tracking server", note: "holds the stream", at: [1, 0] }
+  - { id: log, name: "order 42 events", note: "17, 18", kind: abstract, at: [2, 0] }
+steps:
+  - say: "The tracking screen opens one request for order 42's events and asks for an event stream. The server keeps the response open."
+    code: [1, 2]
+    show: [phone, server]
+    link:
+      - { from: phone, to: server }
+    send: [{ from: phone, to: server, label: "GET /orders/42/events" }]
+    focus: [phone]
+  - say: "The server follows the order's event log and writes each new event into the open response."
+    code: [5]
+    show: [log]
+    link:
+      - { from: server, to: log }
+    send: [{ from: server, to: log, label: "follow order 42" }]
+    focus: [log]
+  - say: "The restaurant accepts. Event 17 travels down the open response; no new request was needed."
+    code: [6]
+    link:
+      - { from: server, to: phone }
+    send: [{ from: server, to: phone, label: "id 17: accepted" }]
+    set: { phone: "accepted, last id 17" }
+    focus: [phone]
+  - say: "A rider is assigned: event 18, the same way."
+    code: [6]
+    send: [{ from: server, to: phone, label: "id 18: rider assigned" }]
+    set: { phone: "rider assigned, last id 18" }
+  - say: "The customer walks into a lift and the connection drops. While the phone is offline, the rider picks up the food: event 19 goes into the log with nobody listening on this connection."
+    unlink:
+      - { from: phone, to: server }
+      - { from: server, to: phone }
+    set: { phone: "offline, last id 18", log: "17, 18, 19 picked up" }
+    fail: [phone]
+  - say: "Out of the lift, the browser reconnects by itself after 3 seconds and sends the last id it saw."
+    code: [1, 2]
+    link:
+      - { from: phone, to: server }
+    send: [{ from: phone, to: server, label: "GET .../events, Last-Event-ID: 18" }]
+    focus: [server]
+    predict:
+      question: "What must the server send first on this new connection?"
+      options:
+        - "Nothing until the next new event happens"
+        - "Event 19, because the client said it last saw 18"
+        - "Events 17, 18 and 19 again, to be safe"
+      answer: 1
+      why: "The log still holds event 19. The server replays everything after the client's last id, then switches to live events. Without the id, the customer would never learn the food was picked up."
+  - say: "The server catches the phone up from the log, then carries on live."
+    note: "Resume from an id, not from now."
+    code: [3, 4]
+    link:
+      - { from: server, to: phone }
+    send: [{ from: server, to: phone, label: "id 19: picked up" }]
+    set: { phone: "picked up, last id 19" }
+    focus: [phone]

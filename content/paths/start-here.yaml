@@ -15,8 +15,8 @@ stages:
     summary: "Where a request first lands: finding the server, keeping the connection open, spreading load, turning away too much traffic, and surviving a slow dependency."
     stageCheck: true
     chapters:
-      - { number: 4, topic: dns-and-cdn, title: "Layer 1 · DNS and CDN" }
-      - { number: 5, topic: realtime-transport-protocols, title: "Layer 1 · HTTP, long polling, SSE and WebSockets" }
+      - { number: 4, topic: dns-and-cdn, guide: hld-dns-cdn, title: "Layer 1 · DNS and CDN" }
+      - { number: 5, topic: realtime-transport-protocols, guide: hld-realtime-transport, title: "Layer 1 · HTTP, long polling, SSE and WebSockets" }
       - { number: 6, topic: l7-load-balancer, title: "Layer 2 · Load balancing" }
       - { number: 7, topic: distributed-rate-limiter, title: "Layer 2 · API gateway and rate limiting" }
       - { number: 8, topic: idempotency-and-circuit-breakers, title: "Layer 3 · Retries, idempotency and circuit breakers" }

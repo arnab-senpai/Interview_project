@@ -96,7 +96,7 @@ def test_path_is_one_model_with_preview_and_linked_chapters(client: TestClient) 
     assert path["continue"]["topicId"] == "how-to-approach-a-design-question"
     assert path["continue"]["blockId"] and path["continue"]["layer"] == "understand"
     assert path["continue"]["stepKey"] == "section-problem"
-    assert path["chaptersAvailable"] == 18 and path["chaptersDone"] == 0
+    assert path["chaptersAvailable"] == sum(1 for c in chapters.values() if c["format"] == "v2") and path["chaptersDone"] == 0
 
     legacy = client.get("/api/tracks/hld/topics/l7-load-balancer", headers=h).json()
     assert legacy["topic"]["legacy"]["kind"] == "lesson"
@@ -151,9 +151,9 @@ def test_v1_completion_and_quiz_history_move_with_migration_0004(client: TestCli
         n = conn.execute("SELECT COUNT(*) AS n FROM attempts WHERE user_id = ? AND content_version = 'v1'", (uid,)).fetchone()["n"]
     assert n == 1
 
-    path = client.get("/api/paths/start-here", headers=h).json()
-    dns = next(c for s in path["stages"] for c in s["chapters"] if c["topicId"] == "dns-and-cdn")
-    assert dns["status"] == "completed"
+    # The path now links a rewritten lesson for chapter 4; the old topic keeps the migrated progress.
+    dns = client.get("/api/tracks/hld/topics/dns-and-cdn", headers=h).json()
+    assert dns["progress"]["status"] == "completed"
     states = client.get("/api/progress/blocks?topicId=consistent-hashing", headers=h).json()["blocks"]
     assert states["q-ch-1"]["status"] == "passed"
 

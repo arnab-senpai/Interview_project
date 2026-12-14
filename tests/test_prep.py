@@ -278,7 +278,8 @@ def test_guides_load_and_their_code_runs(client: TestClient) -> None:
             "dsa-backtracking", "dsa-trie", "lld-elevator", "lld-splitwise", "hld-cap-pacelc",
             "dsa-graphs", "dsa-union-find", "lld-movie-booking", "dsa-shortest-paths", "dsa-dp-1d",
             "lld-pubsub", "lld-snake-ladder", "hld-reliability-observability", "hld-scaling-reads-writes",
-            "dsa-dp-2d", "dsa-bits-math", "lld-atm", "lld-food-delivery", "hld-realtime-contention-jobs"} <= set(content.guides)
+            "dsa-dp-2d", "dsa-bits-math", "lld-atm", "lld-food-delivery", "hld-realtime-contention-jobs",
+            "hld-dns-cdn", "hld-realtime-transport"} <= set(content.guides)
     for gid, g in content.guides.items():
         mod = types.ModuleType(f"guide_{gid.replace('-', '_')}")
         sys.modules[mod.__name__] = mod  # dataclasses look their module up by name

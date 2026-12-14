@@ -1,0 +1,84 @@
+id: dns-lookup
+guide: hld-dns-cdn
+title: "One lookup, then a cached one"
+grid: [3, 3]
+code: |
+  def resolve(name: str, now: float) -> str:
+      ip, expires = cache.get(name, (None, 0))
+      if now < expires:
+          return ip                          # cached: no trip at all
+      ns = ask(ROOT, name)                   # "ask the .example servers"
+      ns = ask(ns, name)                     # "ask thali.example's servers"
+      ip, ttl = ask(ns, name)                # the real answer, and its TTL
+      cache[name] = (ip, now + ttl)
+      return ip
+cast:
+  - { id: phone, name: "Kolkata phone", note: "opening Thali", kind: caller, at: [0, 1] }
+  - { id: resolver, name: "recursive resolver", note: "cache: empty", at: [1, 1] }
+  - { id: root, name: "root server", note: "knows the TLDs", kind: abstract, at: [2, 0] }
+  - { id: tld, name: ".example servers", note: "know who runs thali", kind: abstract, at: [2, 1] }
+  - { id: auth, name: "thali.example servers", note: "authoritative", at: [2, 2] }
+  - { id: phone2, name: "second phone", note: "same city", kind: caller, at: [0, 2] }
+steps:
+  - say: "A Kolkata phone needs the address of api.thali.example. It asks its recursive resolver."
+    code: [1]
+    show: [phone, resolver]
+    link:
+      - { from: phone, to: resolver }
+    send: [{ from: phone, to: resolver, label: "api.thali.example?" }]
+    focus: [phone]
+  - say: "The resolver checks its cache first. Nothing there, so it has to walk the tree."
+    code: [2, 3]
+    focus: [resolver]
+  - say: "The root does not know the address. It only says who runs .example."
+    code: [5]
+    show: [root]
+    link:
+      - { from: resolver, to: root }
+    send: [{ from: resolver, to: root, label: "api.thali.example?", reply: "ask .example" }]
+    focus: [root]
+  - say: "The .example servers do not know it either. They say who is authoritative for thali.example."
+    code: [6]
+    show: [tld]
+    link:
+      - { from: resolver, to: tld }
+    send: [{ from: resolver, to: tld, label: "api.thali.example?", reply: "ask thali's servers" }]
+    focus: [tld]
+  - say: "Thali's own servers answer: the address, and a TTL of 300 seconds."
+    code: [7]
+    show: [auth]
+    link:
+      - { from: resolver, to: auth }
+    send: [{ from: resolver, to: auth, label: "api.thali.example?", reply: "203.0.113.10, TTL 300" }]
+    focus: [auth]
+  - say: "The resolver caches the answer for 300 seconds and hands it to the phone. Three trips, done once."
+    note: "Walk the tree once, then reuse."
+    code: [8, 9]
+    link:
+      - { from: resolver, to: phone }
+    send: [{ from: resolver, to: phone, label: "203.0.113.10" }]
+    set: { resolver: "cache: 203.0.113.10 for 300 s" }
+    focus: [resolver]
+  - say: "Thirty seconds later a second phone in Kolkata asks the same resolver."
+    code: [1, 2]
+    show: [phone2]
+    link:
+      - { from: phone2, to: resolver }
+    focus: [phone2]
+    predict:
+      question: "How many of the three servers on the right does the resolver contact this time?"
+      options:
+        - "All three again: root, .example and thali.example"
+        - "Only thali.example's servers"
+        - "None: it answers from its cache"
+      answer: 2
+      why: "The cached answer is 30 seconds old and good for 300. The resolver answers at once; the tree is not touched until the TTL runs out."
+  - say: "Answered from the cache. That is why DNS can serve the whole internet."
+    code: [3, 4]
+    send: [{ from: phone2, to: resolver, label: "api.thali.example?", reply: "203.0.113.10 (cached)" }]
+    focus: [resolver]
+  - say: "Now Mumbai fails, and Thali points the record at Hyderabad. The resolver still trusts its copy until the 300 seconds are up, so both phones keep trying the dead address."
+    note: "A TTL is a promise you cannot take back early."
+    code: [3, 4]
+    set: { auth: "now 198.51.100.7 (Hyderabad)", resolver: "still 203.0.113.10, 270 s left" }
+    fail: [resolver]
