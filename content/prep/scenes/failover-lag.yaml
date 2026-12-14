@@ -1,0 +1,75 @@
+id: failover-lag
+guide: hld-replication
+title: "The primary dies at dinner"
+grid: [3, 2]
+code: |
+  # on the leader, asynchronous replication
+  def commit(change):
+      log.append(change)              # durable on the leader's own disk
+      stream_to_followers_later(change)
+      return "committed"              # the app hears OK before any follower has it
+
+  # failover
+  def promote(follower, epoch):
+      follower.role = "leader"
+      follower.epoch = epoch          # every promotion gets a higher epoch
+      proxy.point_writes_at(follower)
+      proxy.refuse_writes_below(epoch)  # fencing: an old leader is ignored
+cast:
+  - { id: api, name: "order service", note: "writes orders", kind: caller, at: [0, 0] }
+  - { id: primary, name: "primary", note: "zone A, epoch 7, log at 1,042", at: [1, 0] }
+  - { id: replica, name: "replica", note: "zone B, applied 1,040", at: [2, 0] }
+  - { id: proxy, name: "database proxy", note: "writes to epoch 7", kind: abstract, at: [1, 1] }
+steps:
+  - say: "8:20 pm. The order service writes through the proxy to the primary. The primary has logged changes up to 1,042; the replica, asynchronously, has applied up to 1,040."
+    code: [2, 3]
+    show: [api, primary, replica, proxy]
+    link:
+      - { from: api, to: proxy }
+      - { from: proxy, to: primary }
+      - { from: primary, to: replica }
+    send: [{ from: primary, to: replica, label: "stream log 1,041 to 1,042" }]
+    focus: [replica]
+  - say: "A new order commits on the primary and the app hears OK at once. Order o3 is at position 1,043, only on the primary's disk."
+    code: [3, 4, 5]
+    send:
+      - { from: api, to: proxy, label: "INSERT order o3" }
+      - { from: proxy, to: primary, label: "INSERT order o3", reply: "committed (1,043)" }
+    set: { primary: "zone A, epoch 7, log at 1,043" }
+    focus: [primary]
+  - say: "The primary's machine fails before 1,041 to 1,043 reach the replica."
+    fail: [primary]
+    set: { replica: "zone B, applied 1,040" }
+    focus: [primary]
+  - say: "After 30 s of missed heartbeats the failover tool promotes the replica, with epoch 8, and points the proxy at it."
+    code: [8, 9, 10, 11]
+    link:
+      - { from: proxy, to: replica }
+    set: { replica: "leader, epoch 8, log at 1,040", proxy: "writes to epoch 8 only" }
+    focus: [replica]
+    predict:
+      question: "The new leader's log ends at 1,040. What happened to order o3, which the app was told was committed?"
+      options:
+        - "The new leader fetches it from the dead primary's disk"
+        - "It is gone from the database; reconciliation with PayCo must recover it"
+        - "The proxy kept a copy and replays it"
+      answer: 1
+      why: "With asynchronous replication, OK was sent before any follower had o3. Promoting a follower that never received it loses it. Semi-synchronous replication to the zone B replica would have made OK wait until o3 was on both machines."
+  - say: "Orders flow again, to the new leader. Positions 1,041 to 1,043 from the old primary exist nowhere else."
+    note: "Async failover loses the lag's worth of writes."
+    send:
+      - { from: api, to: proxy, label: "INSERT order o4" }
+      - { from: proxy, to: replica, label: "INSERT order o4", reply: "committed (1,041)" }
+    focus: [replica]
+  - say: "8:40 pm. The old primary reboots, still thinking it leads with epoch 7, and an app server with an old address tries to write to it."
+    code: [12]
+    show: [primary]
+    set: { primary: "back, thinks: leader, epoch 7" }
+    send: [{ from: proxy, to: primary, label: "write from an old address?" }]
+    focus: [primary]
+  - say: "Fencing: the proxy only accepts writes for epoch 8, so the old primary is refused and rejoins as a follower. No split brain."
+    code: [11, 12]
+    unlink:
+      - { from: proxy, to: primary }
+    set: { primary: "follower, epoch 8", proxy: "writes to epoch 8 only" }
+    focus: [proxy]

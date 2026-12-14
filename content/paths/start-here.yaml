@@ -26,9 +26,9 @@ stages:
     stageCheck: true
     chapters:
       - { number: 9, topic: caching-and-stampede, title: "Layer 4 · Caching and the stampede" }
-      - { number: 10, topic: sql-acid-and-isolation, title: "Layer 5 · SQL, transactions and isolation" }
-      - { number: 11, topic: btrees-vs-lsm-trees, title: "Layer 5 · Storage engines and indexes" }
-      - { number: 12, topic: replication-and-consensus, title: "Layer 5 · Replication" }
+      - { number: 10, topic: sql-acid-and-isolation, guide: hld-sql-transactions, title: "Layer 5 · SQL, transactions and isolation" }
+      - { number: 11, topic: btrees-vs-lsm-trees, guide: hld-storage-engines, title: "Layer 5 · Storage engines and indexes" }
+      - { number: 12, topic: replication-and-consensus, guide: hld-replication, title: "Layer 5 · Replication" }
       - { number: 13, topic: cap-and-pacelc, guide: hld-cap-pacelc, title: "Layer 5 · Consistency, CAP and PACELC" }
       - { number: 14, topic: sharding-and-hot-keys, title: "Layer 5 · Sharding and hot keys" }
       - { number: 15, topic: consistent-hashing, title: "Layer 5 · Consistent hashing" }
