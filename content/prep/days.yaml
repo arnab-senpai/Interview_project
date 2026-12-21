@@ -75,10 +75,10 @@ weeks:
         tasks: [w2-lld-solid]
         problems: [valid-parentheses]
       - day: 2
-        title: "First sliding windows; DNS and CDN"
+        title: "Python toolbox; first sliding windows; DNS and CDN"
         level: warmup
-        note: "Buy-and-sell is a window of size 'so far'; the next one makes the window shrink. The request path starts at DNS."
-        tasks: [w2-hld-dns-cdn]
+        note: "Start with the Python page: the cost table and the traps save you points all plan. Buy-and-sell is a window of size 'so far'; the next one makes the window shrink. The request path starts at DNS."
+        tasks: [w2-dsa-python, w2-hld-dns-cdn]
         problems: [best-time-to-buy-and-sell-stock, longest-substring-without-repeating-characters]
       - day: 3
         title: "Stacks that remember; how the browser talks to you"
@@ -103,25 +103,26 @@ weeks:
         tasks: [w2-lld-vending]
         problems: [daily-temperatures]
       - day: 7
-        title: "The first hard window"
+        title: "The first hard window; checkpoint 0"
         level: stretch
-        note: "Minimum Window Substring is the hard version of day 4's idea; give it 40 minutes before a hint. Generate Parentheses previews backtracking."
+        note: "Minimum Window Substring is the hard version of day 4's idea; give it 40 minutes before a hint. Generate Parentheses previews backtracking. Then checkpoint 0: three random easies in 45 minutes, no hints. Miss it? Add two days of easies before week 3."
+        tasks: [w2-cp0]
         problems: [generate-parentheses, minimum-window-substring]
 
   - week: 3
     days:
       - day: 1
-        title: "Halving the range; creational patterns"
+        title: "Recursion; halving the range; creational patterns"
         level: warmup
-        note: "Write binary search once with one loop invariant and reuse it all week. Reverse a list on paper before you code it."
-        tasks: [w3-lld-creational]
+        note: "Write binary search once with one loop invariant and reuse it all week. Read the recursion page first, then reverse a list on paper both ways before you code it."
+        tasks: [w3-dsa-recursion, w3-lld-creational]
         problems: [binary-search, reverse-linked-list]
       - day: 2
-        title: "Pointer moves; Strategy and Observer"
+        title: "Running totals; pointer moves; Strategy and Observer"
         level: warmup
-        note: "Dummy head and fast/slow pointers solve most list problems. Strategy and Observer come back in the parking lot on day 6."
+        note: "Range Sum Query is prefix sums in their simplest form. Dummy head and fast/slow pointers solve most list problems. Strategy and Observer come back in the parking lot on day 6."
         tasks: [w3-lld-strategy-observer]
-        problems: [merge-two-sorted-lists, linked-list-cycle]
+        problems: [range-sum-query-immutable, merge-two-sorted-lists, linked-list-cycle]
       - day: 3
         title: "Binary search on the answer; load balancing"
         level: core
@@ -145,11 +146,11 @@ weeks:
         tasks: [w3-lld-parking]
         problems: [find-minimum-in-rotated-sorted-array]
       - day: 7
-        title: "Rotated search; recognition drill"
+        title: "Rotated search; subarrays with negatives; recognition drill"
         level: stretch
-        note: "Search in Rotated Sorted Array is a favourite interview medium: decide which half is sorted. The drill checks you can name patterns on sight."
+        note: "Search in Rotated Sorted Array is a favourite interview medium: decide which half is sorted. Subarray Sum Equals K is why prefix sums matter: a sliding window fails once numbers can be negative. The drill checks you can name patterns on sight."
         tasks: [w3-drill]
-        problems: [search-in-rotated-sorted-array]
+        problems: [search-in-rotated-sorted-array, subarray-sum-equals-k]
 
   - week: 4
     days:
@@ -231,10 +232,10 @@ weeks:
         tasks: [w5-lld-ratelimiter]
         problems: [maximum-subarray, jump-game]
       - day: 7
-        title: "Rate limiter, timed HLD design"
+        title: "Rate limiter, timed HLD design; checkpoint 1"
         level: stretch
-        note: "Yesterday's token bucket now has to work across 50 servers. Gas Station is a greedy proof: try to say why it works."
-        tasks: [w5-hld-ratelimiter]
+        note: "Yesterday's token bucket now has to work across 50 servers. Gas Station is a greedy proof: try to say why it works. Checkpoint 1: two unseen mediums in 50 minutes, out loud. Miss it? Spend catch-up days next week redoing weeks 1 to 5."
+        tasks: [w5-hld-ratelimiter, w5-cp1]
         problems: [gas-station]
 
   - week: 6
@@ -315,10 +316,10 @@ weeks:
         tasks: [w7-hld-kv]
         problems: [redundant-connection, accounts-merge]
       - day: 7
-        title: "News feed, timed; Word Ladder"
+        title: "News feed, timed; Word Ladder; checkpoint 2"
         level: stretch
-        note: "Fan-out on write vs read is the whole feed question. Word Ladder is BFS where you build the graph yourself."
-        tasks: [w7-hld-feed]
+        note: "Fan-out on write vs read is the whole feed question. Word Ladder is BFS where you build the graph yourself. Checkpoint 2 closes the week: an unseen tree or graph medium in 25 minutes, then BFS, topological sort and union-find from a blank editor."
+        tasks: [w7-hld-feed, w7-cp2]
         problems: [word-ladder]
 
   - week: 8
@@ -440,9 +441,10 @@ weeks:
         note: "Timed, from a blank page, without looking at your first attempt. Compare only afterwards."
         tasks: [w10-lld-redo]
       - day: 7
-        title: "Two hards, interview conditions"
+        title: "Two hards, interview conditions; checkpoint 3"
         level: stretch
-        note: "45 minutes each, talking out loud. Getting halfway with a clear explanation is a pass in many real loops."
+        note: "45 minutes each, talking out loud. Getting halfway with a clear explanation is a pass in many real loops. Then checkpoint 3: an unseen DP medium in 30 minutes, plus Dijkstra and a memoised DP from memory."
+        tasks: [w10-cp3]
         problems: [trapping-rain-water, merge-k-sorted-lists]
 
   - week: 11

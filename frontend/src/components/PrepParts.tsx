@@ -64,7 +64,7 @@ function AttemptForm({ problem, tags, onSaved }: { problem: PrepProblem; tags: M
     try {
       const r = await prepApi.logAttempt(problem.id, { minutes, result, mistake: mistake || null, note: note || null });
       toast.success(problem.title, {
-        description: r.retired ? "Retired: two clean re-solves in a row." : `Logged. Back for a re-solve on ${day(r.nextDueOn)}.`,
+        description: r.retired ? "Retired: clean re-solves in a row, after a real gap." : `Logged. Back for a re-solve on ${day(r.nextDueOn)}.`,
       });
       onSaved();
     } catch (err) {
