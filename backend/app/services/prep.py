@@ -421,8 +421,16 @@ def log_attempt(user_id: str, problem_id: str, minutes: int, result: Result, mis
             " retired = excluded.retired, updated_at = excluded.updated_at",
             (user_id, problem_id, due, streak, 0 if due else 1, stamp),
         )
+    card = False
+    if note and note.strip():
+        from backend.app.services.highlights import enroll_insight
+
+        content = get_prep()
+        pattern = content.problems[problem_id][0] if problem_id in content.problems else None
+        topic = (content.primers.get(pattern.id) or pattern.id) if pattern else problem_id
+        card = enroll_insight(user_id, problem_id, topic, now)
     return {"problemId": problem_id, "kind": "new" if first else "resolve", "result": result, "nextDueOn": due,
-            "retired": due is None, "cleanStreak": streak}
+            "retired": due is None, "cleanStreak": streak, "insightCard": card}
 
 
 def set_task(user_id: str, task_id: str, done: bool, confidence: Confidence | None, note: str | None,

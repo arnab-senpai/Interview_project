@@ -619,3 +619,25 @@ def test_lesson_blocks_are_checked() -> None:
     assert any("must be last" in e for e in check_lesson("g", late, is_lesson=True))
     missing = check_lesson("g", "## Only\n\ntext\n", is_lesson=True)
     assert len([e for e in missing if "needs at least one" in e]) == 3 and any("Interview notes" in e for e in missing)
+
+
+def test_a_key_insight_becomes_one_review_card(client: TestClient) -> None:
+    h, uid = _signup(client, "insight")
+    client.put("/api/prep/plan", headers=h, json={"startDate": _this_monday().isoformat()})
+    out = client.post("/api/prep/problems/subarray-sum-equals-k/attempts", headers=h,
+                      json={"minutes": 30, "result": "hint", "note": "dict of running totals; negatives break a window"}).json()
+    assert out["insightCard"] is True
+    again = client.post("/api/prep/problems/subarray-sum-equals-k/attempts", headers=h,
+                        json={"minutes": 20, "result": "clean", "note": "count seen[s - k] before adding s"}).json()
+    assert again["insightCard"] is False  # one card per problem
+    silent = client.post("/api/prep/problems/two-sum/attempts", headers=h, json={"minutes": 10, "result": "clean"}).json()
+    assert silent["insightCard"] is False
+
+    from backend.app.routers.review import present
+    from backend.app.services import review
+
+    item = review.get_item(uid, "ki:subarray-sum-equals-k")
+    card = present(item, uid)
+    assert card["topicId"] == "dsa-prefix-sums" and card["userMade"] is True
+    assert "Subarray Sum Equals K" in card["prompt"] and "seen[s - k]" in card["back"]  # the latest line
+    assert "Prefix sums" in card["back"]
