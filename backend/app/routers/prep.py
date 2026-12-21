@@ -1,4 +1,4 @@
-"""The 12-week prep plan: set it up, see today and the week, log DSA attempts, tick off tasks."""
+"""The prep plan, fitted to the learner's timeline: set it up, see today and the week, log DSA attempts, tick off tasks."""
 
 from __future__ import annotations
 
@@ -23,12 +23,39 @@ router = APIRouter(prefix="/api/prep", tags=["prep"], dependencies=[Depends(requ
 Level = Literal["sde1", "sde2-senior", "staff"]
 
 
+TrackLevel = Literal["new", "rusty", "comfortable"]
+
+
+class TrackLevels(BaseModel):
+    dsa: TrackLevel | None = None
+    lld: TrackLevel | None = None
+    hld: TrackLevel | None = None
+
+    def as_dict(self) -> dict[str, str]:
+        return {k: v for k, v in self.model_dump().items() if v}
+
+
 class PlanIn(BaseModel):
+    """The plan's answers. Anything left out keeps its saved value. There is no interview date: the learner picks
+    how long they want to prepare instead."""
+
     start_date: date | None = Field(default=None, alias="startDate")
-    hours_per_week: float | None = Field(default=None, alias="hoursPerWeek", ge=3, le=60)
+    timeline_weeks: int | None = Field(default=None, alias="timelineWeeks", ge=3, le=26)
+    weekday_minutes: int | None = Field(default=None, alias="weekdayMinutes", ge=15, le=480)
+    weekend_minutes: int | None = Field(default=None, alias="weekendMinutes", ge=15, le=480)
+    track_levels: TrackLevels | None = Field(default=None, alias="trackLevels")
     level: Level | None = None
     language: Literal["python", "java"] | None = None
-    interview_date: date | None = Field(default=None, alias="interviewDate")
+
+    model_config = {"populate_by_name": True}
+
+
+class PreviewIn(BaseModel):
+    start_date: date | None = Field(default=None, alias="startDate")
+    timeline_weeks: int = Field(alias="timelineWeeks", ge=3, le=26)
+    weekday_minutes: int | None = Field(default=None, alias="weekdayMinutes", ge=15, le=480)
+    weekend_minutes: int | None = Field(default=None, alias="weekendMinutes", ge=15, le=480)
+    track_levels: TrackLevels | None = Field(default=None, alias="trackLevels")
 
     model_config = {"populate_by_name": True}
 
@@ -66,32 +93,37 @@ def _plan_or_404(user_id: str) -> dict:
 def get_plan(user: dict = Depends(require_user)) -> dict:
     content = get_prep()
     plan = prep.get_plan(user["id"])
-    weeks = [{"week": w.week, "phase": w.phase, "focus": w.focus,
-              "dsaTarget": prep.target(plan, w.week) if plan else w.dsa_target, "mixed": w.mixed,
-              "tasks": len(w.tasks)} for w in content.plan.weeks]
-    out = {"plan": plan, "title": content.plan.title, "defaults": content.plan.defaults.model_dump(by_alias=True),
-           "weeks": weeks}
+    weeks = prep.weeks_json(plan, content)
+    defaults = content.plan.defaults.model_dump(by_alias=True)
+    out = {"plan": plan, "title": content.plan.title, "defaults": defaults, "weeks": weeks,
+           "timelines": [{"weeks": w, "weekdayMinutes": prep.default_minutes(w)[0],
+                          "weekendMinutes": prep.default_minutes(w)[1]} for w in (4, 8, 12, 16, 26)]}
     if plan:
         today = user_today(user["id"])
-        n = prep.week_number(plan, today)
-        out["currentWeek"] = n
+        out["currentWeek"] = prep.week_number(plan, today)
         progress = prep.week_progress(user["id"], plan, content)
         for w in weeks:
-            a, b = prep.week_dates(plan, w["week"])
-            w["startDate"], w["endDate"] = a.isoformat(), b.isoformat()
             w.update(progress[w["week"]])
         out["readiness"] = prep.readiness(user["id"], plan, today, content)
     return out
 
 
+@router.post("/plan/preview")
+def post_plan_preview(payload: PreviewIn, user: dict = Depends(require_user)) -> dict:
+    """What a timeline would hold, before saving it: counts per track, what it leaves out, and whether the time is
+    enough. Changes nothing."""
+    weeks = payload.timeline_weeks
+    wd, we = prep.default_minutes(weeks)
+    start = payload.start_date or prep.next_monday(user_today(user["id"]))
+    levels = payload.track_levels.as_dict() if payload.track_levels else {}
+    return prep.preview_plan(start, weeks, payload.weekday_minutes or wd, payload.weekend_minutes or we, levels)
+
+
 @router.put("/plan")
 def put_plan(payload: PlanIn, user: dict = Depends(require_user)) -> dict:
-    # interviewDate: absent keeps the saved one, null clears it.
-    extra = {"interview": payload.interview_date} if "interview_date" in payload.model_fields_set else {}
-    start = payload.start_date
-    if payload.interview_date and payload.interview_date <= (start or user_today(user["id"])):
-        raise HTTPException(status_code=400, detail="The interview date must be after the plan starts")
-    return prep.save_plan(user["id"], start, payload.hours_per_week, payload.level, payload.language, **extra)
+    levels = payload.track_levels.as_dict() if payload.track_levels is not None else None
+    return prep.save_plan(user["id"], payload.start_date, payload.timeline_weeks, payload.weekday_minutes,
+                          payload.weekend_minutes, levels, payload.level, payload.language)
 
 
 @router.post("/plan/pause")
@@ -121,10 +153,13 @@ def get_today(user: dict = Depends(require_user)) -> dict:
 
 
 @router.get("/week")
-def get_week(n: int | None = Query(default=None, ge=1, le=prep.PLAN_WEEKS), user: dict = Depends(require_user)) -> dict:
+def get_week(n: int | None = Query(default=None, ge=1, le=30), user: dict = Depends(require_user)) -> dict:
     plan = _plan_or_404(user["id"])
+    last = prep.n_weeks(plan)
     if n is None:
-        n = min(prep.PLAN_WEEKS, max(1, prep.week_number(plan, user_today(user["id"]))))
+        n = min(last, max(1, prep.week_number(plan, user_today(user["id"]))))
+    if n > last:
+        raise HTTPException(status_code=404, detail=f"The plan has {last} weeks")
     return prep.week_view(user["id"], plan, n)
 
 

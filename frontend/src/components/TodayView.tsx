@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, BookOpen, CalendarDays, CheckCircle2, Clock, Dumbbell, NotebookPen, RefreshCw, Sunrise, Target } from "lucide-react";
 import { api, type StreakSummary } from "../api/client";
 import { prepApi, type MistakeTag, type PrepPlanResponse, type PrepProblem, type PrepTask, type PrepToday, type PrepWeek } from "../api/prep";
-import { LogAttemptButton, PRACTICE_KINDS, ProblemRow, TaskRow, day, thisMonday, type TaskActions } from "./PrepParts";
+import { LogAttemptButton, PRACTICE_KINDS, ProblemRow, TaskRow, day, todayIso, type TaskActions } from "./PrepParts";
 import { readLastRead, type LastRead } from "../utils/lastRead";
 import { SurveySheet } from "./SurveySheet";
 import { TodayHighlights } from "./notes/GuideHighlights";
@@ -261,7 +261,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
         <section className="card today-continue has-sheet">
           <SurveySheet seed="blank-sheet" lift={0} hills={0} mark={null} levels={7} />
           <div className="today-kicker">Welcome</div>
-          <h1 className="today-title">Set up your 12-week plan first</h1>
+          <h1 className="today-title">Set up your plan first</h1>
           <p className="today-sub">Pick a start date and your hours a week. Today's session is built from it.</p>
           <div className="today-actions">
             <button className="btn-primary today-cta" onClick={() => actions.onNavigate({ name: "plan" })}>
@@ -343,9 +343,9 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                 {today.state === "not_started" && (
                   <button
                     className="btn-primary today-cta"
-                    onClick={() => void prepApi.savePlan({ startDate: thisMonday() }).then(refresh, () => undefined)}
+                    onClick={() => void prepApi.savePlan({ startDate: todayIso() }).then(refresh, () => undefined)}
                   >
-                    Start this week instead <ArrowRight size={14} aria-hidden />
+                    Start today instead <ArrowRight size={14} aria-hidden />
                   </button>
                 )}
                 <button
@@ -505,7 +505,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
           <section className="card today-side">
             <div className="today-side-head">
               <span>
-                <CalendarDays size={13} aria-hidden /> Week {Math.min(12, Math.max(1, today.week))} of 12
+                <CalendarDays size={13} aria-hidden /> Week {Math.min(today.plan.weeks, Math.max(1, today.week))} of {today.plan.weeks}
               </span>
               <button className="link-btn" onClick={() => actions.onNavigate({ name: "plan" })}>
                 Plan

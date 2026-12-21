@@ -33,9 +33,8 @@ def _source(content: PrepContent, kind: str, sid: str | None) -> tuple[str | Non
         m = _DAY_ID.match(sid)
         if not m:
             return sid, None
-        week, day = int(m.group(1)), int(m.group(2))
-        title = next((d.title for d in content.days(week) if d.day == day), None) if week in content.weeks else None
-        return (f"Week {week}, day {day}: {title}" if title else f"Week {week}, day {day}"), None
+        # Days belong to the learner's own timeline, so the 12-week syllabus cannot name them: the label stays plain.
+        return f"Week {int(m.group(1))}, day {int(m.group(2))}", None
     return None, None
 
 
