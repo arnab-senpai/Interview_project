@@ -563,7 +563,7 @@ def test_every_timeline_keeps_the_essentials_and_fills_by_priority() -> None:
         # Something of a lower priority joins only when every item of the priorities above it did, or the budget ran out.
         top = max(i.priority for i in s.kept)
         assert all(i.priority >= top - 1 for i in s.left_out) or not s.left_out, weeks
-        kept[weeks] = ids
+        kept[weeks] = ids - set(content.condensed)  # short lessons stand in for what short plans leave out
     assert kept[4] <= kept[8] <= kept[12] and len(kept[4]) < len(kept[8]) < len(kept[12])
     assert not _sched(12).left_out and _sched(12).fits  # 3 months at the suggested time: the whole syllabus
     one_month = schedule.summary(content, _sched(4).kept)
@@ -578,7 +578,8 @@ def test_items_keep_the_order_and_never_land_on_rest_days() -> None:
         placed = [i for w in s.weeks for d in w.days for i in d.items]
         assert sorted(i.id for i in placed) == sorted(i.id for i in s.kept)  # every kept item once
         assert all(not d.items for w in s.weeks for d in w.days if d.off or d.catch_up or d.rest)
-        flowing = [i.id for i in placed if not i.long]  # a mock may wait for the weekend; the rest keep their order
+        # A mock may wait for the weekend; the rest keep their order. Short lessons have their own test.
+        flowing = [i.id for i in placed if not i.long and i.id not in content.condensed]
         assert flowing == [x for x in order if x in set(flowing)]
         assert all(d.day >= 6 or not i.long for w in s.weeks for d in w.days for i in d.items if i.kind == "task"
                    and content.tasks[i.id][1].kind == "mock")
@@ -685,3 +686,50 @@ def test_a_key_insight_becomes_one_review_card(client: TestClient) -> None:
     assert card["topicId"] == "dsa-prefix-sums" and card["userMade"] is True
     assert "Subarray Sum Equals K" in card["prompt"] and "seen[s - k]" in card["back"]  # the latest line
     assert "Prefix sums" in card["back"]
+
+
+def test_drills_and_mocks_follow_the_learners_own_timeline(client: TestClient) -> None:
+    """A 1-month plan reaches its patterns much sooner than the 12-week order, and leaves some out: drills and the
+    mock's DSA round draw only from patterns this plan has reached, never from ones it leaves out."""
+    from backend.app.services import prep as prep_service, schedule
+
+    content = load_prep()
+    h, uid = _signup(client, "monther")
+    start = _this_monday() - timedelta(weeks=2)
+    assert client.put("/api/prep/plan", headers=h, json={"startDate": start.isoformat(), "timelineWeeks": 4}).status_code == 200
+    plan = prep_service.get_plan(uid)
+    in_plan = {content.problems[i.id][0].id for i in schedule.for_plan(plan).kept if i.kind == "problem"}
+    left_out = {p.id for p in content.dsa.patterns} - in_plan
+    assert left_out  # a month cannot hold every pattern
+
+    met = prep_service.patterns_met(plan, prep_service.user_today(uid))
+    late_12_week = [p.id for p in content.dsa.patterns if p.id in met and p.week > 3]
+    assert late_12_week  # two weeks into a month covers patterns the 12-week order reaches only after week 3
+
+    s = client.post("/api/prep/drills/sessions", headers=h, json={}).json()
+    assert s["patterns"] == len(met)
+    assert {content.drills[i["itemId"]].pattern for i in s["items"]} <= set(met)
+
+    # The mock sits on its own day in this plan: its pool is what the plan has reached by then.
+    mock_day = prep_service.item_date(plan, content.mock_tasks["mock-1"])
+    by_mock = set(prep_service.patterns_met(plan, max(mock_day, prep_service.user_today(uid))))
+    for _ in range(5):
+        run = client.post("/api/prep/mocks/mock-1/runs", headers=h).json()
+        picked = [r["problem"]["id"] for r in run["rounds"] if r.get("problem")]
+        assert picked and all(content.problems[p][0].id in by_mock - left_out for p in picked)
+
+
+def test_short_plans_get_the_short_lessons_and_full_plans_do_not() -> None:
+    """The two short lessons stand in for the pattern and request-path lessons a short timeline leaves out."""
+    content = load_prep()
+    assert set(content.condensed) == {"s-lld-patterns", "s-hld-tour"} and not check_prep(content)
+    monday = date(2027, 1, 4)
+    month = schedule.build(content, monday, 4, 120, 150)
+    kept = [i.id for i in month.kept]
+    assert {"s-lld-patterns", "s-hld-tour"} <= set(kept)
+    # each one comes before any lesson it condenses that the month still keeps
+    for cid, c in content.condensed.items():
+        assert all(kept.index(cid) < kept.index(t) for t in c.condenses if t in kept)
+    assert not {i.id for i in month.left_out} & set(content.condensed)
+    full = schedule.build(content, monday, 12, 120, 150)
+    assert not {i.id for i in full.kept} & set(content.condensed) and not full.left_out

@@ -110,6 +110,8 @@ export interface PrepProblem {
 export interface PrepTask {
   id: string;
   week: number;
+  /** A short lesson that stands in for several longer ones in short timelines. */
+  short?: boolean;
   track: PrepTrack;
   kind: "study" | "problem" | "design" | "mock" | "check" | "drill";
   title: string;
@@ -524,6 +526,8 @@ export interface DrillSession {
   id: string;
   upToWeek: number;
   taskId: string | null;
+  /** How many patterns the drill draws from: the ones the learner's plan has reached. */
+  patterns?: number;
   items: Array<{ itemId: string; prompt: string; options: DrillOption[] }>;
 }
 export interface DrillAnswer {

@@ -104,6 +104,14 @@ class Task(_Strict):
         return self
 
 
+class CondensedTask(Task):
+    """A short lesson that stands in for several longer ones when a short timeline leaves most of them out. It is not
+    on any day of the 12-week order: the schedule puts it where the first of the lessons it condenses would go, and
+    only when those lessons are mostly left out."""
+    week: int = Field(ge=1, le=12)  # the week of the first lesson it condenses
+    condenses: list[str] = Field(min_length=2)
+
+
 class Week(_Strict):
     week: int = Field(ge=1, le=12)
     phase: str
@@ -133,6 +141,8 @@ class PrepPlan(_Strict):
     defaults: PlanDefaults
     mistake_tags: list[MistakeTag] = Field(alias="mistakeTags")
     weeks: list[Week]
+    # Short lessons for short timelines; see CondensedTask.
+    condensed: list[CondensedTask] = []
 
     @model_validator(mode="after")
     def _weeks_in_order(self) -> "PrepPlan":
@@ -431,7 +441,9 @@ class PrepContent:
         self.mock_tasks = {t.mock_id: t.id for w in plan.weeks for t in w.tasks if t.mock_id}
         self.primers = {g.meta.pattern_id: gid for gid, g in self.guides.items() if g.meta.pattern_id}
         self.problems = {pr.id: (p, pr) for p in dsa.patterns for pr in p.problems}
-        self.tasks = {t.id: (w.week, t) for w in plan.weeks for t in w.tasks}
+        self.tasks: dict[str, tuple[int, Task]] = {t.id: (w.week, t) for w in plan.weeks for t in w.tasks}
+        self.tasks.update({c.id: (c.week, c) for c in plan.condensed})
+        self.condensed = {c.id: c for c in plan.condensed}
         self.weeks = {w.week: w for w in plan.weeks}
         self.curated_days = {w.week: w.days for w in days.weeks} if days else {}
 
@@ -467,7 +479,8 @@ class PrepContent:
                 "designId": t.design_id if t.design_id in self.designs else None,
                 "drillUpToWeek": t.drill_up_to_week if self.drills else None,
                 "mockId": t.mock_id if t.mock_id in self.mocks else None, "link": t.link,
-                "language": t.language or self.plan.defaults.language, "javaReason": t.java_reason}
+                "language": t.language or self.plan.defaults.language, "javaReason": t.java_reason,
+                "short": t.id in self.condensed}
 
 
 def auto_days(content: "PrepContent", n: int) -> list[DayPlan]:
@@ -643,6 +656,21 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
     mixed_target = sum(w.dsa_target for w in content.plan.weeks if w.mixed)
     if mixed_target > stretch:
         errors.append(f"mixed weeks ask for {mixed_target} problems but only {stretch} stretch problems exist")
+    week_tasks = {t.id: (w.week, t) for w in content.plan.weeks for t in w.tasks}
+    for c in content.plan.condensed:
+        if c.id in week_tasks:
+            errors.append(f"condensed {c.id}: id is also a week task")
+        if c.priority != 1:
+            errors.append(f"condensed {c.id}: must be priority 1 (it is what short plans keep)")
+        if c.guide_id and content.guides and c.guide_id not in content.guides:
+            errors.append(f"condensed {c.id}: guide {c.guide_id} does not exist")
+        for tid in c.condenses:
+            if tid not in week_tasks:
+                errors.append(f"condensed {c.id}: condenses unknown task {tid}")
+            elif week_tasks[tid][1].track != c.track:
+                errors.append(f"condensed {c.id}: condenses {tid} from another track")
+        if all(tid in week_tasks for tid in c.condenses) and c.week != min(week_tasks[t][0] for t in c.condenses):
+            errors.append(f"condensed {c.id}: week should be {min(week_tasks[t][0] for t in c.condenses)}")
     patterns = {p.id for p in content.dsa.patterns}
     for gid, g in content.guides.items():
         if g.meta.pattern_id and g.meta.pattern_id not in patterns:

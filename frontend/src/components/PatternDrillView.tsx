@@ -81,7 +81,7 @@ export const PatternDrillView: React.FC<PatternDrillViewProps> = ({ taskId, onBa
         </button>
         <div className="learn-kicker">
           DSA · Recognition drill
-          <span className="prep-dates">Patterns from weeks 1 to {session.upToWeek}</span>
+          <span className="prep-dates">{session.patterns ? `The ${session.patterns} patterns your plan has reached` : `Patterns from weeks 1 to ${session.upToWeek}`}</span>
         </div>
         <h1 className="guide-title">Name the pattern</h1>
         {!summary && (

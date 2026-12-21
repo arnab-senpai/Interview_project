@@ -538,12 +538,17 @@ def week_view(user_id: str, plan: dict[str, Any], n: int, now: datetime | None =
 
 
 def all_tasks(user_id: str, track: str | None = None) -> list[dict[str, Any]]:
-    """Every plan task in week order, with this learner's done state (for the Library's HLD list)."""
+    """Every plan task in week order, short lessons included, with this learner's done state (for the Library's
+    HLD list)."""
     content = get_prep()
     done = _tasks_done(user_id)
     out = []
+    short = {}
+    for c in content.condensed.values():
+        short.setdefault(c.week, []).append(c)
     for w in content.plan.weeks:
-        for t in w.tasks:
+        # A short lesson sits just before the week it condenses lessons from.
+        for t in [*short.get(w.week, []), *w.tasks]:
             if track and t.track != track:
                 continue
             d = done.get(t.id)
@@ -842,13 +847,53 @@ def _drill_answers(user_id: str) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
-def start_drill(user_id: str, up_to_week: int, task_id: str | None, rng: random.Random | None = None) -> dict[str, Any]:
+MIN_DRILL_PATTERNS = 3  # fewer than this and a drill is guessing, not recognising
+
+
+def item_date(plan: dict[str, Any], item_id: str) -> date | None:
+    """The day the learner's plan puts a task or problem on, or None when the plan leaves it out."""
+    for w in schedule.for_plan(plan).weeks:
+        for d in w.days:
+            if any(i.id == item_id for i in d.items):
+                return d.date
+    return None
+
+
+def patterns_met(plan: dict[str, Any], by: date, at_least: int = 0) -> list[str]:
+    """DSA patterns in the learner's own plan whose first problem falls on or before ``by``, in plan order.
+    Patterns the timeline leaves out never count. With ``at_least``, the next patterns in the plan fill up to it."""
+    content = get_prep()
+    order: list[str] = []
+    met: set[str] = set()
+    for w in schedule.for_plan(plan).weeks:
+        for d in w.days:
+            for i in d.items:
+                if i.kind != "problem":
+                    continue
+                pid = content.problems[i.id][0].id
+                if pid not in order:
+                    order.append(pid)
+                if d.date <= by:
+                    met.add(pid)
+    out = [p for p in order if p in met]
+    for p in order:
+        if len(out) >= at_least:
+            break
+        if p not in out:
+            out.append(p)
+    return out
+
+
+def start_drill(user_id: str, up_to_week: int, task_id: str | None, rng: random.Random | None = None,
+                patterns: list[str] | None = None) -> dict[str, Any]:
     """Pick up to 10 items: missed before unseen before answered right, each with the right pattern and 3 others from the same weeks."""
     content = get_prep()
     rng = rng or random.Random()
     titles = {p.id: p.title for p in content.dsa.patterns}
-    eligible = [p.id for p in content.dsa.patterns if p.week <= up_to_week]
-    others = [p.id for p in content.dsa.patterns if p.week > up_to_week]
+    if patterns is None:
+        patterns = [p.id for p in content.dsa.patterns if p.week <= up_to_week]
+    eligible = list(patterns)
+    others = [p.id for p in content.dsa.patterns if p.id not in eligible]
     history: dict[str, list[int]] = {}
     for a in _drill_answers(user_id):
         history.setdefault(a["item_id"], []).append(a["correct"])
@@ -876,7 +921,7 @@ def start_drill(user_id: str, up_to_week: int, task_id: str | None, rng: random.
             "INSERT INTO prep_drill_sessions (id, user_id, up_to_week, items, task_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
             (sid, user_id, up_to_week, json.dumps(out_items), task_id, utc_now_iso()),
         )
-    return {"id": sid, "upToWeek": up_to_week, "taskId": task_id, "items": [
+    return {"id": sid, "upToWeek": up_to_week, "taskId": task_id, "patterns": len(eligible), "items": [
         {"itemId": i["itemId"], "prompt": content.drills[i["itemId"]].prompt,
          "options": [{"id": o, "title": titles[o]} for o in i["options"]]} for i in out_items]}
 
@@ -976,10 +1021,12 @@ def mock_confidence(avg: float) -> Confidence:
     return "solid" if avg >= 3.5 else "ok" if avg >= 2.75 else "shaky"
 
 
-def _pick_problem(user_id: str, up_to_week: int, taken: set[str], rng: random.Random) -> str | None:
+def _pick_problem(user_id: str, up_to_week: int, taken: set[str], rng: random.Random,
+                  patterns: list[str] | None = None) -> str | None:
     content = get_prep()
     attempted = {a["problem_id"] for a in _attempts(user_id)} | taken
-    pool = [pr.id for p in content.dsa.patterns if p.week <= up_to_week for pr in p.problems if pr.difficulty == "medium"]
+    allowed = set(patterns) if patterns is not None else {p.id for p in content.dsa.patterns if p.week <= up_to_week}
+    pool = [pr.id for p in content.dsa.patterns if p.id in allowed for pr in p.problems if pr.difficulty == "medium"]
     fresh = [x for x in pool if x not in attempted]
     choice = fresh or [x for x in pool if x not in taken] or pool
     return rng.choice(choice) if choice else None
@@ -1022,10 +1069,19 @@ def start_mock(user_id: str, mock_id: str, rng: random.Random | None = None, now
     content = get_prep()
     rng = rng or random.Random()
     m = content.mocks[mock_id]
+    # The DSA pool follows the learner's own plan: patterns reached by the mock's day (or today, if later or if
+    # the timeline leaves this mock out). Without a plan, the syllabus week in mocks.yaml decides.
+    plan = get_plan(user_id)
+    patterns = None
+    if plan:
+        today = user_today(user_id, now)
+        task = content.mock_tasks.get(mock_id)
+        on = item_date(plan, task) if task else None
+        patterns = patterns_met(plan, max(on or today, today), at_least=MIN_DRILL_PATTERNS)
     picks: dict[str, str] = {}
     for r in m.rounds:
         if r.kind == "dsa" and r.problems_up_to_week:
-            pick = _pick_problem(user_id, r.problems_up_to_week, set(picks.values()), rng)
+            pick = _pick_problem(user_id, r.problems_up_to_week, set(picks.values()), rng, patterns)
             if pick:
                 picks[r.id] = pick
     rid = uuid.uuid4().hex

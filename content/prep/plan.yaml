@@ -68,7 +68,7 @@ weeks:
       - { id: w3-lld-parking, track: lld, kind: problem, title: "Parking lot", minutes: 90, priority: 1, guideId: lld-parking-lot }
       - { id: w3-hld-lb, track: hld, kind: study, title: "Layer 2: load balancing", minutes: 60, priority: 1, guideId: hld-load-balancing }
       - { id: w3-hld-gateway, track: hld, kind: study, title: "Layer 2: API gateway and rate limiting", minutes: 60, priority: 2, guideId: hld-gateway-rate-limiting }
-      - { id: w3-drill, track: practice, kind: drill, title: "Recognition drill: patterns from weeks 1 to 3", minutes: 15, priority: 2, drillUpToWeek: 3 }
+      - { id: w3-drill, track: practice, kind: drill, title: "Recognition drill: the patterns so far", minutes: 15, priority: 2, drillUpToWeek: 3 }
   - week: 4
     phase: Core
     focus: Trees and BSTs; structural and behavioural patterns; service tier and caching
@@ -92,7 +92,7 @@ weeks:
       - { id: w5-hld-storage, track: hld, kind: study, title: "Layer 5: storage engines and indexes", minutes: 45, priority: 3, guideId: hld-storage-engines }
       - { id: w5-hld-replication, track: hld, kind: study, title: "Layer 5: replication", minutes: 60, priority: 1, guideId: hld-replication }
       - { id: w5-hld-ratelimiter, track: hld, kind: design, title: "Timed design: rate limiter, 45 minutes", minutes: 60, priority: 1, designId: rate-limiter, topicId: distributed-rate-limiter }
-      - { id: w5-cp1, track: practice, kind: check, title: "Checkpoint 1: two unseen mediums from weeks 1 to 5 in 50 minutes, out loud", minutes: 50, priority: 1, link: practice }
+      - { id: w5-cp1, track: practice, kind: check, title: "Checkpoint 1: two unseen mediums from the patterns so far in 50 minutes, out loud", minutes: 50, priority: 1, link: practice }
   - week: 6
     phase: Core
     focus: Backtracking and tries; LLD problems; partitioning and consistency
@@ -170,3 +170,9 @@ weeks:
       - { id: w12-hld-sheets, track: hld, kind: study, title: "Cheat sheets: numbers, components, trade-offs", minutes: 60, priority: 1, topicId: numbers-that-matter }
       - { id: w12-drill, track: practice, kind: drill, title: "Recognition drill: all patterns", minutes: 20, priority: 1, drillUpToWeek: 9 }
       - { id: w12-mock4, track: practice, kind: mock, title: "Mock 4: final full loop", minutes: 180, priority: 1, mockId: mock-4 }
+# Short lessons for short timelines. Each stands in for the lessons it condenses and is kept only when the
+# learner's timeline leaves at least half of their minutes out (backend/app/services/schedule.py). It is on no
+# day of days.yaml: the schedule puts it where the first condensed lesson would go. week = that lesson's week.
+condensed:
+  - { id: s-lld-patterns, week: 3, track: lld, kind: study, title: "LLD patterns in one sitting: factory, builder, decorator, adapter, state and the booking lock", minutes: 45, priority: 1, guideId: lld-patterns-essentials, condenses: [w3-lld-creational, w4-lld-wrappers, w4-lld-state-template, w4-lld-commands-trees, w5-lld-concurrency] }
+  - { id: s-hld-tour, week: 2, track: hld, kind: study, title: "One order, end to end: the request-path tour", minutes: 45, priority: 1, guideId: hld-request-path-tour, condenses: [w2-hld-transport, w3-hld-gateway, w4-hld-service, w5-hld-storage, w6-hld-cap] }

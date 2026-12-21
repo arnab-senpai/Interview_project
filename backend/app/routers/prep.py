@@ -441,10 +441,17 @@ def post_drill(payload: DrillStartIn, user: dict = Depends(require_user)) -> dic
         if not found or not found[1].drill_up_to_week:
             raise HTTPException(status_code=404, detail="Unknown drill task")
         up_to = found[1].drill_up_to_week
+    plan = prep.get_plan(user["id"])
+    if plan and payload.up_to_week is None:
+        # Patterns the learner's own plan has reached: by the drill task's day (or today, if later), else today.
+        today = user_today(user["id"])
+        on = prep.item_date(plan, payload.task_id) if payload.task_id else None
+        by = max(on or today, today)
+        patterns = prep.patterns_met(plan, by, at_least=prep.MIN_DRILL_PATTERNS)
+        week = max(1, min(prep.n_weeks(plan), prep.week_number(plan, by)))
+        return prep.start_drill(user["id"], week, payload.task_id, patterns=patterns)
     if up_to is None:
-        plan = prep.get_plan(user["id"])
-        n = prep.week_number(plan, user_today(user["id"])) if plan else 1
-        up_to = min(9, max(3, n))  # below week 3 there are too few patterns for real choices
+        up_to = 3  # no plan: the first three weeks' patterns
     return prep.start_drill(user["id"], up_to, payload.task_id)
 
 
