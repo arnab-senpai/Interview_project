@@ -132,6 +132,18 @@ def due_items(user_id: str, now: datetime | None = None, limit: int = 20) -> tup
     return out, total
 
 
+DAILY_CAP = 15  # reviews a day at most: a long backlog is spread over the next days instead of shown at once
+
+
+def reviewed_today(user_id: str, now: datetime | None = None) -> int:
+    """Items reviewed since midnight UTC (their schedule moved today and they are no longer new)."""
+    midnight = (now or _now()).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    with get_conn() as conn:
+        row = conn.execute("SELECT COUNT(*) AS n FROM review_items WHERE user_id = ? AND updated_at >= ?"
+                           " AND last_rating <> 'new'", (user_id, midnight)).fetchone()
+    return int(row["n"])
+
+
 def overdue_topics(user_id: str, days: int = 7, now: datetime | None = None) -> set[str]:
     cutoff = ((now or _now()) - timedelta(days=days)).isoformat()
     with get_conn() as conn:

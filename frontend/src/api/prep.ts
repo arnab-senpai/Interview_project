@@ -49,6 +49,8 @@ export interface PrepPlan extends PlanFit {
   language: "python" | "java";
   /** The day a break started; null while the plan runs. */
   pausedOn?: string | null;
+  /** Days a week the learner means to study: the weekly rhythm's goal. */
+  studyDays?: number;
 }
 
 export interface LeftOutItem {
@@ -73,6 +75,8 @@ export interface PlanAnswers {
   trackLevels: TrackLevels;
   level: PrepPlan["level"];
   language: PrepPlan["language"];
+  /** Days a week they mean to study; the weekly rhythm counts against it. */
+  studyDays?: number;
 }
 
 export interface TrackReadiness {
@@ -131,6 +135,9 @@ export interface PrepCard {
   minutes: number;
   problems?: Array<PrepProblem & { why?: string | null }>;
   tasks?: Array<PrepTask & { why: string | null }>;
+  /** Re-solve card only: due re-solves beyond today's two, and the day they would all be cleared. */
+  waiting?: number;
+  clearsOn?: string | null;
 }
 
 /** Where a day stands: behind means a past day with work left, which carries over (nothing is lost). */
@@ -198,6 +205,60 @@ export interface PrepToday {
     days?: Array<{ day: number; label: string; state: PrepDayState; left: number; total: number; catchUp: boolean }>;
   };
   backlog?: { problems: number; tasks: number };
+  /** True when this is the 20-minute version of today. */
+  short?: boolean;
+  rhythm?: PrepRhythm;
+  pace?: PrepPace;
+  welcomeBack?: PrepWelcomeBack | null;
+}
+
+/** Study days this week against the learner's own goal; replaces the daily streak. */
+export interface PrepRhythm {
+  goal: number;
+  thisWeek: number;
+  weeksInARow: number;
+  metThisWeek: boolean;
+}
+
+export type CheckinChoice = "push" | "trim" | "add_time";
+
+export interface PrepCheckinOption {
+  choice: CheckinChoice;
+  weeks: number;
+  endDate: string;
+  weekdayMinutes: number;
+  weekendMinutes: number;
+  drops: PlanCounts;
+  dropsItems: number;
+  adds: number;
+}
+
+export interface PrepPlanChange {
+  id: number;
+  kind: string;
+  createdAt: string;
+  before: Record<string, unknown>;
+}
+
+/** Where the learner is against the suggested pace. Nothing is ever overdue. */
+export interface PrepPace {
+  state: "on_pace" | "ahead" | "a_little_behind" | "behind";
+  lagDays: number;
+  lagItems: number;
+  aheadItems: number;
+  remainingMinutes: number;
+  projectedFinish: string | null;
+  endDate: string;
+  checkin: { weeks: number; newWeek: boolean; options: PrepCheckinOption[] } | null;
+  lastChange: PrepPlanChange | null;
+}
+
+export interface PrepWelcomeBack {
+  daysAway: number;
+  lastActive: string;
+  reviewCards: number;
+  problem: PrepProblem | null;
+  minutes: number;
 }
 
 export interface PrepWeekSummary {
@@ -225,6 +286,8 @@ export interface PrepPlanResponse {
   timelines: Array<{ weeks: number; weekdayMinutes: number; weekendMinutes: number }>;
   currentWeek?: number;
   readiness?: Readiness;
+  pace?: PrepPace;
+  rhythm?: PrepRhythm;
 }
 
 export interface PrepWeek {
@@ -605,7 +668,13 @@ export const prepApi = {
   pause: () => fetchJson<PrepPlan>("/api/prep/plan/pause", { method: "POST" }),
   resume: () => fetchJson<PrepPlan>("/api/prep/plan/resume", { method: "POST" }),
   replan: () => fetchJson<{ plan: PrepPlan; movedWeeks: number; week: number }>("/api/prep/plan/replan", { method: "POST" }),
-  today: () => fetchJson<PrepToday>("/api/prep/today"),
+  today: (short = false) => fetchJson<PrepToday>(`/api/prep/today${short ? "?short=true" : ""}`),
+  checkin: (choice: CheckinChoice | "dismiss") =>
+    fetchJson<{ plan: PrepPlan; change: PrepPlanChange | null }>("/api/prep/plan/checkin", {
+      method: "POST",
+      body: JSON.stringify({ choice }),
+    }),
+  undoPlanChange: () => fetchJson<{ plan: PrepPlan }>("/api/prep/plan/undo", { method: "POST" }),
   week: (n?: number) => fetchJson<PrepWeek>(`/api/prep/week${n ? `?n=${n}` : ""}`),
   dsa: () => fetchJson<PrepDsa>("/api/prep/dsa"),
   tasks: (track?: PrepTrack) => fetchJson<{ tasks: PrepTask[] }>(`/api/prep/tasks${track ? `?track=${track}` : ""}`),

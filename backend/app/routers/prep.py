@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from backend.app.content.exercises import parse_exercises
 from backend.app.content.prep import get_prep
 from backend.app.db.database import record_daily_activity, user_today
-from backend.app.services import prep, shelf
+from backend.app.services import pace, prep, shelf
 from backend.app.services.auth import require_user
 
 JUDGE_HARNESS = Path(__file__).resolve().parents[1] / "content" / "judge_harness.py"
@@ -44,6 +44,8 @@ class PlanIn(BaseModel):
     weekday_minutes: int | None = Field(default=None, alias="weekdayMinutes", ge=15, le=480)
     weekend_minutes: int | None = Field(default=None, alias="weekendMinutes", ge=15, le=480)
     track_levels: TrackLevels | None = Field(default=None, alias="trackLevels")
+    # Days a week the learner means to study: the weekly rhythm's goal.
+    study_days: int | None = Field(default=None, alias="studyDays", ge=1, le=7)
     level: Level | None = None
     language: Literal["python", "java"] | None = None
 
@@ -105,6 +107,8 @@ def get_plan(user: dict = Depends(require_user)) -> dict:
         for w in weeks:
             w.update(progress[w["week"]])
         out["readiness"] = prep.readiness(user["id"], plan, today, content)
+        out["pace"] = pace.pace(user["id"], plan)
+        out["rhythm"] = pace.rhythm(user["id"])
     return out
 
 
@@ -122,8 +126,11 @@ def post_plan_preview(payload: PreviewIn, user: dict = Depends(require_user)) ->
 @router.put("/plan")
 def put_plan(payload: PlanIn, user: dict = Depends(require_user)) -> dict:
     levels = payload.track_levels.as_dict() if payload.track_levels is not None else None
-    return prep.save_plan(user["id"], payload.start_date, payload.timeline_weeks, payload.weekday_minutes,
+    plan = prep.save_plan(user["id"], payload.start_date, payload.timeline_weeks, payload.weekday_minutes,
                           payload.weekend_minutes, levels, payload.level, payload.language)
+    if payload.study_days:
+        pace.set_study_days(user["id"], payload.study_days)
+    return {**plan, "studyDays": pace.study_days_goal(user["id"])}
 
 
 @router.post("/plan/pause")
@@ -148,8 +155,50 @@ def post_replan(user: dict = Depends(require_user)) -> dict:
 
 
 @router.get("/today")
-def get_today(user: dict = Depends(require_user)) -> dict:
-    return prep.plan_today(user["id"], _plan_or_404(user["id"]))
+def get_today(short: bool = False, user: dict = Depends(require_user)) -> dict:
+    """Today's work. ``short=true`` is the 20-minute version, which still counts as a study day. Also where the
+    learner is against the suggested pace (with the check-in when it is due), a welcome back after a long gap, and
+    the weekly rhythm."""
+    plan = _plan_or_404(user["id"])
+    out = prep.plan_today(user["id"], plan, short=short)
+    out["rhythm"] = pace.rhythm(user["id"])
+    if out["state"] == "active":
+        out["pace"] = pace.pace(user["id"], plan)
+        out["welcomeBack"] = pace.welcome_back(user["id"], plan)
+        if out["welcomeBack"]:
+            # One thing at a time: warm up first; the pace check-in waits for the next visit.
+            out["pace"]["checkin"] = None
+    return out
+
+
+class CheckinIn(BaseModel):
+    choice: Literal["push", "trim", "add_time", "dismiss"]
+
+
+@router.post("/plan/checkin")
+def post_checkin(payload: CheckinIn, user: dict = Depends(require_user)) -> dict:
+    """Answer the pace check-in: push the finish, keep it and trim extras, add a little time a day, or dismiss
+    (nothing changes, and the check-in stays away for two weeks). Every change can be undone."""
+    plan = _plan_or_404(user["id"])
+    if plan.get("pausedOn"):
+        raise HTTPException(status_code=409, detail="Resume the plan first")
+    if payload.choice == "dismiss":
+        pace.dismiss_checkin(user["id"])
+        return {"plan": plan, "change": None}
+    try:
+        return pace.apply_checkin(user["id"], payload.choice)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+
+
+@router.post("/plan/undo")
+def post_undo(user: dict = Depends(require_user)) -> dict:
+    """Undo the latest change made from the check-in."""
+    _plan_or_404(user["id"])
+    try:
+        return {"plan": pace.undo_change(user["id"])}
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
 
 
 @router.get("/week")

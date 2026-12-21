@@ -113,6 +113,7 @@ export const PlanSetup: React.FC<PlanSetupProps> = ({ defaults, timelines, curre
   const [levels, setLevels] = useState<TrackLevels>(current?.trackLevels ?? {});
   const [level, setLevel] = useState<PrepPlan["level"]>(current?.level ?? (defaults.level as PrepPlan["level"]) ?? "sde2-senior");
   const [language, setLanguage] = useState<PrepPlan["language"]>(current?.language ?? "python");
+  const [studyDays, setStudyDays] = useState(current?.studyDays ?? 4);
   const [preview, setPreview] = useState<PlanPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -147,7 +148,7 @@ export const PlanSetup: React.FC<PlanSetupProps> = ({ defaults, timelines, curre
     setBusy(true);
     setError(null);
     try {
-      await prepApi.savePlan(answers);
+      await prepApi.savePlan({ ...answers, studyDays });
       onSaved();
     } catch (e) {
       setError((e as Error).message);
@@ -244,6 +245,11 @@ export const PlanSetup: React.FC<PlanSetupProps> = ({ defaults, timelines, curre
           <Chips value={weekend} options={WEEKEND_TIMES} label="Weekend time" render={minutes} onPick={(v) => { setTimeTouched(true); setWeekend(v); }} />
         </div>
         <p className="prep-note">About {minutes(weekly)} a week. Fridays stay free for catching up, so a missed evening never piles up.</p>
+        <div className="setup-time-row">
+          <span className="setup-time-label">Study days a week</span>
+          <Chips value={studyDays} options={[3, 4, 5, 6]} label="Study days a week" render={(v) => String(v)} onPick={setStudyDays} />
+        </div>
+        <p className="prep-note">Your weekly goal. Weeks that meet it count toward your rhythm; there is no daily streak to break.</p>
       </div>
 
       <div className="setup-step">

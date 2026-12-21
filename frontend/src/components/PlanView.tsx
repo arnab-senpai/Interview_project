@@ -11,6 +11,7 @@ import {
   type PrepWeek,
   type PrepWeekSummary,
 } from "../api/prep";
+import { paceLine } from "./PaceCards";
 import { PlanSettingsPanel } from "./PlanSettingsPanel";
 import { PlanSetup } from "./PlanSetup";
 import { ProblemRow, TRACK_LABEL, TaskRow, day, todayIso, type TaskActions } from "./PrepParts";
@@ -441,12 +442,12 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
                   </div>
                   <div className="plan-ready-sub">
                     {r[k].done} of {r[k].total} {k === "dsa" ? "problems" : "tasks"}
-                    {r[k].behind > 0 ? ` · ${r[k].behind} behind` : ""}
                   </div>
                 </li>
               ))}
             </ul>
             <p className="prep-note">How much of the plan you have covered, times how well recent work went.</p>
+            {paceLine(plan.pace) && <p className="prep-note">{paceLine(plan.pace)}</p>}
           </section>
         )}
         {cur === 0 && (
@@ -466,7 +467,7 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
             refresh();
           }}
           onEdit={() => setEditing(true)}
-          behind={Boolean(r && (r.dsa.behind > 0 || r.lld.behind > 0 || r.hld.behind > 0))}
+          lastChange={plan.pace?.lastChange ?? null}
         />
       </aside>
     </div>

@@ -61,7 +61,8 @@ def test_new_account_has_one_plan_card_and_nothing_due(client: TestClient) -> No
     assert first["state"] == "current" and first["stageId"] == "stage-0" and first["stageTitle"].startswith("Stage 0")
     states = {c["number"]: c["state"] for c in today["chapters"]}
     assert "preview" not in states.values() and 6 not in states and 13 not in states and states[9] == "open"
-    assert client.get("/api/review/queue", headers=h).json() == {"due": 0, "items": []}
+    q = client.get("/api/review/queue", headers=h).json()
+    assert (q["due"], q["items"], q["waiting"]) == (0, [], 0)
 
 
 def test_profile_round_trip_enrolls_and_sets_pace(client: TestClient) -> None:

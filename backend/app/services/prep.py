@@ -71,7 +71,7 @@ def _row_plan(row: dict[str, Any], start: date) -> dict[str, Any]:
     return {"planId": row["plan_id"], "startDate": start.isoformat(), "timelineWeeks": weeks,
             "weekdayMinutes": wd, "weekendMinutes": we, "hoursPerWeek": round((5 * wd + 2 * we) / 60, 1),
             "trackLevels": levels, "level": row["level"], "language": row["language"],
-            "pausedOn": row.get("paused_on")}
+            "pausedOn": row.get("paused_on"), "studyDays": int(row.get("study_days") or 4)}
 
 
 def fit_json(plan: dict[str, Any], content: PrepContent | None = None) -> dict[str, Any]:
@@ -541,11 +541,17 @@ def dsa_view(user_id: str, now: datetime | None = None) -> dict[str, Any]:
     }
 
 
-def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
+RESOLVES_PER_DAY = 2  # a backlog of re-solves is spread over the next days, most at risk first
+SHORT_DAY_MINUTES = 20
+RESULT_RISK = {"failed": 0, "solution": 1, "hint": 2, "clean": 3}
+
+
+def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None, short: bool = False) -> dict[str, Any]:
     """Today's work: re-solves first, then this day's tasks and problems from the week's day split, then anything
     earlier days left undone, as far as today's time allows.
 
-    The catch-up day has nothing new: it gathers this week's and earlier weeks' leftovers."""
+    The catch-up day has nothing new: it gathers this week's and earlier weeks' leftovers. ``short`` is the
+    20-minute version of the day (one re-solve or one problem), which still counts as a study day."""
     content = get_prep()
     today = user_today(user_id, now)
     wk = week_number(plan, today)
@@ -567,19 +573,24 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None) 
     left = budget
     cards: list[dict[str, Any]] = []
 
-    due = sorted((r for r in resolves.values() if r["due_on"] and r["due_on"] <= today.isoformat() and not r["retired"]),
-                 key=lambda r: (r["due_on"], r["problem_id"]))
+    due = sorted((r for r in resolves.values() if r["due_on"] and r["due_on"] <= today.isoformat() and not r["retired"]
+                  and r["problem_id"] in content.problems),
+                 key=lambda r: (RESULT_RISK.get(status.get(r["problem_id"], {}).get("lastResult", "clean"), 3),
+                                r["due_on"], r["problem_id"]))
+    clears_on = None
     if due:
-        cap = max(1, (budget // 4) // RESOLVE_MINUTES)
-        pick = due[:cap]
-        problems = [{**content.problem_json(r["problem_id"]), **status.get(r["problem_id"], {})}
-                    for r in pick if r["problem_id"] in content.problems]
-        if problems:
-            mins = RESOLVE_MINUTES * len(problems)
-            cards.append({"kind": "resolve", "title": f"Re-solve {len(problems)} problem{'s' if len(problems) != 1 else ''}",
-                          "reason": f"{len(due)} due from earlier attempts; solve from a blank editor",
-                          "minutes": mins, "problems": problems})
-            left -= mins
+        pick = due[: 1 if short else RESOLVES_PER_DAY]
+        problems = [{**content.problem_json(r["problem_id"]), **status.get(r["problem_id"], {})} for r in pick]
+        rest = len(due) - len(pick)
+        if rest:
+            clears_on = (today + timedelta(days=math.ceil(rest / RESOLVES_PER_DAY))).isoformat()
+        mins = RESOLVE_MINUTES * len(problems)
+        reason = "From earlier attempts, the shakiest first; solve from a blank editor"
+        if rest:
+            reason += f". The other {rest} wait for the next days, {RESOLVES_PER_DAY} a day"
+        cards.append({"kind": "resolve", "title": f"Re-solve {len(problems)} problem{'s' if len(problems) != 1 else ''}",
+                      "reason": reason, "minutes": mins, "problems": problems, "waiting": rest, "clearsOn": clears_on})
+        left -= mins
 
     a, b = week_dates(plan, wk)
     w = sched.week(wk)
@@ -644,7 +655,9 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None) 
     backlog_problems = sum(1 for n in range(1, wk) for pid in sched.week(n).problems if pid not in status)
     overdue = [t for n in range(1, wk) for t in sched.week(n).tasks if t not in done]
     total_items = sum(d["total"] for d in days)
-    return {**base, "state": "active", "isBuffer": bool(todays["catchUp"]), "cards": cards,
+    if short:
+        cards = _short_day(cards)
+    return {**base, "state": "active", "isBuffer": bool(todays["catchUp"]), "cards": cards, "short": short,
             "minutesLeft": max(0, left),
             "day": {"week": wk, "day": k, "label": todays["label"], "title": todays["title"], "level": todays["level"],
                     "note": todays["note"], "catchUp": todays["catchUp"], "startDate": ranges[k - 1][0].isoformat(),
@@ -656,6 +669,22 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None) 
                              "days": [{"day": d["day"], "label": d["label"], "state": d["state"], "left": d["left"],
                                        "total": d["total"], "catchUp": d["catchUp"]} for d in days]},
             "backlog": {"problems": backlog_problems, "tasks": len(overdue)}}
+
+
+def _short_day(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The 20-minute version of today: one re-solve if any is due, else one problem, else the shortest task."""
+    for kind, key in (("resolve", "problems"), ("dsa", "problems")):
+        card = next((c for c in cards if c["kind"] == kind and c.get(key)), None)
+        if card:
+            minutes = RESOLVE_MINUTES if kind == "resolve" else NEW_PROBLEM_MINUTES
+            return [{**card, "title": "Solve 1 problem" if kind == "dsa" else "Re-solve 1 problem", key: card[key][:1],
+                     "minutes": minutes, "reason": "The short version of today: one problem still counts as a study day"}]
+    card = next((c for c in cards if c["kind"] == "tasks" and c.get("tasks")), None)
+    if card:
+        task = min(card["tasks"], key=lambda t: t["minutes"])
+        return [{**card, "tasks": [task], "minutes": task["minutes"],
+                 "reason": "The short version of today: one thing still counts as a study day"}]
+    return []
 
 
 def problem_attempts(user_id: str, problem_id: str) -> list[dict[str, Any]]:
