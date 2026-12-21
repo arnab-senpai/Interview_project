@@ -1,6 +1,6 @@
 # Mock interviews (weeks 6, 9, 11 and 12). Each round runs on its own clock. A DSA round gets a
-# medium LeetCode problem picked when the mock starts: one you have not attempted, from patterns up
-# to problemsUpToWeek. The learner scores every round on the rubric for its kind; a colleague can
+# medium LeetCode problem picked when the mock starts: one you have not attempted, from the patterns
+# your plan has reached by the mock's day (problemsUpToWeek is the fallback without a plan). The learner scores every round on the rubric for its kind; a colleague can
 # score the same rubric from a share link without an account.
 #
 # The four levels follow the usual hiring scale: 1 strong no, 2 no, 3 yes, 4 strong yes.
@@ -25,14 +25,14 @@ mocks:
   - id: mock-1
     week: 6
     title: "Mock 1: DSA and HLD"
-    summary: "Halfway check. One medium problem from weeks 1 to 5 and one design you have not practised, 45 minutes each."
+    summary: "Halfway check. One medium problem from the patterns so far and one design you have not practised, 45 minutes each."
     rounds:
       - { id: dsa, kind: dsa, minutes: 45, problemsUpToWeek: 5, prompt: "Solve the problem picked below on LeetCode in Python. Talk through your approach before coding, and test it by hand before you submit." }
       - { id: hld, kind: hld, minutes: 45, prompt: "Design Pastebin: users paste text and get a link; anyone with the link can read it. Pastes can be up to 10 MB, can expire, and can be private to the owner. About 5 million new pastes a day." }
   - id: mock-2
     week: 9
     title: "Mock 2: LLD and HLD"
-    summary: "One object design in code and one system design, after the LLD and storage weeks."
+    summary: "One object design in code and one system design, after the LLD problems and the storage layer."
     rounds:
       - { id: lld, kind: lld, minutes: 60, prompt: "Design a meeting room booking system for one office in Python: rooms with capacity and equipment, booking and cancelling, finding a free room for a time range and a head count, and recurring weekly meetings. Two people must never hold the same room at the same time." }
       - { id: hld, kind: hld, minutes: 45, prompt: "Design a leaderboard for a mobile game with 50 million daily players: scores update after every match, players see the global top 100 and their own rank and neighbours, and seasons reset each month." }

@@ -44,6 +44,7 @@ function hldGroups(tasks: PrepTask[]): Array<{ title: string; tasks: PrepTask[] 
   for (const t of tasks) {
     const layer = /^Layer (\d+):/.exec(t.title);
     if (t.kind === "design") add("Timed designs", t);
+    else if (t.short) add("Basics", t);
     else if (layer) add(`Layer ${layer[1]}`, t);
     else if (t.week <= 1) add("Basics", t);
     else add("Patterns and cheat sheets", t);

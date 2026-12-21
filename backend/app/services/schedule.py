@@ -182,6 +182,19 @@ def spine(content: PrepContent) -> list[Item]:
     return out
 
 
+def _condensed_items(content: PrepContent, order: list[Item]) -> list[tuple[int, Item]]:
+    """Each short lesson with the spine position of the first lesson it condenses (it goes just before it)."""
+    at = {i.id: n for n, i in enumerate(order)}
+    out = []
+    for c in content.condensed.values():
+        first = min((at[t] for t in c.condenses if t in at), default=None)
+        if first is None:
+            continue
+        ref = order[first]
+        out.append((first, Item("task", c.id, c.minutes, c.priority, c.track, ref.source_week, ref.source_day)))
+    return out
+
+
 def _skippable(content: PrepContent, item: Item, levels: dict[str, str]) -> bool:
     """Basics a learner comfortable with the track can skip. Essentials are never skipped."""
     if item.priority == 1 and item.kind == "problem":
@@ -365,12 +378,24 @@ def build(content: PrepContent, start: date, weeks: int, weekday_minutes: int, w
     skip_ids = {i.id for i in skipped}
     pool = [i for i in all_items if i.id not in skip_ids]
 
+    # Short lessons are reserved up front, then kept only where the timeline leaves out most of what they condense.
+    condensed = _condensed_items(content, all_items)
     keep = {i.id for i in pool if i.priority == 1}
-    used = sum(i.cost for i in pool if i.priority == 1)
+    used = sum(i.cost for i in pool if i.priority == 1) + sum(i.cost for _, i in condensed)
     for p in (2, 3, 4):
         used, full = _fill(pool, p, keep, used, budget)
         if full:
             break
+    minutes = {i.id: i.minutes for i in pool}
+    extra: dict[int, list[Item]] = {}
+    for pos, item in condensed:
+        own = [t for t in content.condensed[item.id].condenses if t in minutes]
+        missing = sum(minutes[t] for t in own if t not in keep)
+        if own and missing * 2 >= sum(minutes[t] for t in own):
+            extra.setdefault(pos, []).append(item)
+            keep.add(item.id)
+    if extra:
+        pool = [x for n, i in enumerate(all_items) for x in (*extra.get(n, []), i) if x.id not in skip_ids]
     kept = [i for i in pool if i.id in keep]
     left_out = [i for i in pool if i.id not in keep]
     need = sum(i.cost for i in kept)
