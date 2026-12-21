@@ -239,7 +239,38 @@ def present_user_card(user_id: str, item: dict[str, Any], guide_title: Any) -> d
         q, a = pairs[int(idx)]
         where = guide_title(note["sourceId"]) if note["sourceKind"] == "guide" and note["sourceId"] else (note["title"] or "a note")
         return {**base, "topicId": note["sourceId"] or key, "chapterTitle": f"Your question · {where}", "prompt": q, "back": a}
+    if ref.startswith("ki:"):
+        return present_insight_card(user_id, ref[3:], base)
     return None
+
+
+# ---------------------------------------------------------------- key insights from solved problems
+
+
+def enroll_insight(user_id: str, problem_id: str, topic_id: str, now: datetime | None = None) -> bool:
+    """One recall card per DSA problem, made the first time an attempt carries a "one line to remember".
+    The card always shows the latest such line, so a better insight on a re-solve updates it."""
+    with get_conn() as conn:
+        return _enroll(conn, user_id, f"ki:{problem_id}", topic_id, now or datetime.now(timezone.utc))
+
+
+def present_insight_card(user_id: str, problem_id: str, base: dict[str, Any]) -> dict[str, Any] | None:
+    from backend.app.content.prep import get_prep  # content loads lazily; keeps this module free of it at import
+
+    content = get_prep()
+    if problem_id not in content.problems:
+        return None
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT note FROM prep_attempts WHERE user_id = ? AND problem_id = ? AND note IS NOT NULL AND note <> ''"
+            " ORDER BY created_at DESC LIMIT 1", (user_id, problem_id)).fetchone()
+    if not row:
+        return None
+    pattern, pr = content.problems[problem_id]
+    return {**base, "topicId": content.primers.get(pattern.id) or pattern.id,
+            "chapterTitle": f"Your key insight · {pattern.title}",
+            "prompt": f"{pr.title}: what is the one idea that solves it?",
+            "back": f"{row['note']}\n\n**Pattern:** {pattern.title}"}
 
 
 # ---------------------------------------------------------------- a few back each day

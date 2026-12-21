@@ -33,7 +33,7 @@ def _guide_title(guide_id: str) -> str:
 
 
 def _user_made(item_ref: str) -> bool:
-    return item_ref.startswith(("hl:", "nq:"))
+    return item_ref.startswith(("hl:", "nq:", "ki:"))
 
 
 def present(item: dict[str, Any], user_id: str | None = None) -> dict[str, Any] | None:

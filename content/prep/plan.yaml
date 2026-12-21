@@ -52,12 +52,15 @@ weeks:
       - { id: w2-lld-vending, track: lld, kind: problem, title: "Vending machine", minutes: 75, guideId: lld-vending-machine }
       - { id: w2-hld-dns-cdn, track: hld, kind: study, title: "Layer 1: DNS and CDN", minutes: 60, guideId: hld-dns-cdn }
       - { id: w2-hld-transport, track: hld, kind: study, title: "Layer 1: HTTP, long polling, SSE and WebSockets", minutes: 60, guideId: hld-realtime-transport }
+      - { id: w2-dsa-python, track: practice, kind: study, title: "Python for interviews: the toolbox, costs and traps", minutes: 30, guideId: dsa-python-for-interviews }
+      - { id: w2-cp0, track: practice, kind: check, title: "Checkpoint 0: three easy problems in 45 minutes, no hints", minutes: 45, link: practice }
   - week: 3
     phase: Foundations
-    focus: Binary search and linked lists; creational patterns; the entry layer
-    dsaTarget: 10
+    focus: Prefix sums, binary search and linked lists; recursion; creational patterns; the entry layer
+    dsaTarget: 12
     tasks:
       - { id: w3-lld-creational, track: lld, kind: study, title: "Creational patterns: factory, builder, singleton", minutes: 60, guideId: lld-creational-patterns }
+      - { id: w3-dsa-recursion, track: practice, kind: study, title: "Recursion before lists and trees: trust the smaller call", minutes: 30, guideId: dsa-recursion }
       - { id: w3-lld-strategy-observer, track: lld, kind: study, title: "Strategy and Observer", minutes: 45, guideId: lld-strategy-observer }
       - { id: w3-lld-parking, track: lld, kind: problem, title: "Parking lot", minutes: 90, guideId: lld-parking-lot }
       - { id: w3-hld-lb, track: hld, kind: study, title: "Layer 2: load balancing", minutes: 60, guideId: hld-load-balancing }
@@ -86,6 +89,7 @@ weeks:
       - { id: w5-hld-storage, track: hld, kind: study, title: "Layer 5: storage engines and indexes", minutes: 45, guideId: hld-storage-engines }
       - { id: w5-hld-replication, track: hld, kind: study, title: "Layer 5: replication", minutes: 60, guideId: hld-replication }
       - { id: w5-hld-ratelimiter, track: hld, kind: design, title: "Timed design: rate limiter, 45 minutes", minutes: 60, designId: rate-limiter, topicId: distributed-rate-limiter }
+      - { id: w5-cp1, track: practice, kind: check, title: "Checkpoint 1: two unseen mediums from weeks 1 to 5 in 50 minutes, out loud", minutes: 50, link: practice }
   - week: 6
     phase: Core
     focus: Backtracking and tries; LLD problems; partitioning and consistency
@@ -107,6 +111,7 @@ weeks:
       - { id: w7-hld-outbox, track: hld, kind: study, title: "Layer 6: outbox and change data capture", minutes: 45, guideId: hld-outbox-cdc }
       - { id: w7-hld-kv, track: hld, kind: design, title: "Timed design: key-value store, 45 minutes", minutes: 60, designId: key-value-store, topicId: consistent-hashing }
       - { id: w7-hld-feed, track: hld, kind: design, title: "Timed design: news feed, 45 minutes", minutes: 60, designId: news-feed, topicId: news-feed }
+      - { id: w7-cp2, track: practice, kind: check, title: "Checkpoint 2: one unseen tree or graph medium in 25 minutes; BFS, topological sort and union-find from memory", minutes: 45, link: practice }
   - week: 8
     phase: Depth
     focus: Shortest paths and 1-D DP; reliability; scaling patterns
@@ -140,6 +145,7 @@ weeks:
       - { id: w10-hld-video, track: hld, kind: design, title: "Timed design: video streaming", minutes: 60, designId: video-streaming, topicId: video-streaming }
       - { id: w10-hld-dropbox, track: hld, kind: design, title: "Timed design: file sync (Dropbox)", minutes: 60, designId: file-sync }
       - { id: w10-hld-tickets, track: hld, kind: design, title: "Timed design: ticket booking under a flash sale", minutes: 60, designId: ticket-booking, topicId: ticketmaster-flash-sale }
+      - { id: w10-cp3, track: practice, kind: check, title: "Checkpoint 3: one unseen DP medium in 30 minutes; Dijkstra and a memoised DP from memory", minutes: 45, link: practice }
   - week: 11
     phase: Interview mode
     focus: Mixed timed sets; case studies; full loop with a colleague

@@ -47,8 +47,8 @@ def _at(day: date) -> datetime:
 def test_content_is_consistent() -> None:
     content = load_prep()
     assert check_prep(content) == []
-    assert len(content.dsa.patterns) == 19
-    assert sum(w.dsa_target for w in content.plan.weeks) == 122
+    assert len(content.dsa.patterns) == 21
+    assert sum(w.dsa_target for w in content.plan.weeks) == 124
     java = [t for _, t in content.tasks.values() if t.language == "java"]
     assert java and all(t.java_reason for t in java)
     assert content.plan.defaults.language == "python"
@@ -61,6 +61,11 @@ def test_resolve_rule() -> None:
     assert prep.next_resolve("clean", True, 0) == (14, 1)
     assert prep.next_resolve("clean", False, 0) == (7, 1)
     assert prep.next_resolve("clean", False, 1) == (None, 2)
+    # Once helped: the second clean re-solve comes back in 21 days, and only the third clean retires it.
+    assert prep.next_resolve("clean", False, 0, helped=True) == (7, 1)
+    assert prep.next_resolve("clean", False, 1, helped=True) == (21, 2)
+    assert prep.next_resolve("clean", False, 2, helped=True) == (None, 3)
+    assert prep.next_resolve("hint", False, 2, helped=True) == (3, 0)
 
 
 def test_plan_defaults_start_next_monday_and_wait(client: TestClient) -> None:
@@ -217,21 +222,23 @@ def test_attempts_schedule_resolves_and_feed_readiness(client: TestClient) -> No
     assert body["kind"] == "new" and body["nextDueOn"] == (today + timedelta(days=1)).isoformat()
     again = client.post("/api/prep/problems/two-sum/attempts", headers=h, json={"minutes": 9, "result": "clean"}).json()
     assert again["kind"] == "resolve" and again["nextDueOn"] == (today + timedelta(days=7)).isoformat()
-    last = client.post("/api/prep/problems/two-sum/attempts", headers=h, json={"minutes": 7, "result": "clean"}).json()
+    late = client.post("/api/prep/problems/two-sum/attempts", headers=h, json={"minutes": 7, "result": "clean"}).json()
+    assert late["retired"] is False and late["nextDueOn"] == (today + timedelta(days=21)).isoformat()
+    last = client.post("/api/prep/problems/two-sum/attempts", headers=h, json={"minutes": 6, "result": "clean"}).json()
     assert last["retired"] is True and last["nextDueOn"] is None
     client.post("/api/prep/problems/valid-anagram/attempts", headers=h, json={"minutes": 10, "result": "hint"})
 
     hist = client.get("/api/prep/problems/two-sum/attempts", headers=h).json()["attempts"]
-    assert [a["result"] for a in hist] == ["failed", "clean", "clean"]
+    assert [a["result"] for a in hist] == ["failed", "clean", "clean", "clean"]
     dsa = client.get("/api/prep/dsa", headers=h).json()
     assert dsa["mistakes"] == [{"id": "edge-case", "label": "Missed an edge case", "count": 1}]
     two_sum = next(p for pat in dsa["patterns"] for p in pat["problems"] if p["id"] == "two-sum")
-    assert two_sum["attempts"] == 3 and two_sum["retired"] is True
+    assert two_sum["attempts"] == 4 and two_sum["retired"] is True
 
     plan = client.get("/api/prep/plan", headers=h).json()
     r = plan["readiness"]["dsa"]
-    assert r["done"] == 2 and r["total"] == 122
-    assert r["quality"] == pytest.approx((0 + 1 + 1 + 0.6) / 4, abs=1e-3)
+    assert r["done"] == 2 and r["total"] == 124
+    assert r["quality"] == pytest.approx((0 + 1 + 1 + 1 + 0.6) / 5, abs=1e-3)
     week = client.get("/api/prep/week", headers=h).json()
     assert week["week"] == 1 and week["dsa"]["done"] == 2 and week["dsa"]["target"] == 8
 
@@ -282,7 +289,8 @@ def test_guides_load_and_their_code_runs(client: TestClient) -> None:
             "hld-dns-cdn", "hld-realtime-transport", "hld-load-balancing",
             "hld-gateway-rate-limiting", "hld-retries-idempotency", "hld-sql-transactions",
             "hld-storage-engines", "hld-replication", "hld-sharding", "hld-consistent-hashing",
-            "hld-queues-streams", "hld-outbox-cdc", "hld-sagas", "hld-distributed-locks"} <= set(content.guides)
+            "hld-queues-streams", "hld-outbox-cdc", "hld-sagas", "hld-distributed-locks",
+            "dsa-python-for-interviews", "dsa-recursion", "dsa-prefix-sums"} <= set(content.guides)
     for gid, g in content.guides.items():
         mod = types.ModuleType(f"guide_{gid.replace('-', '_')}")
         sys.modules[mod.__name__] = mod  # dataclasses look their module up by name
@@ -611,3 +619,25 @@ def test_lesson_blocks_are_checked() -> None:
     assert any("must be last" in e for e in check_lesson("g", late, is_lesson=True))
     missing = check_lesson("g", "## Only\n\ntext\n", is_lesson=True)
     assert len([e for e in missing if "needs at least one" in e]) == 3 and any("Interview notes" in e for e in missing)
+
+
+def test_a_key_insight_becomes_one_review_card(client: TestClient) -> None:
+    h, uid = _signup(client, "insight")
+    client.put("/api/prep/plan", headers=h, json={"startDate": _this_monday().isoformat()})
+    out = client.post("/api/prep/problems/subarray-sum-equals-k/attempts", headers=h,
+                      json={"minutes": 30, "result": "hint", "note": "dict of running totals; negatives break a window"}).json()
+    assert out["insightCard"] is True
+    again = client.post("/api/prep/problems/subarray-sum-equals-k/attempts", headers=h,
+                        json={"minutes": 20, "result": "clean", "note": "count seen[s - k] before adding s"}).json()
+    assert again["insightCard"] is False  # one card per problem
+    silent = client.post("/api/prep/problems/two-sum/attempts", headers=h, json={"minutes": 10, "result": "clean"}).json()
+    assert silent["insightCard"] is False
+
+    from backend.app.routers.review import present
+    from backend.app.services import review
+
+    item = review.get_item(uid, "ki:subarray-sum-equals-k")
+    card = present(item, uid)
+    assert card["topicId"] == "dsa-prefix-sums" and card["userMade"] is True
+    assert "Subarray Sum Equals K" in card["prompt"] and "seen[s - k]" in card["back"]  # the latest line
+    assert "Prefix sums" in card["back"]
