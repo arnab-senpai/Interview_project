@@ -26,7 +26,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({ onNavigate, onOpenGu
     } catch (e) {
       setError((e as Error).message);
     }
-    api.getReviewQueue(1).then((q) => setReviewDue(q.due), () => setReviewDue(0));
+    api.getReviewQueue(1).then((q) => setReviewDue(Math.min(q.due, Math.max(0, q.dailyCap - q.reviewedToday))), () => setReviewDue(0));
     prepApi.drillStats().then(setDrills, () => setDrills(null));
     prepApi.mocks().then((m) => setMocks(m.mocks), () => setMocks([]));
   }, []);

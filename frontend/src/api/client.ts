@@ -462,7 +462,8 @@ export const api = {
   getProfile: () => fetchJson<LearnerProfile>("/api/me/profile"),
   saveProfile: (payload: Partial<{ goals: Goal[]; startLevel: StartLevel; interviewDate: string; hoursPerWeek: number; timezone: string; clearInterviewDate: boolean }>) =>
     fetchJson<LearnerProfile>("/api/me/profile", { method: "PUT", body: JSON.stringify(payload) }),
-  getReviewQueue: (limit = 20) => fetchJson<{ due: number; items: ReviewItem[] }>(`/api/review/queue?limit=${limit}`),
+  getReviewQueue: (limit = 20) =>
+    fetchJson<{ due: number; items: ReviewItem[]; dailyCap: number; reviewedToday: number; waiting: number; clearsInDays: number }>(`/api/review/queue?limit=${limit}`),
   /** itemRef looks like "topic:block", so it is encoded for the path. */
   answerReviewItem: (itemRef: string, choice: number) =>
     fetchJson<{ itemRef: string; correct: boolean; correctIndex: number; explanation: string | null; nextDueAt: string }>(

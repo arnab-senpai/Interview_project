@@ -181,7 +181,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
         </div>
       ) : tab === "hld" ? (
         <div className="library-body">
-          <p className="library-intro">The HLD part of your 12-week plan: the basics, then the system one layer at a time, then timed designs.</p>
+          <p className="library-intro">The HLD part of the syllabus: the basics, then the system one layer at a time, then timed designs.</p>
           {hldGroups(hld ?? []).map((g) => (
             <div key={g.title} className="library-group">
               <h2 className="library-group-title">{g.title}</h2>

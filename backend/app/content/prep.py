@@ -37,14 +37,27 @@ class Problem(_Strict):
     title: str
     difficulty: Difficulty
     tier: Tier
+    # In every plan, however short: the few problems per essential pattern that a 1-month plan keeps.
+    essential: bool = False
 
 
 class Pattern(_Strict):
     id: str
     title: str
     week: int = Field(ge=1, le=12)
+    # 1: in every plan; 2: from about 2 months; 3: the full syllabus (see backend/app/services/schedule.py).
+    priority: int = Field(ge=1, le=3)
     signal: str
     problems: list[Problem] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _essentials(self) -> "Pattern":
+        for pr in self.problems:
+            if pr.essential and (pr.tier != "core" or self.priority != 1):
+                raise ValueError(f"problem {pr.id}: only core problems of a priority-1 pattern can be essential")
+        if self.priority == 1 and not any(pr.essential for pr in self.problems):
+            raise ValueError(f"pattern {self.id}: a priority-1 pattern needs at least one essential problem")
+        return self
 
 
 class DsaCatalog(_Strict):
@@ -70,6 +83,10 @@ class Task(_Strict):
     kind: TaskKind
     title: str
     minutes: int = Field(ge=5, le=300)
+    # Which plans include it: 1 every plan, 2 from about 2 months, 3 the full 3-month syllabus, 4 longer plans only.
+    priority: int = Field(ge=1, le=4)
+    # A basic a learner who says they are comfortable with the track can skip.
+    basics: bool = False
     topic_id: str | None = Field(default=None, alias="topicId")
     guide_id: str | None = Field(default=None, alias="guideId")
     design_id: str | None = Field(default=None, alias="designId")

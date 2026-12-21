@@ -192,10 +192,12 @@ export const ReviewView: React.FC<ReviewViewProps> = ({ all, topicFilter, topicT
       ) : queue.length === 0 ? (
         <div className="card review-empty">
           <CheckCircle2 size={20} style={{ color: "var(--success)" }} aria-hidden />
-          <b>{due > 0 && topicFilter ? "Nothing due from this chapter" : "Nothing to review right now"}</b>
+          <b>{due > 0 && topicFilter ? "Nothing due from this chapter" : due > 0 ? "Done for today" : "Nothing to review right now"}</b>
           <p>
             {due > 0 && topicFilter
               ? `There ${due === 1 ? "is 1 card" : `are ${due} cards`} due from other chapters.`
+              : due > 0
+              ? "That's today's share of cards. The rest come back over the next days, a few at a time, so no day gets heavy."
               : "When you finish a chapter, its key points come back here as a few cards over the next days. Nothing to do until then."}
           </p>
           <div className="review-empty-actions">

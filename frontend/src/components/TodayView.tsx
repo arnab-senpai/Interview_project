@@ -2,9 +2,10 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { NotesSheetButton } from "./notes/NotesSheetButton";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, BookOpen, CalendarDays, CheckCircle2, Clock, Dumbbell, NotebookPen, RefreshCw, Sunrise, Target } from "lucide-react";
-import { api, type StreakSummary } from "../api/client";
+import { api } from "../api/client";
+import { CheckinCard, RhythmCard, ShortDayToggle, WelcomeBackCard, paceLine } from "./PaceCards";
 import { prepApi, type MistakeTag, type PrepPlanResponse, type PrepProblem, type PrepTask, type PrepToday, type PrepWeek } from "../api/prep";
-import { LogAttemptButton, PRACTICE_KINDS, ProblemRow, TaskRow, day, thisMonday, type TaskActions } from "./PrepParts";
+import { LogAttemptButton, PRACTICE_KINDS, ProblemRow, TaskRow, day, todayIso, type TaskActions } from "./PrepParts";
 import { readLastRead, type LastRead } from "../utils/lastRead";
 import { SurveySheet } from "./SurveySheet";
 import { TodayHighlights } from "./notes/GuideHighlights";
@@ -172,14 +173,14 @@ function ContinueCard({
   );
 }
 
-function BlockSection({ id, minutes, done, children, empty, seed }: { id: BlockId; minutes: number; done: boolean; children?: React.ReactNode; empty: string; seed: string }) {
+function BlockSection({ id, minutes, done, children, empty, seed, skipped = false }: { id: BlockId; minutes: number; done: boolean; children?: React.ReactNode; empty: string; seed: string; skipped?: boolean }) {
   const Icon = BLOCK_ICON[id];
   return (
     <motion.section layout="position" id={`block-${id}`} className="card today-block" data-done={done} aria-labelledby={`block-${id}-title`}>
       <header className="today-block-head">
         <Icon size={15} aria-hidden className="today-block-icon" />
         <h2 id={`block-${id}-title`}>{BLOCK_LABEL[id]}</h2>
-        <span className="today-block-min">{done ? "Done" : minutes ? `${minutes} min` : ""}</span>
+        <span className="today-block-min">{done ? (skipped ? "" : "Done") : minutes ? `${minutes} min` : ""}</span>
       </header>
       {done ? (
         <>
@@ -208,7 +209,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
   const [week, setWeek] = useState<PrepWeek | null>(null);
   const [tags, setTags] = useState<MistakeTag[]>([]);
   const [reviewDue, setReviewDue] = useState(0);
-  const [streak, setStreak] = useState<StreakSummary | null>(null);
+  const [short, setShort] = useState(false);
   const [lastRead, setLastRead] = useState<LastRead | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -218,17 +219,16 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
       setPlan(p);
       setLastRead(readLastRead());
       if (!p.plan) return;
-      const [t, d] = await Promise.all([prepApi.today(), prepApi.dsa()]);
+      const [t, d] = await Promise.all([prepApi.today(short), prepApi.dsa()]);
       setToday(t);
       setTags(d.mistakeTags);
       // Before the start date, week 1 doubles as a warm-up list.
       if (t.state === "active" || t.state === "not_started") prepApi.week(t.state === "active" ? t.week : 1).then(setWeek, () => setWeek(null));
-      api.getReviewQueue(1).then((q) => setReviewDue(q.due), () => setReviewDue(0));
-      api.getStreak().then(setStreak, () => setStreak(null));
+      api.getReviewQueue(1).then((q) => setReviewDue(Math.min(q.due, Math.max(0, q.dailyCap - q.reviewedToday))), () => setReviewDue(0));
     } catch (e) {
       setError((e as Error).message);
     }
-  }, []);
+  }, [short]);
 
   useEffect(() => {
     void load();
@@ -239,6 +239,8 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
   const parts = useMemo(() => {
     const cards = today?.cards ?? [];
     const warmProblems = cards.find((c) => c.kind === "resolve")?.problems ?? [];
+    const resolveCard = cards.find((c) => c.kind === "resolve");
+    const warmWaiting = resolveCard?.waiting ? { n: resolveCard.waiting, clearsOn: resolveCard.clearsOn ?? null } : null;
     const newProblems = cards.find((c) => c.kind === "dsa")?.problems ?? [];
     const newReason = cards.find((c) => c.kind === "dsa")?.reason ?? "";
     const tasks = (cards.find((c) => c.kind === "tasks")?.tasks ?? []) as TodayTask[];
@@ -249,7 +251,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
       .filter((d) => d.day > todayDay && !d.catchUp && d.left > 0)
       .slice(0, 2)
       .map((d) => ({ label: d.label, title: d.title, left: d.left, minutes: d.minutes }));
-    return { warmProblems, newProblems, newReason, learn, practiceTasks, upNext };
+    return { warmProblems, warmWaiting, newProblems, newReason, learn, practiceTasks, upNext };
   }, [today, week]);
 
   if (error) return <div className="learn-home"><p className="prep-error">{error}</p></div>;
@@ -261,7 +263,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
         <section className="card today-continue has-sheet">
           <SurveySheet seed="blank-sheet" lift={0} hills={0} mark={null} levels={7} />
           <div className="today-kicker">Welcome</div>
-          <h1 className="today-title">Set up your 12-week plan first</h1>
+          <h1 className="today-title">Set up your plan first</h1>
           <p className="today-sub">Pick a start date and your hours a week. Today's session is built from it.</p>
           <div className="today-actions">
             <button className="btn-primary today-cta" onClick={() => actions.onNavigate({ name: "plan" })}>
@@ -274,7 +276,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
   }
   if (!today) return <div className="learn-home"><div className="learn-loading">Loading today…</div></div>;
 
-  const { warmProblems, newProblems, newReason, learn, practiceTasks, upNext } = parts;
+  const { warmProblems, warmWaiting, newProblems, newReason, learn, practiceTasks, upNext } = parts;
   const warmMin = warmProblems.length * 20 + (reviewDue > 0 ? 10 : 0);
   const learnMin = learn.reduce((s, t) => s + t.minutes, 0);
   const practiseMin = newProblems.length * 25 + practiceTasks.reduce((s, t) => s + t.minutes, 0);
@@ -290,11 +292,11 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
   const todayIdx = (new Date(`${today.date}T12:00:00`).getDay() + 6) % 7;
   const bufferIdx = ((plan.defaults.bufferWeekday ?? 4) + 7) % 7;
   // The sheet for today: same seed all day, terrain rises with readiness, one hill per streak day,
-  // and the accent line sits at this week's task progress.
+  // one hill per study day this week, and the accent line sits at this week's task progress.
   const sheet = {
     seed: `${plan.plan.startDate}:${today.date}`,
     lift: (r.dsa.readiness + r.lld.readiness + r.hld.readiness) / 300,
-    hills: streak?.currentStreak ?? 0,
+    hills: today.rhythm?.thisWeek ?? 0,
     mark: wp && wp.tasksTotal ? wp.tasksDone / wp.tasksTotal : 0,
   };
 
@@ -302,6 +304,16 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
     <div className="learn-home today">
       <div className="today-grid">
         <div className="today-main">
+          {today.state === "active" && today.pace?.checkin && <CheckinCard pace={today.pace} onChanged={refresh} />}
+          {today.state === "active" && today.welcomeBack && (
+            <WelcomeBackCard wb={today.welcomeBack} onReview={() => actions.onNavigate({ name: "review" })}>
+              {today.welcomeBack.problem && (
+                <Rows>
+                  <ProblemRow p={today.welcomeBack.problem} tags={tags} onLogged={refresh} note="One you solved before: a warm start" />
+                </Rows>
+              )}
+            </WelcomeBackCard>
+          )}
           {today.state === "active" ? (
             <ContinueCard
               today={today}
@@ -325,7 +337,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                   ? `Your plan starts ${day(today.startsOn)}`
                   : today.state === "paused"
                   ? `Paused since ${day(today.pausedOn)}`
-                  : "All twelve weeks are done"}
+                  : "Your plan is done"}
               </h1>
               <p className="today-sub">
                 {today.state === "not_started"
@@ -343,9 +355,9 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                 {today.state === "not_started" && (
                   <button
                     className="btn-primary today-cta"
-                    onClick={() => void prepApi.savePlan({ startDate: thisMonday() }).then(refresh, () => undefined)}
+                    onClick={() => void prepApi.savePlan({ startDate: todayIso() }).then(refresh, () => undefined)}
                   >
-                    Start this week instead <ArrowRight size={14} aria-hidden />
+                    Start today instead <ArrowRight size={14} aria-hidden />
                   </button>
                 )}
                 <button
@@ -402,26 +414,33 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
 
           {today.state === "active" && (
             <>
+              <ShortDayToggle short={short} onToggle={() => setShort((v) => !v)} />
               <nav className="today-blocks" aria-label="Session blocks">
                 {blocks.map((b) => {
                   const Icon = BLOCK_ICON[b.id];
                   return (
                     <button key={b.id} className="today-blk" data-done={b.done} data-now={b.id === now} onClick={() => scrollToBlock(b.id)}>
                       <span className="today-blk-name">
-                        {b.done ? <CheckCircle2 size={14} aria-hidden /> : <Icon size={14} aria-hidden />} {BLOCK_LABEL[b.id]}
+                        {b.done && !today.short ? <CheckCircle2 size={14} aria-hidden /> : <Icon size={14} aria-hidden />} {BLOCK_LABEL[b.id]}
                       </span>
-                      <span className="today-blk-sub">{b.done ? "Done" : b.id === now ? `${b.minutes} min · now` : `${b.minutes} min`}</span>
+                      <span className="today-blk-sub">{b.done ? (today.short ? "Not today" : "Done") : b.id === now ? `${b.minutes} min · now` : `${b.minutes} min`}</span>
                     </button>
                   );
                 })}
               </nav>
 
-              <BlockSection id="warm" seed={today.date} minutes={warmMin} done={blocks[0].done} empty="Nothing due. Your earlier work is holding.">
+              <BlockSection id="warm" seed={today.date} skipped={today.short} minutes={warmMin} done={blocks[0].done} empty={today.short ? "Not in the 20-minute version." : "Nothing due. Your earlier work is holding."}>
                 <Rows>
                   {warmProblems.map((p) => (
                     <ProblemRow key={p.id} p={p} tags={tags} onLogged={refresh} note="Re-solve from a blank editor" />
                   ))}
                 </Rows>
+                {warmWaiting && (
+                  <p className="today-note">
+                    Two re-solves a day keeps this short. {warmWaiting.n} more {warmWaiting.n === 1 ? "waits" : "wait"} their turn
+                    {warmWaiting.clearsOn ? ` and will be through by ${day(warmWaiting.clearsOn)}` : ""}.
+                  </p>
+                )}
                 {reviewDue > 0 && (
                   <div className="today-inline">
                     <RefreshCw size={14} aria-hidden />
@@ -435,7 +454,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                 )}
               </BlockSection>
 
-              <BlockSection id="learn" seed={today.date} minutes={learnMin} done={blocks[1].done} empty="Reading for today is done.">
+              <BlockSection id="learn" seed={today.date} skipped={today.short} minutes={learnMin} done={blocks[1].done} empty={today.short ? "Not in the 20-minute version." : "Reading for today is done."}>
                 <Rows>
                   {learn.map((t) => (
                     <TaskRow key={t.id} t={t} onChanged={refresh} actions={actions} />
@@ -443,7 +462,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                 </Rows>
               </BlockSection>
 
-              <BlockSection id="practise" seed={today.date} minutes={practiseMin} done={blocks[2].done} empty="Practice for today is done.">
+              <BlockSection id="practise" seed={today.date} skipped={today.short} minutes={practiseMin} done={blocks[2].done} empty={today.short ? "Not in the 20-minute version." : "Practice for today is done."}>
                 {newProblems.length > 0 && <p className="today-note">{newReason}</p>}
                 <Rows>
                   {newProblems.map((p) => (
@@ -505,7 +524,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
           <section className="card today-side">
             <div className="today-side-head">
               <span>
-                <CalendarDays size={13} aria-hidden /> Week {Math.min(12, Math.max(1, today.week))} of 12
+                <CalendarDays size={13} aria-hidden /> Week {Math.min(today.plan.weeks, Math.max(1, today.week))} of {today.plan.weeks}
               </span>
               <button className="link-btn" onClick={() => actions.onNavigate({ name: "plan" })}>
                 Plan
@@ -550,28 +569,10 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                 <span className="today-meter-num">{r[k].readiness}%</span>
               </div>
             ))}
-            {(["dsa", "lld", "hld"] as const).some((k) => r[k].behind > 0) && (
-              <p className="today-side-line">
-                Behind:{" "}
-                {(["dsa", "lld", "hld"] as const)
-                  .filter((k) => r[k].behind > 0)
-                  .map((k) => `${k.toUpperCase()} ${r[k].behind}`)
-                  .join(", ")}
-              </p>
-            )}
+            {paceLine(today.pace) && <p className="today-side-line">{paceLine(today.pace)}</p>}
           </section>
 
-          {streak && (
-            <section className="card today-side">
-              <div className="today-side-head">
-                <span>Streak</span>
-                <span className="today-side-dim">best {streak.longestStreak}</span>
-              </div>
-              <div className="today-streak">
-                {streak.currentStreak > 0 ? `${streak.currentStreak} day${streak.currentStreak === 1 ? "" : "s"} running` : "Start one today"}
-              </div>
-            </section>
-          )}
+          {today.rhythm && <RhythmCard rhythm={today.rhythm} />}
 
           {upNext.length > 0 && (
             <section className="card today-side">
@@ -596,7 +597,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
             plan={{ ...plan.plan, pausedOn: today.state === "paused" ? today.pausedOn ?? null : plan.plan.pausedOn }}
             onChanged={refresh}
             onEdit={() => actions.onNavigate({ name: "plan", edit: true })}
-            behind={(["dsa", "lld", "hld"] as const).some((k) => r[k].behind > 0)}
+            lastChange={today.pace?.lastChange ?? null}
           />
         </aside>
       </div>

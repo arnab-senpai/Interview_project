@@ -1,22 +1,28 @@
 import React, { useState } from "react";
 import { toast } from "sonner";
-import { prepApi, type PrepPlan } from "../api/prep";
+import { prepApi, type PrepPlan, type PrepPlanChange } from "../api/prep";
 import { day } from "./PrepParts";
 
 interface PlanSettingsPanelProps {
   plan: PrepPlan;
   /** Called after a pause, resume or replan, so the screen reloads the plan. */
   onChanged: () => void;
-  /** Open the plan editor (start date, hours a week, level, language). */
+  /** Open the plan editor (timeline, start, daily time, where you stand, level, language). */
   onEdit?: () => void;
-  /** Weeks of unfinished work before the current week; shows "Catch up" when above zero. */
-  behind?: boolean;
+  /** The latest change made from the pace check-in, which can be undone. */
+  lastChange?: PrepPlanChange | null;
 }
 
 const LANGUAGE: Record<PrepPlan["language"], string> = { python: "Python", java: "Java" };
 
-/** The plan's settings and controls: edit, take a break and resume, and replan to catch up. */
-export const PlanSettingsPanel: React.FC<PlanSettingsPanelProps> = ({ plan, onChanged, onEdit, behind = true }) => {
+function mins(m: number): string {
+  if (m < 60) return `${m} min`;
+  const h = m / 60;
+  return `${Number.isInteger(h) ? h : h.toFixed(1)} h`;
+}
+
+/** The plan's settings and controls: edit, take a break and resume, and undo the last check-in change. */
+export const PlanSettingsPanel: React.FC<PlanSettingsPanelProps> = ({ plan, onChanged, onEdit, lastChange = null }) => {
   const [busy, setBusy] = useState(false);
   const paused = Boolean(plan.pausedOn);
 
@@ -42,12 +48,10 @@ export const PlanSettingsPanel: React.FC<PlanSettingsPanelProps> = ({ plan, onCh
       const p = await prepApi.resume();
       return `Welcome back. The plan now ends ${day(p.endDate)}.`;
     });
-  const replan = () =>
+  const undo = () =>
     run(async () => {
-      const r = await prepApi.replan();
-      return r.movedWeeks
-        ? `Replanned: week ${r.week} starts this week and the plan ends ${day(r.plan.endDate)}.`
-        : "Nothing to catch up: earlier weeks are done.";
+      const r = await prepApi.undoPlanChange();
+      return `Undone. The plan ends ${day(r.plan.endDate)} again.`;
     });
 
   return (
@@ -61,18 +65,19 @@ export const PlanSettingsPanel: React.FC<PlanSettingsPanelProps> = ({ plan, onCh
         )}
       </div>
       <p className="today-side-line">
-        {day(plan.startDate)} to {day(plan.endDate)} · {plan.hoursPerWeek} h a week · {LANGUAGE[plan.language]}
+        {plan.timelineWeeks}-week plan · {day(plan.startDate)} to {day(plan.endDate)}
       </p>
       <p className="today-side-line">
-        {plan.weeks && plan.weeks !== 12 ? `${plan.weeks} weeks at your hours` : "12 weeks"}
-        {plan.interviewDate ? ` · interview ${day(plan.interviewDate)}` : ""}
+        {mins(plan.weekdayMinutes)} on weekdays, {mins(plan.weekendMinutes)} at weekends · {LANGUAGE[plan.language]}
       </p>
-      {Boolean(plan.problemsCut) && (
-        <p className="today-side-line">Dropped {plan.problemsCut} stretch problems to finish before the interview.</p>
+      {plan.leftOut?.minutes > 0 && (
+        <p className="today-side-line">
+          Leaves out {plan.leftOut.problems} problems and {plan.leftOut.lldLessons + plan.leftOut.lldProblems + plan.leftOut.hldLessons + plan.leftOut.designs} lessons and designs, all still in the Library.
+        </p>
       )}
       {plan.fits === false && (
         <p className="today-side-line" data-tone="warn">
-          This needs about {plan.hoursNeeded} h a week to finish in time. Add hours or move the date.
+          The essentials need about {mins(plan.weekdayMinutesNeeded)} on a weekday at this length. Go at your pace, or give it more weeks.
         </p>
       )}
       {paused && <p className="today-side-line">On a break since {day(plan.pausedOn!)}. Your week stays put until you resume.</p>}
@@ -86,9 +91,9 @@ export const PlanSettingsPanel: React.FC<PlanSettingsPanelProps> = ({ plan, onCh
             <button className="btn-secondary" onClick={() => void pause()} disabled={busy}>
               Take a break
             </button>
-            {behind && (
-              <button className="btn-secondary" onClick={() => void replan()} disabled={busy} title="Make the earliest unfinished week this week">
-                Replan to catch up
+            {lastChange && (
+              <button className="btn-secondary" onClick={() => void undo()} disabled={busy} title={`Changed ${day(lastChange.createdAt.slice(0, 10))}`}>
+                Undo last plan change
               </button>
             )}
           </>

@@ -65,9 +65,15 @@ def present(item: dict[str, Any], user_id: str | None = None) -> dict[str, Any] 
 
 @router.get("/review/queue")
 def get_queue(limit: int = Query(default=20, ge=1, le=100), user: dict = Depends(require_user)) -> dict:
-    items, due = review.due_items(user["id"], limit=limit)
+    """Due items, at most DAILY_CAP a day: a backlog after a break is spread over the next days, and the answer says
+    when it clears instead of how big it is."""
+    done = review.reviewed_today(user["id"])
+    room = max(0, review.DAILY_CAP - done)
+    items, due = review.due_items(user["id"], limit=min(limit, room)) if room else ([], review.due_items(user["id"], limit=1)[1])
     shown = [p for p in (present(i) for i in items) if p]
-    return {"due": due, "items": shown}
+    later = max(0, due - room)
+    return {"due": due, "items": shown, "dailyCap": review.DAILY_CAP, "reviewedToday": done,
+            "waiting": later, "clearsInDays": -(-later // review.DAILY_CAP)}
 
 
 class AnswerIn(BaseModel):

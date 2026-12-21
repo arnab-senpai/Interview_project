@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.content.prep import check_prep, load_prep
-from backend.app.services import prep
+from backend.app.services import prep, schedule
 
 
 @pytest.fixture()
@@ -82,10 +82,14 @@ def test_plan_defaults_start_next_monday_and_wait(client: TestClient) -> None:
         assert today["state"] == "not_started" and today["cards"] == []
 
 
-def test_start_date_snaps_to_monday(client: TestClient) -> None:
+def test_mid_week_start_adds_a_short_first_week(client: TestClient) -> None:
     h, _ = _signup(client, "snapper")
-    plan = client.put("/api/prep/plan", headers=h, json={"startDate": "2026-12-17", "hoursPerWeek": 10}).json()
-    assert plan["startDate"] == "2026-12-14" and plan["hoursPerWeek"] == 10
+    plan = client.put("/api/prep/plan", headers=h, json={"startDate": "2026-12-17", "timelineWeeks": 4}).json()
+    assert plan["startDate"] == "2026-12-17" and plan["shortFirstWeek"] and plan["weeks"] == 5
+    assert plan["endDate"] == "2027-01-17"  # Monday 14 Dec + 5 weeks, ending on a Sunday
+    week = client.get("/api/prep/week?n=1", headers=h).json()
+    assert [d["state"] for d in week["days"][:3]] == ["off"] * 3 and all(d["total"] == 0 for d in week["days"][:3])
+    assert week["short"] and client.get("/api/prep/week?n=6", headers=h).status_code == 404
 
 
 def test_week_one_monday_plan(client: TestClient) -> None:
@@ -98,7 +102,7 @@ def test_week_one_monday_plan(client: TestClient) -> None:
     assert today["day"]["day"] == 1 and today["day"]["label"] == "Mon" and not today["day"]["catchUp"]
     content = prep.get_prep()
     day1 = content.days(1)[0]
-    # Today is exactly day 1 of the week's split: its problems and its tasks, nothing from later days.
+    # 3 months at the suggested time is the designed pace: today is exactly day 1 of the hand-made split: its problems and its tasks, nothing from later days.
     dsa = next(c for c in today["cards"] if c["kind"] == "dsa")
     assert [p["id"] for p in dsa["problems"]] == day1.problems
     assert dsa["problems"][0]["url"].startswith("https://leetcode.com/problems/")
@@ -133,8 +137,8 @@ def test_missed_day_carries_over_and_catch_up_day_gathers(client: TestClient) ->
     assert tuesday["day"]["day"] == 2 and tuesday["day"]["carried"] == len(w2[0].tasks) + len(w2[0].problems)
     # Carried work fits beside today's own as far as today's minutes allow; the rest waits, counted.
     assert 0 <= tuesday["day"]["carriedShown"] <= tuesday["day"]["carried"]
-    # With room to spare (40 h a week), all of Monday's leftovers join Tuesday, labelled.
-    client.put("/api/prep/plan", headers=h, json={"hoursPerWeek": 40})
+    # With room to spare (5 hours a day; the plan keeps the same days), all of Monday's leftovers join Tuesday.
+    client.put("/api/prep/plan", headers=h, json={"weekdayMinutes": 300, "weekendMinutes": 300, "timelineWeeks": 12})
     roomy = prep.plan_today(uid, prep.get_plan(uid), now=_at(monday + timedelta(days=8)))
     assert roomy["day"]["carriedShown"] == roomy["day"]["carried"]
     whys = [i.get("why") for c in roomy["cards"] for i in c.get("problems", []) + c.get("tasks", [])]
@@ -167,24 +171,6 @@ def test_done_day_offers_the_next_one(client: TestClient) -> None:
     assert week["days"][0]["left"] == 0 and week["days"][0]["state"] in ("today", "done")
     tiles = client.get("/api/prep/plan", headers=h).json()["weeks"]
     assert tiles[0]["done"] == len(day1.tasks) + len(day1.problems) and tiles[0]["total"] > tiles[0]["done"]
-
-
-def test_trimmed_week_drops_problems_from_the_end() -> None:
-    content = prep.get_prep()
-    n = next(w.week for w in content.plan.weeks if w.mixed)
-    full = [p for d in prep.week_days(None, n, content) for p in d["problems"]]
-    plan = {"dsaTargets": {n: len(full) - 2}}
-    cut = [p for d in prep.week_days(plan, n, content) for p in d["problems"]]
-    assert cut == full[:-2]
-
-
-def test_stretched_stage_spreads_days(client: TestClient) -> None:
-    plan = {"startDate": "2027-01-04", "totalDays": 7 * 18, "dsaTargets": {}}
-    ranges = prep.day_ranges(plan, 1)
-    a, b = prep.week_dates(plan, 1)
-    assert ranges[0][0] == a and ranges[-1][1] == b and len(ranges) == 7
-    assert all(r[0] <= r[1] for r in ranges)
-    assert prep.day_number(plan, 1, b) == 7
 
 
 def test_days_yaml_is_checked(tmp_path: Path) -> None:
@@ -561,42 +547,100 @@ def test_replan_moves_the_first_unfinished_week_to_this_week(client: TestClient)
     assert again["movedWeeks"] == 0
 
 
-def test_layout_stretches_for_few_hours_and_trims_for_a_near_interview() -> None:
-    start = date(2027, 1, 4)
-    designed = prep.layout(start, 15, None)
-    assert designed["totalDays"] == 84 and designed["problemsCut"] == 0 and designed["fits"]
-    slow = prep.layout(start, 8, None)
-    assert 84 < slow["totalDays"] <= 168 and slow["fits"]
-    soon = prep.layout(start, 15, start + timedelta(weeks=8))
-    assert soon["totalDays"] == 56 and soon["problemsCut"] > 0
-    content = load_prep()
-    for w in content.plan.weeks:  # only the mixed weeks' stretch problems are ever cut
-        assert soon["dsaTargets"][w.week] == w.dsa_target or w.mixed
-    assert not prep.layout(start, 5, start + timedelta(weeks=5))["fits"]
+def _sched(weeks: int, weekday: int = 120, weekend: int = 150, levels: dict | None = None,
+           start: date = date(2027, 1, 4)) -> schedule.Schedule:
+    return schedule.build(prep.get_prep(), start, weeks, weekday, weekend, levels or {})
 
 
-def test_stretched_stages_cover_every_day_once() -> None:
-    plan = {"startDate": "2027-01-04", "totalDays": 133}
+def test_every_timeline_keeps_the_essentials_and_fills_by_priority() -> None:
+    content = prep.get_prep()
+    essentials = {i.id for i in schedule.spine(content) if i.priority == 1}
+    kept = {}
+    for weeks in (3, 4, 6, 8, 12, 16, 26):
+        s = _sched(weeks)
+        ids = {i.id for i in s.kept}
+        assert essentials <= ids, weeks
+        # Something of a lower priority joins only when every item of the priorities above it did, or the budget ran out.
+        top = max(i.priority for i in s.kept)
+        assert all(i.priority >= top - 1 for i in s.left_out) or not s.left_out, weeks
+        kept[weeks] = ids
+    assert kept[4] <= kept[8] <= kept[12] and len(kept[4]) < len(kept[8]) < len(kept[12])
+    assert not _sched(12).left_out and _sched(12).fits  # 3 months at the suggested time: the whole syllabus
+    one_month = schedule.summary(content, _sched(4).kept)
+    assert one_month["patterns"] == 12 and 40 <= one_month["problems"] <= 50 and one_month["mocks"] == 2
+
+
+def test_items_keep_the_order_and_never_land_on_rest_days() -> None:
+    content = prep.get_prep()
+    order = [i.id for i in schedule.spine(content)]
+    for weeks, wd, we in ((4, 120, 150), (5, 60, 90), (8, 90, 120), (9, 120, 150), (20, 60, 90)):
+        s = _sched(weeks, wd, we, start=date(2027, 1, 6))
+        placed = [i for w in s.weeks for d in w.days for i in d.items]
+        assert sorted(i.id for i in placed) == sorted(i.id for i in s.kept)  # every kept item once
+        assert all(not d.items for w in s.weeks for d in w.days if d.off or d.catch_up or d.rest)
+        flowing = [i.id for i in placed if not i.long]  # a mock may wait for the weekend; the rest keep their order
+        assert flowing == [x for x in order if x in set(flowing)]
+        assert all(d.day >= 6 or not i.long for w in s.weeks for d in w.days for i in d.items if i.kind == "task"
+                   and content.tasks[i.id][1].kind == "mock")
+
+
+def test_days_carry_about_the_time_the_learner_has() -> None:
+    for weeks, wd, we in ((4, 120, 150), (8, 90, 120), (16, 60, 90)):
+        s = _sched(weeks, wd, we)
+        biggest = max(i.cost for i in s.kept)
+        for w in s.weeks:
+            for d in w.days:
+                load = sum(i.cost for i in d.items if not i.long)
+                assert load <= d.minutes * max(1.0, s.need_minutes / s.budget_minutes) + biggest, (weeks, d.date, load)
+
+
+def test_too_little_time_keeps_the_essentials_and_says_what_would_fit() -> None:
+    s = _sched(3, 30, 30)
+    assert not s.fits and s.weekday_minutes_needed > 30
+    assert all(i.priority == 1 for i in s.kept) and {i.priority for i in s.left_out} >= {2, 3}
+
+
+def test_comfortable_tracks_skip_their_basics() -> None:
+    s = _sched(8, levels={"lld": "comfortable", "dsa": "comfortable"})
+    skipped = {i.id for i in s.skipped}
+    assert "w1-lld-oop" in skipped and "w1-hld-growth" not in skipped
+    assert "two-sum" not in skipped and "contains-duplicate" in skipped  # essentials are never skipped
+    assert not skipped & {i.id for i in s.kept}
+
+
+def test_twelve_weeks_at_the_suggested_time_is_the_hand_made_split() -> None:
+    content = prep.get_prep()
+    s = _sched(12)
+    for w in s.weeks:
+        for d, src in zip(w.days, content.days(w.week)):
+            assert d.tasks == [t for t in src.tasks] and d.problems == list(src.problems) and d.title == src.title
+
+
+def test_weeks_cover_every_day_once() -> None:
+    plan = {"startDate": "2027-01-06", "timelineWeeks": 5, "weekdayMinutes": 90, "weekendMinutes": 120}
     seen = []
-    for n in range(1, 13):
+    for n in range(1, prep.n_weeks(plan) + 1):
         a, b = prep.week_dates(plan, n)
-        assert prep.week_number(plan, a) == n and prep.week_number(plan, b) == n
+        assert b - a == timedelta(days=6) and prep.week_number(plan, b) == n
         seen.append((a, b))
-    assert all(seen[i][1] + timedelta(days=1) == seen[i + 1][0] for i in range(11))
-    assert (seen[-1][1] - seen[0][0]).days + 1 == 133
+    assert all(seen[i][1] + timedelta(days=1) == seen[i + 1][0] for i in range(len(seen) - 1))
+    assert prep.week_number(plan, date(2027, 1, 5)) == 0 and prep.week_number(plan, date(2027, 1, 6)) == 1
+    assert prep.week_number(plan, seen[-1][1] + timedelta(days=1)) == len(seen) + 1
 
 
-def test_interview_date_is_saved_kept_and_cleared(client: TestClient) -> None:
-    h, _ = _signup(client, "interviewee")
-    start = _this_monday()
-    p = client.put("/api/prep/plan", headers=h, json={"startDate": start.isoformat(), "interviewDate": (start + timedelta(weeks=9)).isoformat()}).json()
-    assert p["interviewDate"] and p["totalDays"] == 63 and p["problemsCut"] > 0
-    p = client.put("/api/prep/plan", headers=h, json={"hoursPerWeek": 20}).json()
-    assert p["interviewDate"] and p["hoursPerWeek"] == 20
-    p = client.put("/api/prep/plan", headers=h, json={"interviewDate": None}).json()
-    assert p["interviewDate"] is None and p["totalDays"] == 84
-    bad = client.put("/api/prep/plan", headers=h, json={"startDate": start.isoformat(), "interviewDate": start.isoformat()})
-    assert bad.status_code == 400
+def test_preview_shows_what_a_timeline_holds_and_there_is_no_interview_date(client: TestClient) -> None:
+    h, _ = _signup(client, "previewer")
+    out = client.post("/api/prep/plan/preview", headers=h, json={"timelineWeeks": 4}).json()
+    assert 40 <= out["includes"]["problems"] <= 50 and out["fits"] and out["weekdayMinutes"] == 120
+    assert any(x["kind"] == "problems" and x["wholePattern"] for x in out["leftOutItems"])
+    assert client.get("/api/prep/plan", headers=h).json()["plan"] is None  # a preview saves nothing
+    tight = client.post("/api/prep/plan/preview", headers=h,
+                        json={"timelineWeeks": 4, "weekdayMinutes": 30, "weekendMinutes": 30}).json()
+    assert not tight["fits"] and tight["weekdayMinutesNeeded"] > 30
+    p = client.put("/api/prep/plan", headers=h, json={"timelineWeeks": 8, "interviewDate": "2027-03-01"}).json()
+    assert p["timelineWeeks"] == 8 and "interviewDate" not in p
+    timelines = client.get("/api/prep/plan", headers=h).json()["timelines"]
+    assert [t["weeks"] for t in timelines] == [4, 8, 12, 16, 26]
 
 
 def test_lesson_blocks_are_checked() -> None:

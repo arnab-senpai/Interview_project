@@ -119,13 +119,24 @@ Every content and progress route requires sign-in; a missing or invalid token re
 
 Reviewers flag problems with the flag button on lesson steps, lenses, case study sections, flashcards and quizzes. Reports land in the `content_feedback` table with the content version they were made against.
 
-## The 12-week plan (Plan tab)
+## The plan (Plan tab)
 
-The Plan tab is the home page: a dated 12-week path across DSA, LLD and HLD.
+The Plan tab is the home page: a dated path across DSA, LLD and HLD that fits the learner's timeline. Setup asks how long
+they want to prepare (1, 2, 3, 4 or 6 months, or 3 to 26 weeks), when they start (any day; a start after Monday adds a
+short first week), their time on a usual weekday and weekend day, and optionally where they stand per track. There is no
+interview date.
 
-- `content/prep/plan.yaml`: the weeks, their focus, the weekly DSA target and the LLD, HLD and practice tasks. Tasks default to Python; a task that uses Java must say why in `javaReason`.
-- `content/prep/dsa.yaml`: 19 patterns in study order with LeetCode problems (ids are LeetCode slugs). `core` problems are each week's target; `stretch` problems feed the mixed weeks 10 to 12.
-- API under `/api/prep`: `PUT /plan`, `GET /today`, `GET /week?n=`, `GET /dsa`, `POST /problems/{id}/attempts`, `PUT /tasks/{id}`.
+- `backend/app/services/schedule.py` fits the syllabus: the 12-week day order in `days.yaml` is the spine; every task and
+  problem has a priority (1 in every plan, 2 from about 2 months, 3 the full syllabus, 4 longer plans only). Priority 1
+  always joins; lower priorities join in spine order, every track trimmed evenly, while the time lasts. The kept items
+  are laid on the days in proportion to each day's time; mocks wait for a weekend; Fridays and the last day carry no new
+  work. The whole syllabus in 12 weeks from a Monday keeps the hand-made days exactly. A track marked comfortable skips
+  its `basics: true` tasks and easy non-essential problems.
+- `POST /api/prep/plan/preview` says what a timeline holds and leaves out before anything is saved.
+
+- `content/prep/plan.yaml`: the 12 syllabus weeks, their focus, the weekly DSA target and the LLD, HLD and practice tasks, each with a `priority`. Tasks default to Python; a task that uses Java must say why in `javaReason`.
+- `content/prep/dsa.yaml`: 19 patterns in study order with LeetCode problems (ids are LeetCode slugs), each pattern with a `priority` and its `essential: true` problems. `core` problems are each week's target; `stretch` problems feed the mixed weeks 10 to 12.
+- API under `/api/prep`: `PUT /plan` (`timelineWeeks`, `startDate`, `weekdayMinutes`, `weekendMinutes`, `trackLevels`), `POST /plan/preview`, `GET /today`, `GET /week?n=`, `GET /dsa`, `POST /problems/{id}/attempts`, `PUT /tasks/{id}`.
 - Re-solves: failed or read the solution comes back in 1 day, a hint in 3, a clean first solve in 14, a clean re-solve in 7; two clean in a row retires the problem.
 - `content/prep/guides/*.md`: pattern primers, LLD chapters and LLD problems, with front matter (`id`, `track`, `kind`, `minutes`, `summary`, `sources`, `lastVerified`). Every Python block runs in the tests. Tasks link to them with `guideId`.
 - `content/prep/scenes/*.yaml`: concept scenes, step-through animations of objects messaging each other (cast on a small grid, steps that show, link, send a call, set a field, light code lines, and ask one predict question). A guide places one with a fenced block whose language is `scene` and whose only line is the scene id; the lint checks every step against the cast and the code.
