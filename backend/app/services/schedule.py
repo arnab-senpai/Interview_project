@@ -188,7 +188,9 @@ def _skippable(content: PrepContent, item: Item, levels: dict[str, str]) -> bool
         return False
     if item.kind == "task":
         t = content.tasks[item.id][1]
-        return t.basics and levels.get(t.track) == "comfortable"
+        # DSA foundations (Python, recursion) live on the practice track but follow the DSA level.
+        track = "dsa" if t.track == "practice" and (t.guide_id or "").startswith("dsa-") else t.track
+        return t.basics and levels.get(track) == "comfortable"
     _, pr = content.problems[item.id]
     return levels.get("dsa") == "comfortable" and pr.difficulty == "easy" and not pr.essential
 

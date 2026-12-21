@@ -285,3 +285,37 @@ items:
   prompt: Rotate an n by n matrix 90 degrees clockwise in place.
   why: 'Index arithmetic: transpose, then reverse each row.'
   problem: rotate-image
+- id: ps-range
+  pattern: prefix-sums
+  prompt: An array never changes, and you will be asked for the sum between two indexes thousands of times.
+  why: 'Build running totals once; each query is prefix[j + 1] - prefix[i], O(1).'
+  problem: range-sum-query-immutable
+- id: ps-count-k
+  pattern: prefix-sums
+  prompt: Count the contiguous subarrays whose sum is exactly k. The numbers can be negative.
+  why: 'Negatives break a sliding window. Keep a dict of running totals seen; add seen[s - k] at each step.'
+  problem: subarray-sum-equals-k
+- id: ps-balance
+  pattern: prefix-sums
+  prompt: In an array of 0s and 1s, find the longest contiguous part with as many 0s as 1s.
+  why: 'Count 0 as -1, so the question becomes "longest subarray with sum 0": store the first index of each running total.'
+  problem: contiguous-array
+- id: ps-vs-window
+  pattern: prefix-sums
+  prompt: Find the shortest contiguous subarray with sum at least k, where all numbers are positive. Now the same with negatives allowed. Which pattern for each?
+  why: 'All positive: a sliding window works, because growing the window only raises the sum. With negatives that breaks, so you need running totals (plus a monotonic deque for the shortest).'
+- id: ds-getrandom
+  pattern: design-structures
+  prompt: Build a set that supports insert, remove and "return a random member", each in O(1) on average.
+  why: 'A list for random access plus a dict from value to its index; remove by swapping with the last element and popping.'
+  problem: insert-delete-getrandom-o1
+- id: ds-calendar
+  pattern: design-structures
+  prompt: Build a booking class that accepts an event [start, end) only if it overlaps no event booked so far.
+  why: 'Keep bookings sorted by start and check the neighbours with bisect; a sweep of +1/-1 events answers the double-booking follow-up.'
+  problem: my-calendar-i
+- id: ds-lfu
+  pattern: design-structures
+  prompt: Build a cache of fixed size that evicts the least frequently used key, and among ties the least recently used, with get and put in O(1).
+  why: 'A dict from key to (value, count), a dict from count to an ordered dict of keys, and the current minimum count.'
+  problem: lfu-cache

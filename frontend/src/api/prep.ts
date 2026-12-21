@@ -332,6 +332,7 @@ export interface AttemptLogged {
   result: PrepResult;
   nextDueOn: string | null;
   retired: boolean;
+  insightCard?: boolean;
 }
 
 export type ShelfType = "paper" | "article" | "postmortem" | "reference";

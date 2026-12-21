@@ -117,6 +117,25 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
       {tab === "dsa" ? (
         <div className="library-body">
           <p className="library-intro">Every pattern in the plan, in the order you meet it. Open a primer to read the templates and the problems that use them.</p>
+          {(() => {
+            const basics = (guides ?? []).filter((g) => g.track === "dsa" && !g.patternId);
+            if (basics.length === 0) return null;
+            return (
+              <div className="library-group">
+                <h2 className="library-group-title">Foundations</h2>
+                <div className="library-grid">
+                  {basics.map((g) => (
+                    <button key={g.id} className="library-card" onClick={() => onOpenGuide(g.id)}>
+                      <span className="library-card-title">{g.title}</span>
+                      <span className="library-card-sig">{g.summary}</span>
+                      <span className="library-card-meta">{g.minutes} min · Python</span>
+                    </button>
+                  ))}
+                </div>
+                <h2 className="library-group-title">Patterns</h2>
+              </div>
+            );
+          })()}
           <div className="library-grid">
             {(dsa?.patterns ?? []).map((p) => {
               const solved = p.problems.filter((x) => x.attempts).length;

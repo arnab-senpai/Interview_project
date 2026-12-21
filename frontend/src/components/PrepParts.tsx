@@ -64,7 +64,8 @@ function AttemptForm({ problem, tags, onSaved }: { problem: PrepProblem; tags: M
     try {
       const r = await prepApi.logAttempt(problem.id, { minutes, result, mistake: mistake || null, note: note || null });
       toast.success(problem.title, {
-        description: r.retired ? "Retired: two clean re-solves in a row." : `Logged. Back for a re-solve on ${day(r.nextDueOn)}.`,
+        description: (r.retired ? "Retired: clean re-solves in a row, after a real gap." : `Logged. Back for a re-solve on ${day(r.nextDueOn)}.`)
+          + (r.insightCard ? " Your key insight is now a review card." : ""),
       });
       onSaved();
     } catch (err) {
@@ -109,14 +110,14 @@ function AttemptForm({ problem, tags, onSaved }: { problem: PrepProblem; tags: M
           </select>
         </label>
         <label className="prep-wide">
-          <span>One line to remember</span>
+          <span>One line to remember (becomes a review card)</span>
           <input
             id={`attempt-note-${problem.id}`}
             type="text"
             maxLength={1000}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="e.g. sort first, then two pointers"
+            placeholder="The key idea, e.g. running totals in a dict, because negatives break a window"
           />
         </label>
       </div>

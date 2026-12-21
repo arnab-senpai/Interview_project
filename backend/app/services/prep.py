@@ -8,6 +8,8 @@ Re-solve rule (prep_resolves):
 - solved with a hint: back in 3 days, clean streak reset
 - solved clean on the first attempt: back once in 14 days
 - a clean re-solve: back in 7 days; the second clean in a row retires the problem
+- a problem that ever needed a hint or the solution must also pass one late check: after its second clean
+  re-solve it comes back once more in 21 days, and only a clean solve then retires it (a slip resets as above)
 """
 
 from __future__ import annotations
@@ -357,8 +359,15 @@ def _tasks_done(user_id: str) -> dict[str, dict[str, Any]]:
     return {r["task_id"]: dict(r) for r in rows}
 
 
-def next_resolve(result: Result, first: bool, streak: int) -> tuple[int | None, int]:
-    """(days until the next re-solve or None when retired, new clean streak)."""
+LATE_CHECK_DAYS = 21  # the last check before a once-helped problem retires
+
+
+def next_resolve(result: Result, first: bool, streak: int, helped: bool = False) -> tuple[int | None, int]:
+    """(days until the next re-solve or None when retired, new clean streak).
+
+    helped: an earlier attempt at this problem was not clean (failed, a hint or the solution). Such a problem
+    needs three clean solves in a row to retire, the last one 21 days after the second, so recall is tested
+    after a real gap and not only a week later."""
     if result in ("failed", "solution"):
         return 1, 0
     if result == "hint":
@@ -366,7 +375,12 @@ def next_resolve(result: Result, first: bool, streak: int) -> tuple[int | None, 
     if first:
         return 14, 1
     streak += 1
-    return (None, streak) if streak >= 2 else (7, streak)
+    needed = 3 if helped else 2
+    if streak >= needed:
+        return None, streak
+    if helped and streak == 2:
+        return LATE_CHECK_DAYS, streak
+    return 7, streak
 
 
 def log_attempt(user_id: str, problem_id: str, minutes: int, result: Result, mistake: str | None, note: str | None,
@@ -375,7 +389,8 @@ def log_attempt(user_id: str, problem_id: str, minutes: int, result: Result, mis
     prior = [a for a in _attempts(user_id) if a["problem_id"] == problem_id]
     first = not prior
     state = _resolves(user_id).get(problem_id)
-    days, streak = next_resolve(result, first, state["clean_streak"] if state else 0)
+    helped = any(a["result"] != "clean" for a in prior)
+    days, streak = next_resolve(result, first, state["clean_streak"] if state else 0, helped)
     due = (today + timedelta(days=days)).isoformat() if days is not None else None
     stamp = utc_now_iso()
     with get_conn() as conn:
@@ -391,8 +406,16 @@ def log_attempt(user_id: str, problem_id: str, minutes: int, result: Result, mis
             " retired = excluded.retired, updated_at = excluded.updated_at",
             (user_id, problem_id, due, streak, 0 if due else 1, stamp),
         )
+    card = False
+    if note and note.strip():
+        from backend.app.services.highlights import enroll_insight
+
+        content = get_prep()
+        pattern = content.problems[problem_id][0] if problem_id in content.problems else None
+        topic = (content.primers.get(pattern.id) or pattern.id) if pattern else problem_id
+        card = enroll_insight(user_id, problem_id, topic, now)
     return {"problemId": problem_id, "kind": "new" if first else "resolve", "result": result, "nextDueOn": due,
-            "retired": due is None, "cleanStreak": streak}
+            "retired": due is None, "cleanStreak": streak, "insightCard": card}
 
 
 def set_task(user_id: str, task_id: str, done: bool, confidence: Confidence | None, note: str | None,
