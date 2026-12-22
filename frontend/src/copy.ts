@@ -32,16 +32,12 @@ export const NAV = {
   feedback: "Feedback",
 } as const;
 
-/** The plan's shelves and the Engineer's shelf; the Failure lab sits apart, under "Extras". */
-export const LIBRARY_EXTRAS = ["lab"] as const;
-
+/** The outside readings (/library/shelf) and incident drills (/library/lab) have no tab: Build modules and chapters link to them. */
 export const LIBRARY_TABS = {
   dsa: "DSA patterns",
   lld: "LLD",
   hld: "HLD",
   designs: "Designs",
-  shelf: "Engineer's shelf",
-  lab: "Failure lab",
 } as const;
 
 export const PREVIEW_NOTE = "This chapter still uses the older lesson page.";

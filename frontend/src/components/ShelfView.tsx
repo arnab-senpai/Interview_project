@@ -224,8 +224,8 @@ export const ShelfLinks: React.FC<{ forRef: string; onOpen: (guideId: string) =>
   }, [forRef]);
   if (items.length === 0) return null;
   return (
-    <section className="shelf-links" aria-label="On the Engineer's shelf">
-      <div className="chapter-further-head">{title ?? "On the Engineer's shelf"}</div>
+    <section className="shelf-links" aria-label="Outside reading">
+      <div className="chapter-further-head">{title ?? "Outside reading"}</div>
       <ul>
         {items.map((i) => (
           <li key={i.id}>

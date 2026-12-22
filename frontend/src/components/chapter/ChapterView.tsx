@@ -649,7 +649,7 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
                 </button>
               </section>
             )}
-            {onOpenGuide && <ShelfLinks forRef={topicId} onOpen={onOpenGuide} title="Go deeper: on the Engineer's shelf" />}
+            {onOpenGuide && <ShelfLinks forRef={topicId} onOpen={onOpenGuide} title="Go deeper: outside reading" />}
             {(topic.furtherReading?.length ?? 0) > 0 && (
               <section className="chapter-further">
                 <div className="chapter-further-head">Our book notes (DDIA)</div>

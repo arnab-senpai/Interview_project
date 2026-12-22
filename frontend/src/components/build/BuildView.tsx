@@ -111,16 +111,16 @@ function CourseMap({ onOpen }: Pick<Props, "onOpen">) {
   );
 }
 
-/** Shown on the two Library tabs that the Build course is meant to replace. */
+/** Shown on the two old Library pages that the Build course has replaced. They have no tab any more. */
 export function BuildNotice({ what, onOpen }: { what: "shelf" | "lab"; onOpen: () => void }) {
   return (
     <div className="build-notice">
       <Hammer size={15} aria-hidden />
       <span>
-        {what === "shelf" ? "The Engineer's shelf" : "The Failure lab"} is being reworked into a course with a clear start and end. The first modules are open.
+        The Build course has replaced this page. Its modules link to {what === "shelf" ? "the readings" : "the drills"} that fit them, and everything here still works.
       </span>
       <button className="link-btn" onClick={onOpen}>
-        Try it in Build
+        Go to Build
       </button>
     </div>
   );
