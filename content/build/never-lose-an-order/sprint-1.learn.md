@@ -1,5 +1,7 @@
 We'll fix this in small steps. First you build a simple store that works on a normal day. It won't survive a power cut yet, and that's fine: you'll see exactly how it breaks, so you know what to fix.
 
+Your own store, `OrderStore`, is already started in the editor. Leave it as it is until you reach the first **Your turn** card.
+
 ## What the store has to do
 
 It has two jobs:
@@ -9,7 +11,7 @@ It has two jobs:
 
 ## Watch a smaller store do it
 
-This one remembers which dishes are sold out. It does the same two jobs, and the line that is running lights up in its code.
+This one remembers which dishes are sold out. It does the same two jobs, and the line that is running lights up in its code. Read it here, then you'll write the same idea in your own store.
 
 ```scene
 sold-out
@@ -24,7 +26,7 @@ json.loads('{"dosa": 3}')    # gives {"dosa": 3}
 
 ## Now your store: a new order
 
-Your code is in the editor. It has the same shape, with orders instead of dishes, and one extra line that tells the customer.
+Now go to the editor. `OrderStore` has the same shape, with orders instead of dishes, and one extra line that tells the customer.
 
 ```task
 save-and-tell
