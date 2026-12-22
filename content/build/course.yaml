@@ -1,0 +1,28 @@
+# The Build course: one system (Thali's data platform), built, broken and improved sprint by sprint.
+# A module with a folder of the same id is open; the others are shown as what comes next.
+title: Build Thali's data platform
+summary: >-
+  You join the team behind Thali, a food-delivery app. Each module starts with a ticket about something that
+  broke. You write the part that matters, break it on purpose, improve it, and finish with a decision you can
+  use at your own job.
+parts:
+  - title: One machine
+    modules:
+      - { id: never-lose-an-order, title: Never lose an order, ticket: Confirmed orders vanished after a power cut }
+      - { id: find-it-fast, title: Find it fast, ticket: Order history takes seconds to open }
+      - { id: change-it-safely, title: Change it safely, ticket: A new field broke the old app version }
+  - title: Many machines
+    modules:
+      - { id: keep-a-copy, title: Keep a copy, ticket: The primary database died at dinner time }
+      - { id: split-it-up, title: Split it up, ticket: One machine can't hold the orders }
+      - { id: one-coupon, title: "Two people, one coupon", ticket: A single-use coupon was used twice }
+      - { id: who-is-in-charge, title: "Who is in charge?", ticket: Two workers paid the same rider }
+  - title: Data on the move
+    modules:
+      - { id: tell-everyone-else, title: Tell everyone else, ticket: Orders and notifications disagree }
+      - { id: numbers-you-can-trust, title: Numbers you can trust, ticket: Yesterday's revenue changed overnight }
+  - title: On call
+    modules:
+      - { id: overload, title: Overload, ticket: Retries keep the system down }
+      - { id: safe-change, title: Safe change, ticket: One rule took every server to 100% CPU }
+      - { id: game-day, title: Game day, ticket: "Dinner peak, several faults, everything running" }

@@ -2,7 +2,8 @@
 /**
  * Runs a learner's Python in Pyodide (CPython compiled to WebAssembly), off the main thread.
  * The page sends the judge harness (backend/app/content/judge_harness.py) once, then one message
- * per Run or Submit. A run that never ends is handled by the page, which terminates this worker.
+ * per Run or Submit (judge), or per failure run of a Build module (call). A run that never ends is
+ * handled by the page, which terminates this worker.
  */
 
 type PyodideLike = {
@@ -34,14 +35,14 @@ async function ensure(harness: string): Promise<PyodideLike> {
   return pyodide;
 }
 
-self.onmessage = async (e: MessageEvent<{ id: number; harness: string; args: Record<string, unknown> }>) => {
-  const { id, harness, args } = e.data;
+self.onmessage = async (e: MessageEvent<{ id: number; harness: string; fn: "judge" | "call"; args: Record<string, unknown> }>) => {
+  const { id, harness, fn, args } = e.data;
   try {
     const py = await ensure(harness);
     self.postMessage({ id, type: "ready" });
     py.globals.set("_payload", JSON.stringify(args));
     const out = py.runPython(
-      "import json, judge_harness\n" + "json.dumps(judge_harness.judge(**json.loads(_payload)))\n",
+      "import json, judge_harness\n" + `json.dumps(judge_harness.${fn === "call" ? "call" : "judge"}(**json.loads(_payload)))\n`,
     ) as string;
     self.postMessage({ id, type: "result", result: JSON.parse(out) });
   } catch (err) {

@@ -74,7 +74,7 @@ const SEVERITY = {
   praise: { icon: Sparkles, label: "Nice" },
 } as const;
 
-function Results({ outcome, mode, stage, total }: { outcome: JudgeOutcome; mode: Mode; stage: Stage; total: number }) {
+export function Results({ outcome, mode, stage, total }: { outcome: JudgeOutcome; mode: Mode; stage: Stage; total: number }) {
   if (outcome.kind === "timeout") {
     return (
       <div className="ex-result is-fail" role="status">

@@ -34,10 +34,26 @@ export interface JudgeArgs {
   base_code?: string | null;
 }
 
-export type JudgeOutcome =
-  | { kind: "result"; result: JudgeResult }
+export type Outcome<T> =
+  | { kind: "result"; result: T }
   | { kind: "timeout"; seconds: number }
   | { kind: "failed"; message: string };
+export type JudgeOutcome = Outcome<JudgeResult>;
+
+/** Loads the prelude and the learner's code, then calls one function; "@Name" stands for an object by name. */
+export interface CallArgs {
+  prelude: string[];
+  code: string;
+  function: string;
+  args?: unknown[];
+}
+
+export interface CallResult<T> {
+  ok: boolean;
+  error: { kind: "syntax" | "runtime"; message: string; line: number | null } | null;
+  value: T | null;
+  stdout: string;
+}
 
 /** How long learner code may run once Python is loaded. Loading itself is not counted. */
 export const RUN_SECONDS = 5;
@@ -74,7 +90,16 @@ export function pythonLoaded(): boolean {
  * Judges code in a web worker. Resolves with the harness result, a timeout (the worker is then
  * thrown away, which is the only sure way to stop an endless loop), or a failure to load.
  */
-export async function judge(args: JudgeArgs, onLoaded?: () => void): Promise<JudgeOutcome> {
+export function judge(args: JudgeArgs, onLoaded?: () => void): Promise<JudgeOutcome> {
+  return run<JudgeResult>("judge", args, onLoaded);
+}
+
+/** Runs learner code inside a module's own Python, such as a failure rig, with the same limits as judge(). */
+export function callPython<T>(args: CallArgs, onLoaded?: () => void): Promise<Outcome<CallResult<T>>> {
+  return run<CallResult<T>>("call", args, onLoaded);
+}
+
+async function run<T>(fn: "judge" | "call", args: JudgeArgs | CallArgs, onLoaded?: () => void): Promise<Outcome<T>> {
   let source: string;
   try {
     source = await getHarness();
@@ -83,9 +108,9 @@ export async function judge(args: JudgeArgs, onLoaded?: () => void): Promise<Jud
   }
   const w = getWorker();
   const id = nextId++;
-  return new Promise<JudgeOutcome>((resolve) => {
+  return new Promise<Outcome<T>>((resolve) => {
     let timer: number | undefined;
-    const done = (out: JudgeOutcome) => {
+    const done = (out: Outcome<T>) => {
       window.clearTimeout(timer);
       w.removeEventListener("message", onMessage);
       w.removeEventListener("error", onError);
@@ -106,7 +131,7 @@ export async function judge(args: JudgeArgs, onLoaded?: () => void): Promise<Jud
         onLoaded?.();
         startClock();
       } else if (e.data.type === "result") {
-        done({ kind: "result", result: e.data.result as JudgeResult });
+        done({ kind: "result", result: e.data.result as T });
       } else if (e.data.type === "failed") {
         done({ kind: "failed", message: String(e.data.message) });
       }
@@ -119,6 +144,6 @@ export async function judge(args: JudgeArgs, onLoaded?: () => void): Promise<Jud
     };
     w.addEventListener("message", onMessage);
     w.addEventListener("error", onError);
-    w.postMessage({ id, harness: source, args });
+    w.postMessage({ id, harness: source, fn, args });
   });
 }
