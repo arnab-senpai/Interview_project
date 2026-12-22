@@ -1,0 +1,200 @@
+# Interactive version of the logger guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-logger
+minutes: 60
+skip: "Already designed a logger? Go straight to the last step, build the storm warnings without help, and come back only for what you missed."
+
+steps:
+  - id: what-matters
+    kind: code
+    title: Only what matters
+    goal: Write down what's important, and be able to test it.
+    tasks:
+      - id: order
+        title: What is worse than what?
+        body: |
+          The code in the editor compares words. `"ERROR" < "INFO"` is true for Python, because E comes before I. So the errors, of all things, are thrown away.
+
+          Give the levels an **order**: DEBUG, INFO, WARNING, ERROR, from harmless to bad. Leave out everything below `self.level`. For a level that doesn't exist, raise a `ValueError`.
+        hints:
+          - "`LEVELS = [\"DEBUG\", \"INFO\", \"WARNING\", \"ERROR\"]` at the top. The place in the list is the order."
+          - "`LEVELS.index(level) < LEVELS.index(self.level)`. For an unknown word, `index` raises a `ValueError` by itself."
+        tests: [test_errors_stay, test_harmless_ones_go, test_unknown_level]
+      - id: clock
+        title: What time is it?
+        body: |
+          A line should look like this: `09:00 ERROR gate: barrier stuck`. Time, level, name of the logger, message.
+
+          But don't ask Python for the time. The logger is given a function, `clock`. Call it: `self.clock()` returns the time as text. The tests hand in a clock that always says `09:00`.
+        hints:
+          - "`f\"{self.clock()} {level} {self.name}: {message}\"`"
+        tests: [test_the_whole_line, test_clock_moves]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: Three messages, from level INFO on
+          run: |
+            log = Logger("gate", "INFO", lambda: "09:00")
+            log.log("DEBUG", "sensor checked")
+            log.log("INFO", "gate opened")
+            log.log("ERROR", "barrier stuck")
+    after: |
+      Everything that changes by itself, like the time, chance or the network, comes **in from outside**. Then a test can choose it. This is the most useful trick in this whole course, and you'll use it in almost every design.
+
+      In the interview, one sentence is enough: "I pass the clock in, so that I can test the exact line."
+
+  - id: where-and-how
+    kind: code
+    title: Where to, and in what form?
+    goal: Add places and formats without opening the logger again.
+    tasks:
+      - id: places
+        title: Several places
+        body: |
+          Finish `log`: ask `self.form` for the line **once**, and then give it to **each** place in `self.places`. A form has the method `line(entry)`, and a place has `write(line)`.
+
+          `Entry(time, level, name, message)` is ready. It just holds the four parts together.
+        hints:
+          - "`line = self.form.line(Entry(self.clock(), level, self.name, message))`"
+          - "`for place in self.places: place.write(line)`"
+        tests: [test_two_places, test_level_still_counts]
+      - id: json
+        title: For machines
+        body: |
+          A program is going to read the lines, and it wants JSON. Write the class `Json` with the method `line(entry)`. The keys are `time`, `level`, `name` and `message`.
+
+          Use `json.dumps`. Don't build the text by hand: a message may contain quotation marks.
+        hints:
+          - "`json.dumps({\"time\": entry.time, ...})`"
+        tests: [test_json, test_json_with_quotes]
+      - id: broken-place
+        title: The disk is full
+        body: |
+          One place breaks: its `write` raises an `OSError`. That must not stop the car park. And the other places should still get the line.
+
+          Catch the error at each place, and count it in `self.failed`. Don't hide it: somebody has to notice.
+        hints:
+          - "The `try:` belongs **inside** the loop, around the one `place.write(line)`."
+          - "`except OSError: self.failed += 1`"
+        tests: [test_other_places_go_on, test_failures_are_counted]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: One line, for the screen and the file
+          run: |
+            log = Logger("gate", "INFO", lambda: "09:00", Plain(), [Screen(), File()])
+            log.log("ERROR", "barrier stuck")
+    after: |
+      Two things may change, and each has **its own door**: the form and the places. `Logger` knows neither JSON nor files. You know the idea as the **open/closed principle**: open for new classes, closed for changes.
+
+      "Many threads write into the same file." Then two lines may get mixed up. So `File` takes a lock around its `write`. The logger itself needs none, because it remembers nothing between two calls except the counter. Put the lock at **the thing that's shared**, and not around everything.
+
+  - id: one-for-each-name
+    kind: code
+    title: One logger for each name
+    goal: Let every part of the program get its logger, and change levels while it runs.
+    tasks:
+      - id: get
+        title: Always the same one
+        body: |
+          Finish `get(name)`: the first time, it makes a `Logger(name, self)` and remembers it. After that, it always returns the **same** one.
+        hints:
+          - "`self.loggers` is a dictionary. Look there first."
+        tests: [test_same_logger, test_other_name]
+      - id: family
+        title: Like the parent
+        body: |
+          Names have dots, as in `gate.north.camera`. If somebody sets the level for `gate`, it counts for **everything below it**, unless there's a level that is set closer.
+
+          Change `level_of(name)`: look for `gate.north.camera`, then `gate.north`, then `gate`. At last comes the empty name `""`, which always has a level.
+        hints:
+          - "`name.rpartition(\".\")[0]` cuts off the last part. From `gate` it makes `\"\"`."
+          - "`while name not in self.levels: name = ...`"
+        tests: [test_default, test_from_the_parent, test_the_closest_counts, test_change_while_running, test_not_just_the_same_letters]
+    watch:
+      picture: { kind: calls, caller: app }
+      cases:
+        - label: Turn up one gate only
+          run: |
+            loggers = Loggers("WARNING")
+            north = loggers.get("gate.north")
+            loggers.set_level("gate", "DEBUG")
+            north.log("DEBUG", "sensor checked")
+            loggers.get("payment").log("DEBUG", "card read")
+    after: |
+      Many people answer "Singleton" here: a class that allows only one object, for the whole program. Then all tests share it, and one test spoils the next.
+
+      `Loggers` is an ordinary class. The program makes **one** at the start, and each test makes its own. "One for each name" is a rule for looking things up, and a dictionary is enough for it.
+
+      Python's own `logging` module works the same way, dots and all.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: The same kind of problem in another place, without help.
+    minutes: 35
+    plan: "Before you code, say it in three or four sentences: which parts may change, what comes in from outside, how do you find everybody who has to hear a warning, and what do you remember about earlier ones?"
+    after: |
+      **One good way to say it:** "The severities are a list from mild to bad. A subscription is a region, a lowest severity and a channel. For a warning I go through the subscriptions and ask each if the region is its own or lies below it. The clock comes in from outside. For each region and text I remember when it was last sent, so a repeat within ten minutes goes nowhere. If a channel fails, I count it and go on with the next."
+
+      Did you compare regions with `startswith`? Then a warning for `india.goa2` also reaches people in `india.goa`. The dot has to be part of the comparison. It's a small mistake, and interviewers like to look for it.
+
+examples:
+  - id: rack
+    title: T-shirts, at least size M
+    picture: { kind: calls, caller: customer }
+    code: |
+      SIZES = ["S", "M", "L", "XL"]
+
+      class Rack:
+          def __init__(self, *shirts):
+              self.shirts = shirts
+
+          def at_least(self, size):
+              smallest = SIZES.index(size)
+              return [s for s in self.shirts if self.number(s) >= smallest]
+
+          def number(self, size):
+              return SIZES.index(size)
+    run: |
+      rack = Rack("XL", "S", "L")
+      rack.at_least("M")
+    says:
+      "smallest = SIZES.index(size)": "M is at place 1 in the list."
+      "return SIZES.index(size)": "The place in the list says how large it is. In the alphabet, L would come before M, and XL after S."
+      "return [s for s in self.shirts if self.number(s) >= smallest]": "XL and L stay, and S is too small."
+
+  - id: photo
+    title: One photo, two albums
+    picture: { kind: calls, caller: tourist }
+    code: |
+      class BlackAndWhite:
+          def develop(self, scene):
+              return f"grey {scene}"
+
+      class Colour:
+          def develop(self, scene):
+              return f"bright {scene}"
+
+      class Album:
+          def __init__(self):
+              self.pages = []
+
+          def stick_in(self, photo):
+              self.pages.append(photo)
+
+      class Camera:
+          def __init__(self, film, *albums):
+              self.film = film
+              self.albums = albums
+
+          def click(self, scene):
+              photo = self.film.develop(scene)
+              for album in self.albums:
+                  album.stick_in(photo)
+    run: |
+      camera = Camera(BlackAndWhite(), Album(), Album())
+      camera.click("harbour")
+    says:
+      "photo = self.film.develop(scene)": "The camera doesn't know what the photo will look like. That's the film's business."
+      "self.pages.append(photo)": "The same photo goes into each album. A third album would need no new line in `Camera`."
+      "return f\"grey {scene}\"": "With another film in it, the same camera takes colour photos."

@@ -1,0 +1,158 @@
+# Interactive version of the elevator guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-elevator
+minutes: 75
+skip: "Already designed a lift? Go straight to the last step, build the airport train without help, and come back only for what you missed."
+
+steps:
+  - id: next-floor
+    kind: code
+    title: Which floor next?
+    goal: Take everybody where they want to go, without driving back and forth.
+    tasks:
+      - id: on-the-way
+        title: Stop on the way
+        body: |
+          `ride` in the editor drives to the floors in the order in which people pressed. Somebody presses 5, then 2, then 8, and the lift goes up, down and up again.
+
+          Change it, so that it drives **one floor at a time** and stops wherever somebody wants out. For now, all stops lie in its direction. `up` is `True` if it goes up.
+        hints:
+          - "`while stops:` and in it: if `floor` is in `stops`, take it out and note it in `visited`. If not, drive one floor."
+          - "`floor += 1 if up else -1`"
+        tests: [test_going_up, test_going_down]
+      - id: turn
+        title: Turn around, but only when it's time
+        body: |
+          Now there are stops on both sides. The lift keeps its direction as long as **any** stop lies ahead. When there's none, it turns.
+        hints:
+          - "Three cases, one after the other: stop here, drive on, or turn."
+          - "Going up, a stop is ahead if `stop > floor`. Going down, if `stop < floor`."
+          - "Turning is `up = not up`. The next time round the loop, it drives."
+        tests: [test_turns_once, test_turns_at_once, test_stop_where_it_stands]
+    watch:
+      picture: { kind: shaft, floors: 10, at: floor, up: up, stops: stops, visited: visited }
+      cases:
+        - label: Going up from 4, with stops on both sides
+          run: "ride(4, True, [2, 8, 6])"
+          expect: [6, 8, 2]
+        - label: "All the way from 0: 5, 2 and 8"
+          run: "ride(0, True, [5, 2, 8])"
+          expect: [2, 5, 8]
+    after: |
+      This rule has a name: **LOOK**. The lift looks ahead, and turns when nobody is there. The sweeper drove on to the wall every time, and that's called **SCAN**. Hard disks move their reading arm by the same two rules.
+
+      "Why not always the nearest stop?" Because then somebody at the top may wait forever, while people near the ground keep pressing. With LOOK, everybody's turn comes: at the latest after one trip up and one trip down.
+
+  - id: up-or-down
+    kind: code
+    title: The buttons beside the door
+    goal: Don't pick up people who want to go the other way.
+    tasks:
+      - id: not-my-way
+        title: Drive past
+        body: |
+          `outside` holds what was pressed beside the doors, as pairs. `(6, False)` means: on floor 6, somebody wants to go **down**.
+
+          Change `stops_here`. The lift stops if somebody inside wants out, or if somebody outside wants to go **in the lift's direction**.
+        hints:
+          - "`(self.floor, self.up)` is exactly the pair to look for."
+        tests: [test_drives_past, test_same_direction, test_turnaround_floor]
+      - id: one-light
+        title: Whose light goes out?
+        body: |
+          When the door opens on floor 6 on the way up, the person who wants to go **down** stays outside. Their light has to stay on.
+
+          Change `open_door`: only what's really served goes out.
+        hints:
+          - "`self.inside.discard(self.floor)` and `self.outside.discard((self.floor, self.up))`"
+        tests: [test_other_light_stays_on]
+    watch:
+      picture: { kind: calls, caller: building }
+      cases:
+        - label: Up past floor 1, then back for it
+          run: |
+            car = Car(0)
+            car.inside.add(2)
+            car.outside.add((1, False))
+            for second in range(6):
+                car.tick()
+    after: |
+      Look at the turnaround. Somebody on the top stop wants to go down. The lift arrives going up, has nothing ahead, and turns. **Now** its direction fits, and the door opens. You didn't need a special case for it, because `tick` does only one small thing at a time.
+
+      In the interview, say this about time: "I count in ticks. So I can test every rule without waiting for a real lift."
+
+  - id: which-car
+    kind: code
+    title: Two lifts
+    goal: Send the lift that is there first, and only one.
+    tasks:
+      - id: real-way
+        title: How far is it really?
+        body: |
+          Write `way(car, floor, up)`: how many floors does this car drive before it can pick up somebody on `floor` who wants to go `up`?
+
+          - The car is empty (`car.last` is `None`): straight there.
+          - It goes in the wanted direction, and the floor is still ahead of it (or it's there now): straight there.
+          - In all other cases it first drives to `car.last`, and then from there to `floor`.
+        hints:
+          - "`abs(a - b)` is the way between two floors."
+          - "`ahead = floor >= car.floor if up else floor <= car.floor`"
+        tests: [test_empty_car, test_on_its_way, test_wrong_way]
+      - id: only-one
+        title: One call, one lift
+        body: |
+          Finish `press(floor, up)`:
+
+          1. If this light is on already, return the lift that's coming. Nobody else is sent.
+          2. If not, send the lift for which `self.cost` is lowest. If two are equal, the first in the list goes.
+          3. Remember it in `self.lights`, and return it.
+
+          And `arrived(floor, up)`: the light goes out.
+        hints:
+          - "`self.lights` is a dictionary. Its keys are pairs `(floor, up)`, and its values are lifts."
+          - "`min(self.cars, key=lambda car: self.cost(car, floor, up))`"
+        tests: [test_sends_the_better_one, test_pressed_twice, test_light_goes_out, test_another_rule]
+    watch:
+      picture: { kind: calls, caller: person }
+      cases:
+        - label: The near one drives away
+          run: |
+            office = Building([Car("A", 5, last=9), Car("B", 0)], way)
+            office.press(4, False)
+            office.press(4, False)
+    after: |
+      `Building` doesn't know how a lift is chosen. It gets the rule as a function, and tomorrow the hotel wants "always the emptiest one". This is the **Strategy** you know.
+
+      **Threads:** two people on floor 7 press at the same moment. Both see that the light is off, and two lifts come. "Look, then send" has to be one step, so one lock belongs around `press`. It belongs to the building and not to a lift, because the choice is made **between** lifts.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: The same kind of problem in another place, without help.
+    minutes: 35
+    plan: "Before you code, say it in three or four sentences: what does the train need to know, what are the three things it can do in one tick, and who may get in?"
+    after: |
+      **One good way to say it:** "The train knows its station, its direction, who sits in it and who waits. In each tick it does the first of three things that fits: open the doors, drive one station, or turn. It opens them if somebody wants out, or if somebody may get in. And somebody may get in if they want to go my way and there's a seat, where I count the ones who are just getting out as gone. I turn only if nobody wants anything ahead."
+
+      A lift, a train at the airport, a robot in a warehouse, a hard disk: one thing moves on a line, and requests come from everywhere. Always ask two questions. **Which** one goes? And **where to** next?
+
+examples:
+  - id: sweeper
+    title: A sweeper in a long corridor
+    picture: { kind: row, row: corridor, pointers: [i], lists: [found], numbers: [to_the_right] }
+    code: |
+      def sweep(corridor, i):
+          found = []
+          to_the_right = True
+          while to_the_right or i > 0:
+              if to_the_right and i == len(corridor) - 1:
+                  to_the_right = False
+              i += 1 if to_the_right else -1
+              if corridor[i] == "x":
+                  corridor[i] = "."
+                  found.append(i)
+          return found
+    run: 'sweep(["x", ".", ".", "x", "."], 2)'
+    says:
+      "found.append(i)": "Dirt. It's on the way, so it's swept now."
+      "if to_the_right and i == len(corridor) - 1:": "Does it stand at the wall? It drives that far, even if there's nothing left to sweep."
+      "to_the_right = False": "Only here does it turn. It never turns in the middle because something lies behind it."

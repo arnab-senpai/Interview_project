@@ -1,5 +1,5 @@
 import { useId, useMemo } from "react";
-import type { BitsPicture, ForestPicture, GraphPicture, GridPicture, LineRecording, NodesPicture, RingPicture, TriesPicture, Value } from "../../api/interactive";
+import type { BitsPicture, ForestPicture, GraphPicture, GridPicture, LineRecording, NodesPicture, RingPicture, ShaftPicture, TriesPicture, Value } from "../../api/interactive";
 import { Heads, Node, R, width } from "./Pictures";
 import { text } from "./values";
 
@@ -453,6 +453,57 @@ export function RingView({ picture, recording, at }: { picture: RingPicture; rec
         {place !== null && <span data-tone="start">you start here</span>}
         {picture.pointers.length > 0 && <span data-tone="now">looked at now</span>}
         {picture.chosen && <span data-tone="good">taken</span>}
+      </div>
+    </div>
+  );
+}
+
+const FLOOR = { h: 26, x: 64, w: 58 };
+
+export function ShaftView({ picture, recording, at }: { picture: ShaftPicture; recording: LineRecording; at: number }) {
+  const { vars } = recording.steps[at];
+  const floorsIn = (name: string | null) => {
+    const v = name ? vars[name] : undefined;
+    return Array.isArray(v) ? v.filter((f): f is number => typeof f === "number") : [];
+  };
+  const stops = new Set(floorsIn(picture.stops));
+  const visited = floorsIn(picture.visited);
+  const here = typeof vars[picture.at] === "number" ? (vars[picture.at] as number) : null;
+  const up = picture.up ? vars[picture.up] : undefined;
+  const top = (f: number) => (picture.floors - 1 - f) * FLOOR.h + 6;
+  const label = `${here === null ? "" : `The lift is at floor ${here}${up === undefined ? "" : up ? ", going up" : ", going down"}. `}${stops.size ? `It still has to stop at ${[...stops].join(", ")}.` : "Nobody is waiting."}`;
+  return (
+    <div className="il-shaft" tabIndex={0}>
+      <svg viewBox={`0 0 260 ${picture.floors * FLOOR.h + 12}`} role="img" aria-label={label}>
+        <rect className="il-shaft-wall" x={FLOOR.x} y={6} width={FLOOR.w} height={picture.floors * FLOOR.h} />
+        {Array.from({ length: picture.floors }, (_, f) => {
+          const middle = top(f) + FLOOR.h / 2;
+          const order = visited.flatMap((v, k) => (v === f ? [k + 1] : []));
+          return (
+            <g key={f} data-waiting={stops.has(f)}>
+              <path className="il-shaft-floor" d={`M${FLOOR.x} ${top(f) + FLOOR.h}h${FLOOR.w}`} />
+              <text className="il-shaft-number" x={26} y={middle + 4}>
+                {f}
+              </text>
+              <circle className="il-shaft-button" cx={46} cy={middle} r={5.5} />
+              {order.length > 0 && (
+                <text className="il-shaft-order" x={FLOOR.x + FLOOR.w + 14} y={middle + 4}>
+                  stop {order.join(", ")}
+                </text>
+              )}
+            </g>
+          );
+        })}
+        {here !== null && (
+          <g className="il-shaft-car" style={{ transform: `translateY(${top(here)}px)` }}>
+            <rect x={FLOOR.x + 8} y={2} width={FLOOR.w - 16} height={FLOOR.h - 4} rx={3} />
+            {typeof up === "boolean" && <path d={up ? `M${FLOOR.x + FLOOR.w / 2 - 6} 16l6 -7l6 7` : `M${FLOOR.x + FLOOR.w / 2 - 6} 10l6 7l6 -7`} />}
+          </g>
+        )}
+      </svg>
+      <div className="il-key">
+        <span data-tone="now">the lift</span>
+        <span data-tone="waits">still has to stop here</span>
       </div>
     </div>
   );

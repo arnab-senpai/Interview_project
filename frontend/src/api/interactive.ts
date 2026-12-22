@@ -123,7 +123,19 @@ export interface RingPicture {
   numbers: string[];
 }
 
-export type Picture = RowPicture | NodesPicture | BarsPicture | TriesPicture | GridPicture | GraphPicture | ForestPicture | BitsPicture | RingPicture | CallsPicture;
+/** A lift in its shaft. */
+export interface ShaftPicture {
+  kind: "shaft";
+  floors: number;
+  at: string;
+  up: string | null;
+  stops: string;
+  visited: string | null;
+  lists: string[];
+  numbers: string[];
+}
+
+export type Picture = RowPicture | NodesPicture | BarsPicture | TriesPicture | GridPicture | GraphPicture | ForestPicture | BitsPicture | RingPicture | ShaftPicture | CallsPicture;
 
 export type Value = null | boolean | number | string | Value[] | { [key: string]: Value };
 
