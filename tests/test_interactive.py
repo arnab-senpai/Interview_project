@@ -212,3 +212,13 @@ def test_only_converted_guides_say_they_are_interactive(client: TestClient):
 
 def test_needs_a_sign_in(client: TestClient):
     assert client.get(f"/api/prep/interactive/{DSA}").status_code == 401
+
+
+def test_a_trie_is_drawn_by_its_letters():
+    step = step_of("dsa-trie", "one-letter-at-a-time")
+    steps = record(step, step.answer, step.watch.cases[0])["steps"]
+    rows = steps[-1]["nodes"]
+    assert {r[0] for r in rows if r[1]} == {"dal", "dosa", "do"}
+    d = next(k for k, r in enumerate(rows) if r[0] == "d")
+    assert rows[0][2:] == [d] and [rows[k][0] for k in rows[d][2:]] == ["da", "do"]
+    assert any(s["vars"].get("node") == "dos" for s in steps), "a node is named after its letters"

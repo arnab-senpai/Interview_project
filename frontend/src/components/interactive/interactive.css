@@ -67,12 +67,27 @@
 .il-arrow, .il-none { fill: none; stroke: var(--ink-muted); stroke-width: 1.75; }
 .il-graph marker path { fill: context-stroke; }
 .il-arrow[data-hot="true"], .il-none[data-hot="true"] { stroke: var(--accent); stroke-width: 2.5; }
-.il-graph .il-at { font-family: var(--font-mono); font-size: 13px; fill: var(--ink-secondary); }
+.il-graph .il-at { stroke: var(--bg-surface); stroke-width: 4; paint-order: stroke; font-family: var(--font-mono); font-size: 13px; fill: var(--ink-secondary); }
 .il-graph .il-at[data-hot="true"] { fill: var(--accent); }
 .il-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin: 8px 0 0 !important; font-size: 12.5px !important; color: var(--ink-secondary); }
 .il-key span::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 5px; border: 1.5px solid var(--accent); border-radius: 50%; vertical-align: -2px; }
 .il-key [data-tone="now"]::before { background: var(--accent); }
 .il-key [data-tone="open"]::before { border-style: dashed; }
+.il-key [data-tone="seen"]::before { border-color: transparent; border-radius: 4px; background: var(--accent-soft); }
+.il-graph [data-good="true"] .il-node > rect { stroke: var(--success); stroke-width: 2.5; }
+.il-graph [data-good="true"] .il-node:not([data-tone="now"]) > rect { fill: var(--success-bg); }
+.il-graph [data-seen="true"] .il-node:not([data-tone="now"]) > rect { fill: var(--accent-soft); }
+.il-graph .il-weight { font-size: 13px; stroke: var(--bg-surface); stroke-width: 6; paint-order: stroke; fill: var(--ink-secondary); }
+.il-map { overflow-x: auto; }
+.il-map:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.il-map table { width: auto; margin: 0 auto; border-collapse: separate; border-spacing: 4px; }
+.il-map td { position: relative; width: 42px; min-width: 42px; height: 42px; padding: 0; border: 1.5px solid var(--border-soft); border-radius: var(--radius-sm, 6px); background: var(--bg-surface-solid); font-size: 14px; font-weight: 600; text-align: center; vertical-align: middle; }
+.il-map td[data-wall="true"] { border-color: transparent; background: repeating-linear-gradient(135deg, var(--border-soft) 0 4px, transparent 4px 9px); }
+.il-map td[data-seen="true"] { background: var(--accent-soft); }
+.il-map td[data-waiting="true"] { border: 1.5px dashed var(--accent); }
+.il-map td[data-hot="true"] { color: var(--accent); }
+.il-map td[data-at="true"] { border: 1.5px solid var(--accent); background: var(--accent); color: var(--bg-surface-solid); }
+.il-map td i { position: absolute; top: 1px; left: 5px; font-size: 11px; font-style: normal; opacity: 0.75; }
 .il-key [data-tone="gave"]::before { width: 20px; border-color: var(--success); border-radius: 7px; background: var(--success-bg); }
 .il-heaps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .il-heap { flex: 1 1 200px; padding: 8px 12px; border: 1.5px solid var(--border-soft); border-radius: var(--radius-md); }

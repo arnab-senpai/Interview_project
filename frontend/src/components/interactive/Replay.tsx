@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, CornerDownLeft, RotateCcw } from "lucide-react";
-import type { BarsPicture, CallRecording, CallsPicture, LessonExample, LineRecording, LineStep, NodesPicture, Picture, Question, RowPicture, Value } from "../../api/interactive";
+import type { CallRecording, CallsPicture, LessonExample, LineRecording, LineStep, NodesPicture, Picture, Question, RowPicture, Value } from "../../api/interactive";
 import { renderInline } from "../../utils/markdown";
 import { LitCode } from "../build/LitCode";
 import { Choices } from "./Choices";
+import { ForestView, GraphView, GridView, TrieView, TriesView } from "./Maps";
 import { BarsView, HeapView, NodesView } from "./Pictures";
 import { text } from "./values";
 
@@ -15,8 +16,30 @@ const namesIn = (p: LinePicture): string[] => {
   const some = (xs: Array<string | null>) => xs.filter((x): x is string => !!x);
   if (p.kind === "row") return [p.row, ...(p.window ?? []), ...p.pointers, ...p.lists, ...p.heaps, ...p.numbers, ...some([p.counts, p.stack])];
   if (p.kind === "bars") return [...p.bars, ...(p.now ?? []), ...p.lists, ...p.numbers, ...some([p.at])];
-  return [...p.pointers, ...p.lists, ...p.numbers];
+  const state = [...p.lists, ...p.numbers];
+  if (p.kind === "tries") return [p.path, ...some([p.found]), ...state];
+  if (p.kind === "grid") return [p.grid, ...(p.at ?? []), ...some([p.seen, p.waiting]), ...state];
+  if (p.kind === "graph") return [p.edges, ...some([p.at, p.seen, p.values]), ...state];
+  if (p.kind === "forest") return [p.parent, ...p.pointers, ...state];
+  return [...p.pointers, ...state];
 };
+
+function Drawing({ picture, recording, at }: { picture: Exclude<LinePicture, RowPicture>; recording: LineRecording; at: number }) {
+  switch (picture.kind) {
+    case "nodes":
+      return picture.shape === "trie" ? <TrieView picture={picture} recording={recording} at={at} /> : <NodesView picture={picture} recording={recording} at={at} />;
+    case "bars":
+      return <BarsView picture={picture} recording={recording} at={at} />;
+    case "tries":
+      return <TriesView picture={picture} recording={recording} at={at} />;
+    case "grid":
+      return <GridView picture={picture} recording={recording} at={at} />;
+    case "graph":
+      return <GraphView picture={picture} recording={recording} at={at} />;
+    case "forest":
+      return <ForestView picture={picture} recording={recording} at={at} />;
+  }
+}
 
 /** What the nodes of a step look like, to see whether anything moved. */
 const shapeOf = (p: NodesPicture, s: LineStep) => JSON.stringify([s.nodes, s.calls, s.gave, p.pointers.map((x) => s.at?.[x]), [...p.lists, ...p.numbers].map((x) => s.vars[x])]);
@@ -144,7 +167,7 @@ export function Replay({ title, code, picture, recording, says = {}, ask, askAt,
 function LineFact({ picture, recording, at, source }: { picture: LinePicture; recording: LineRecording; at: number; source: string }) {
   const { vars, changed } = recording.steps[at];
   const before = at > 0 ? recording.steps[at - 1].vars : {};
-  const parts = at === 0 ? [] : changed.filter((c) => (picture.kind !== "nodes" || text(vars[c]) !== text(before[c])) && (!Array.isArray(vars[c]) || (vars[c] as Value[]).length <= 8)).slice(0, 3);
+  const parts = at === 0 ? [] : changed.filter((c) => (!(c in before) || text(vars[c]) !== text(before[c])) && (!Array.isArray(vars[c]) || (vars[c] as Value[]).length <= 8)).slice(0, 3);
   if (at === recording.steps.length - 1 && !recording.error) {
     return (
       <>
@@ -186,6 +209,13 @@ function LineFact({ picture, recording, at, source }: { picture: LinePicture; re
 /** What moved among the nodes: an arrow, a call or an answer. */
 function nodeFact(picture: NodesPicture, before: LineStep, now: LineStep): ReactNode {
   const nodes = now.nodes ?? [];
+  if (picture.shape === "trie") {
+    const fresh = nodes[before.nodes?.length ?? nodes.length];
+    if (fresh) return <>A new node, for <b>{text(fresh[0])}</b>.</>;
+    const ended = nodes.find((n, id) => before.nodes?.[id] && before.nodes[id][1] !== n[1]);
+    if (ended) return <>A word now ends here: <b>{text(ended[0])}</b>.</>;
+    return null;
+  }
   const name = (id: Value | undefined) => (typeof id === "number" ? text(nodes[id][0]) : "None");
   const moved = nodes.flatMap((n, id) => picture.links.flatMap((link, k) => (before.nodes?.[id] && before.nodes[id][k + 1] !== n[k + 1] ? [{ id, link, to: n[k + 1] }] : [])));
   if (moved.length) {
@@ -222,12 +252,12 @@ function LineView({ picture, recording, at }: { picture: LinePicture; recording:
     return picture.kind === "row" ? [] : namesIn(picture).filter((name) => !seen.has(name));
   }, [recording, picture]);
   if (picture.kind === "row") return <RowView picture={picture} recording={recording} at={at} />;
-  if (missing.length && (picture.kind === "bars" || !recording.steps[at].nodes?.length)) return <Vars missing={missing} vars={vars} changed={changed} />;
+  if (missing.length && (picture.kind !== "nodes" || !recording.steps[at].nodes?.length)) return <Vars missing={missing} vars={vars} changed={changed} />;
   // A name that points to no node has nowhere to stand in the picture.
   const nowhere = picture.kind === "nodes" ? picture.pointers.filter((p) => p in vars && vars[p] === null) : [];
   return (
     <div>
-      {picture.kind === "nodes" ? <NodesView picture={picture} recording={recording} at={at} /> : <BarsView picture={picture as BarsPicture} recording={recording} at={at} />}
+      <Drawing picture={picture} recording={recording} at={at} />
       <State lists={picture.lists} numbers={[...nowhere, ...picture.numbers]} vars={vars} changed={changed} />
     </div>
   );

@@ -1,0 +1,212 @@
+# Interactive version of the graphs guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-graphs
+minutes: 60
+skip: "Can you write BFS on a grid, count islands and find a topological order from memory? Go straight to the last step, and come back only for what you missed."
+
+steps:
+  - id: rings
+    kind: code
+    title: "BFS: in rings"
+    goal: Find the fewest steps by going outwards, one ring after the other.
+    tasks:
+      - id: distances
+        title: How far is each block?
+        body: |
+          `city` is a list of strings. `R` is the restaurant, `.` is open and `#` is closed. A rider goes up, down, left or right.
+
+          Finish `distances(city)`. It returns the dict `far`, from each block `(r, c)` that can be reached to its number of steps from `R`. The restaurant and the queue are already in place.
+
+          1. Take a block from the **front** of the queue.
+          2. Look at its four neighbours. If one is on the map, not closed and not in `far` yet, it's one step further than the block you're at.
+          3. Write that into `far` **at once**, and put the neighbour at the end of the queue.
+        hints:
+          - "`r, c = waiting.popleft()`"
+          - "`for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):` gives you the four neighbours."
+          - "`if 0 <= nr < len(city) and 0 <= nc < len(city[0]) and city[nr][nc] != \"#\" and (nr, nc) not in far:`"
+        tests: [test_open_map, test_around_a_wall, test_cut_off, test_big_map]
+      - id: many-starts
+        title: "Change request: the nearest restaurant"
+        body: |
+          "We have several restaurants now. How far is it to the **nearest** one?"
+
+          Put all of them into `far` and into the queue at the beginning, with 0 steps. The loop stays as it is.
+        hints:
+          - "Look for all of them: two loops over rows and columns, and `if city[r][c] == \"R\":`."
+          - "For each one: `far[(r, c)] = 0` and `waiting.append((r, c))`."
+        tests: [test_two_restaurants, test_no_restaurant]
+    watch:
+      picture: { kind: grid, grid: city, at: [r, c], seen: far, waiting: waiting }
+      cases:
+        - { label: "One restaurant", run: 'max(distances(["R..", "##.", "..."]).values())', expect: 6 }
+        - { label: "Two restaurants", run: 'max(distances(["R...", ".#..", "...R"]).values())', expect: 2 }
+    words:
+      - { term: Graph, meaning: "Things (nodes) and the connections between them (edges). On this map, a node is an open block, and an edge is a step to the next one." }
+      - { term: BFS, meaning: "Breadth-first search. First everything that's 1 step away, then everything that's 2 steps away, and so on." }
+      - { term: Queue, meaning: "What came in first goes out first. In Python it's a `deque` with `append` and `popleft`." }
+    after: |
+      Why is the first way the shortest? Because BFS is done with **everything** at distance 3 before it looks at anything at distance 4.
+
+      Write the distance down when you put a block **into** the queue, and not when you take it out. If you don't, the same block gets in many times.
+
+      Are the steps of different lengths? Then this is wrong, and you need Dijkstra. That's in the lesson about shortest paths.
+
+  - id: zones
+    kind: code
+    title: What belongs together?
+    goal: Find the separate groups in a map, and how big they are.
+    tasks:
+      - id: count-zones
+        title: How many zones are there?
+        body: |
+          Thali delivers only in the blocks marked `1`. Blocks next to each other are one zone. Finish `zones(city)`: it returns the sizes of all zones, in the order in which you find them.
+
+          The two outer loops go over all blocks. If you find a `1` that isn't in `seen`, that's a **new** zone. Then visit everything that hangs together with it, and count.
+
+          Two things are ready: `STEPS` has the four directions, and `served(city, r, c)` says whether there's a `1` at this place. Outside the map, it's False.
+        hints:
+          - "A new zone: `size = 0`, `stack = [(r0, c0)]`, `seen.add((r0, c0))`. Then `while stack:`."
+          - "In the loop: `r, c = stack.pop()`, `size += 1`, then `for dr, dc in STEPS:`. A neighbour that is `served` and isn't in `seen` goes into `seen` **and** onto the stack."
+          - "When the stack is empty, the zone is finished: `sizes.append(size)`."
+        tests: [test_three_zones, test_corners_do_not_count, test_nothing, test_one_big_zone]
+    watch:
+      picture: { kind: grid, grid: city, at: [r, c], seen: seen, waiting: stack, lists: [sizes], numbers: [size] }
+      cases:
+        - { label: "Three zones", run: 'zones(["110", "001", "101"])', expect: [2, 2, 1] }
+        - { label: "One long zone", run: 'zones(["111", "001", "111"])', expect: [7] }
+    words:
+      - { term: DFS, meaning: "Depth-first search. It goes on in one direction as far as it can, and only then turns back." }
+      - { term: Connected component, meaning: "The word for such a group: from each node you can get to each other one." }
+    after: |
+      The order in which you visit the blocks doesn't matter here. So a stack is as good as a queue. With a stack it's DFS, and with a queue it would be BFS. The rest is the same.
+
+      Every block is looked at a few times at most: O(rows × columns), however many zones there are.
+
+  - id: first-things-first
+    kind: code
+    title: First things first
+    goal: Put tasks in an order in which nothing comes too early.
+    tasks:
+      - id: order
+        title: What can be cooked now?
+        body: |
+          `needs` says what has to be done before each dish: `{"biryani": ["onions", "chicken"]}`. Finish `prep_order(needs)`, which returns an order for the whole kitchen.
+
+          The first part is ready: `waits` has the number of things that each item is still waiting for, and `unlocks` has the items that wait for it.
+
+          1. `ready` begins with everything that waits for nothing.
+          2. Take one from the front and put it into `order`.
+          3. Everything it unlocks now waits for one thing less. What has arrived at 0 is ready, too.
+        hints:
+          - "`ready = deque(item for item in waits if waits[item] == 0)`"
+          - "`for other in unlocks[item]: waits[other] -= 1`, and then `if waits[other] == 0: ready.append(other)`."
+        tests: [test_order_is_possible, test_everything_is_there]
+      - id: circle
+        title: When everybody waits for everybody
+        body: |
+          The gravy needs the stock, and the stock needs the gravy. Then neither is ever ready, and there's no order. Return `[]`.
+        hints:
+          - "What's in a circle never gets to 0, so it never gets into `order`."
+          - "`if len(order) < len(waits): return []`"
+        tests: [test_circle]
+    watch:
+      picture: { kind: graph, edges: unlocks, directed: true, at: item, seen: order, values: waits, lists: [ready, order], spots: { marinade: [0, 0], chicken: [1, 0], onions: [1, 1], biryani: [2, 0.5], cucumber: [0, 2], raita: [1, 2], gravy: [0, 0], stock: [1, 0], rice: [0, 1], thali: [1, 1] } }
+      cases:
+        - { label: "A wedding", run: 'prep_order({"biryani": ["chicken", "onions"], "chicken": ["marinade"], "raita": ["cucumber"]})', expect: [onions, marinade, cucumber, chicken, raita, biryani] }
+        - { label: "In a circle", run: 'prep_order({"gravy": ["stock"], "stock": ["gravy"], "thali": ["rice"]})', expect: [] }
+    words:
+      - { term: Directed graph, meaning: "The edges are arrows. From marinade to chicken isn't the same as from chicken to marinade." }
+      - { term: Topological order, meaning: "An order in which every arrow points forwards. This way to find it is called Kahn's algorithm." }
+      - { term: In-degree, meaning: "How many arrows arrive at a node. In your code it's `waits`." }
+    after: |
+      You've also got a test for circles: if something is left over, there's a circle. That's the interview question "Can all courses be finished?".
+
+      Each item and each arrow is touched once: O(V + E).
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A problem that doesn't look like a graph, with no picture and no hints.
+    minutes: 25
+    plan: "Before you code, say it in three sentences: what is a node, what is an edge, and which search is it?"
+    after: |
+      **One good way to say it:** "Each code is a node, and two codes are joined if they differ in one letter. I need the fewest changes, and all steps count the same, so it's BFS. I don't build all the edges first. For each code I try every letter at every place and look into a set."
+
+      For words with L letters, that's L × 26 tries for each word. To compare every word with every other one is O(n²), and that's too slow for 5,000 words.
+
+      The three questions from the plan work for **every** graph problem. Say the answers before you write the first line.
+
+examples:
+  - id: rumour
+    title: How a rumour gets around
+    picture: { kind: graph, edges: friends, at: person, seen: day, values: day, lists: [queue], spots: { Asha: [0, 1], Ravi: [1, 0], Meera: [1, 2], Tom: [2, 0], Lena: [2, 2], Omar: [3, 1] } }
+    code: |
+      from collections import deque
+
+      def spread(friends, first):
+          day = {first: 0}
+          queue = deque([first])
+          while queue:
+              person = queue.popleft()
+              for friend in friends[person]:
+                  if friend not in day:
+                      day[friend] = day[person] + 1
+                      queue.append(friend)
+          return day
+    run: 'spread({"Asha": ["Ravi", "Meera"], "Ravi": ["Asha", "Tom", "Meera"], "Meera": ["Asha", "Ravi", "Lena"], "Tom": ["Ravi", "Omar"], "Lena": ["Meera", "Omar"], "Omar": ["Tom", "Lena"]}, "Asha")'
+    says:
+      "person = queue.popleft()": "Whoever has known it longest tells it next."
+      "if friend not in day": "Has this friend heard it already?"
+      "day[friend] = day[person] + 1": "**News for them.** They hear it one day later than the person who tells them."
+      "queue.append(friend)": "They'll tell it, too, but only after everybody who's already waiting."
+    ask:
+      line: "person = queue.popleft()"
+      when: 'person == "Tom"'
+      question: "Tom's turn. Lena and Omar are friends, and so are Tom and Omar. On which day will Omar hear it?"
+      options:
+        - { text: "Day 3", correct: true, why: "Tom heard it on day 2 and tells Omar one day later. Lena would tell it on day 3, too, but then Omar already knows." }
+        - { text: "Day 2", why: "Tom heard it only on day 2, and it takes one more day to pass it on." }
+        - { text: "Day 4", why: "That would be a longer way. The queue makes sure that the shortest one comes first." }
+
+  - id: paint
+    title: A bucket of paint
+    picture: { kind: grid, grid: wall, at: [r, c], waiting: todo }
+    code: |
+      def paint(wall, r, c, new):
+          old = wall[r][c]
+          wall[r][c] = new
+          todo = [(r, c)]
+          while todo:
+              r, c = todo.pop()
+              for y, x in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                  if 0 <= y < len(wall) and 0 <= x < len(wall[0]) and wall[y][x] == old:
+                      wall[y][x] = new
+                      todo.append((y, x))
+          return wall
+    run: 'paint([["w", "w", "b"], ["b", "w", "b"], ["w", "b", "b"]], 0, 0, "g")'
+    says:
+      "wall[r][c] = new": "One drop of green on the first white tile."
+      "r, c = todo.pop()": "Go on from the tile that was added **last**."
+      "wall[y][x] = new": "The same colour as the first tile, and right next to one that's green. So the paint runs there, too."
+      "return wall": "The white tile at the bottom left stays white. It touches the others only at a corner."
+
+  - id: getting-dressed
+    title: Socks before shoes
+    picture: { kind: graph, edges: before, directed: true, at: thing, seen: worn, lists: [worn], numbers: [round], spots: { socks: [0, 0], shoes: [1, 0.5], trousers: [0, 1], shirt: [0, 2], jacket: [1, 2] } }
+    code: |
+      def get_dressed(before, things):
+          worn = []
+          round = 0
+          while len(worn) < len(things):
+              round += 1
+              for thing in things:
+                  needed = [a for a, b in before if b == thing]
+                  if thing not in worn and all(a in worn for a in needed):
+                      worn.append(thing)
+          return worn
+    run: 'get_dressed([["socks", "shoes"], ["trousers", "shoes"], ["shirt", "jacket"]], ["shoes", "socks", "jacket", "shirt", "trousers"])'
+    says:
+      "round += 1": "Through the whole heap of clothes, from the beginning."
+      "for thing in things": "Can I put this on now?"
+      "needed = [a for a, b in before if b == thing]": "What has to be on first?"
+      "worn.append(thing)": "Everything it needs is on already. So on it goes."
+      "return worn": "It works, but the whole heap was searched again and again. You'll do that better."

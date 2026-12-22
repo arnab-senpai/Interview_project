@@ -4,17 +4,17 @@ import { text } from "./values";
 
 /** Nodes, trees and bars of time: the pictures that need drawing, not only cells. */
 
-const R = 21; // half a node's height
-const width = (label: string) => Math.max(2 * R, label.length * 8 + 18);
+export const R = 21; // half a node's height
+export const width = (label: string) => Math.max(2 * R, label.length * 8 + 18);
 
-interface Drawn {
+export interface Drawn {
   id: number;
   label: string;
   x: number;
   y: number;
 }
 
-function Node({ n, tone, note }: { n: Drawn; tone?: "now" | "open" | "at"; note?: string }) {
+export function Node({ n, tone, note }: { n: Drawn; tone?: "now" | "open" | "at"; note?: string }) {
   const w = width(n.label);
   return (
     <g className="il-node" data-tone={tone} transform={`translate(${n.x} ${n.y})`}>
@@ -32,7 +32,7 @@ function Node({ n, tone, note }: { n: Drawn; tone?: "now" | "open" | "at"; note?
   );
 }
 
-const Heads = ({ id }: { id: string }) => (
+export const Heads = ({ id }: { id: string }) => (
   <defs>
     <marker id={id} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 0 8 4 0 8Z" />

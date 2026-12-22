@@ -77,9 +77,9 @@ class Nodes(_Strict):
     """A linked list or a tree: objects of the code and the arrows between them."""
 
     kind: Literal["nodes"]
-    shape: Literal["list", "tree"]
+    shape: Literal["list", "tree", "trie"]
     value: str = "val"  # the attribute written into a node
-    links: list[str] = Field(min_length=1)  # the attributes that point to other nodes; for a tree, left and right
+    links: list[str] = Field(min_length=1)  # the attributes that point to other nodes; for a tree, left and right; for a trie, the dict of children
     pointers: list[str] = Field(default_factory=list)  # variables that hold a node
     visit: str | None = None  # the parameter of a recursive function: shows open calls, and what each node gave back
     lists: list[str] = Field(default_factory=list)
@@ -105,7 +105,69 @@ class Bars(_Strict):
         return [*self.bars, *(self.now or ()), *self.lists, *self.numbers, *([self.at] if self.at else [])]
 
 
-Picture = Row | Nodes | Bars | Calls
+class Tries(_Strict):
+    """Every choice that a backtracking function has tried, as a tree. It grows out of the values of one path variable."""
+
+    kind: Literal["tries"]
+    path: str  # the list or string that holds the choices made so far
+    found: str | None = None  # the list of answers: a path in it is marked
+    lists: list[str] = Field(default_factory=list)
+    numbers: list[str] = Field(default_factory=list)
+
+    @property
+    def names(self) -> list[str]:
+        return [self.path, *([self.found] if self.found else []), *self.lists, *self.numbers]
+
+
+class Grid(_Strict):
+    """A map of cells: a list of strings or a list of lists. "#" is a wall and "." is open."""
+
+    kind: Literal["grid"]
+    grid: str
+    at: tuple[str, str] | None = None  # the row and the column of the cell being looked at
+    seen: str | None = None  # a set of cells, or a dict from a cell to a number
+    waiting: str | None = None  # the queue or stack of cells
+    lists: list[str] = Field(default_factory=list)
+    numbers: list[str] = Field(default_factory=list)
+
+    @property
+    def names(self) -> list[str]:
+        return [self.grid, *(self.at or ()), *(n for n in (self.seen, self.waiting) if n), *self.lists, *self.numbers]
+
+
+class Graph(_Strict):
+    """Named nodes and the edges between them, each at a fixed place."""
+
+    kind: Literal["graph"]
+    edges: str  # a list of [a, b] or [a, b, weight], or a dict from a node to its neighbours
+    spots: dict[str, tuple[float, float]] = Field(min_length=2)  # where each node stands, in columns and rows
+    directed: bool = False
+    at: str | None = None  # the node being looked at
+    seen: str | None = None  # a set or list of nodes that are done, or a dict with nodes as keys
+    values: str | None = None  # a dict from a node to a number to write beside it
+    lists: list[str] = Field(default_factory=list)
+    numbers: list[str] = Field(default_factory=list)
+
+    @property
+    def names(self) -> list[str]:
+        return [self.edges, *(n for n in (self.at, self.seen, self.values) if n), *self.lists, *self.numbers]
+
+
+class Forest(_Strict):
+    """Union-find: a list or a dict in which everybody has a parent, as trees."""
+
+    kind: Literal["forest"]
+    parent: str
+    pointers: list[str] = Field(default_factory=list)  # variables that hold a member
+    lists: list[str] = Field(default_factory=list)
+    numbers: list[str] = Field(default_factory=list)
+
+    @property
+    def names(self) -> list[str]:
+        return [self.parent, *self.pointers, *self.lists, *self.numbers]
+
+
+Picture = Row | Nodes | Bars | Tries | Grid | Graph | Forest | Calls
 
 
 class Option(_Strict):
