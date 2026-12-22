@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import mimetypes
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -17,6 +18,17 @@ from backend.app.services.content_store import get_content
 from backend.app.services.curriculum_loader import get_store
 from backend.app.services.guest import purge_idle_guests
 
+# Windows takes file types from its registry, which can call these text/plain. Browsers refuse to run
+# a module served as text, so the lesson Python (pyodide.mjs) would not start.
+WEB_TYPES = {
+    ".js": "text/javascript",
+    ".mjs": "text/javascript",
+    ".css": "text/css",
+    ".json": "application/json",
+    ".svg": "image/svg+xml",
+    ".wasm": "application/wasm",
+}
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -29,6 +41,9 @@ async def lifespan(_app: FastAPI):
 
 
 def create_app() -> FastAPI:
+    for extension, media_type in WEB_TYPES.items():
+        mimetypes.add_type(media_type, extension)
+
     app = FastAPI(
         title="SystemCraft Studio API",
         version="1.0.0",
