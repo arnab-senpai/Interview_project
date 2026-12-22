@@ -32,8 +32,8 @@ def step_of(guide: str, step: str):
     return next(s for s in LESSONS[guide].steps if s.id == step)
 
 
-def test_the_pilot_has_one_lesson_per_course():
-    assert set(LESSONS) == {DSA, LLD, HLD}
+def test_each_lesson_belongs_to_a_guide():
+    assert {DSA, LLD, HLD} <= set(LESSONS)
     prep = get_prep()
     for gid, ls in LESSONS.items():
         assert gid in prep.guides
@@ -65,9 +65,9 @@ def test_replays_of_the_answer(lesson, step):
         if step.watch.picture.kind == "row":
             assert out["value"] == case.expect
             assert out["wrong"] is None, "the rule must not blame a right answer"
-            seen = out["steps"][-1]["vars"]
             p = step.watch.picture
-            assert {p.row, *p.window, *p.numbers, *([p.counts] if p.counts else [])} <= set(seen)
+            seen = {k for st in out["steps"] for k in st["vars"]}
+            assert set(p.names) <= seen
         else:
             assert out["events"]
 
@@ -178,11 +178,11 @@ def test_progress_is_kept_per_person(client: TestClient):
     assert not any(m.get("started") for p in course["parts"] for m in p["modules"])
 
 
-def test_only_pilot_guides_say_they_are_interactive(client: TestClient):
+def test_only_converted_guides_say_they_are_interactive(client: TestClient):
     me = _signup(client, "learner_three")
     assert client.get(f"/api/prep/guides/{DSA}", headers=me).json()["interactive"] is True
-    assert "interactive" not in client.get("/api/prep/guides/dsa-two-pointers", headers=me).json()
-    assert client.get("/api/prep/interactive/dsa-two-pointers", headers=me).status_code == 404
+    assert "interactive" not in client.get("/api/prep/guides/dsa-bits-math", headers=me).json()
+    assert client.get("/api/prep/interactive/dsa-bits-math", headers=me).status_code == 404
     assert client.put(f"/api/prep/interactive/{DSA}/steps/nope", headers=me, json={"data": {}}).status_code == 404
     long = {"data": {"code": "x" * 60_001}}
     assert client.put(f"/api/prep/interactive/{DSA}/steps/shortest", headers=me, json=long).status_code == 413

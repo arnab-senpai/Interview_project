@@ -1,0 +1,160 @@
+# Interactive version of the arrays and hashing guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-arrays-hashing
+minutes: 45
+skip: "Already use sets and dicts without thinking? Go straight to the last step, solve it without help, and come back only for what you missed."
+
+steps:
+  - id: seen-before
+    kind: code
+    title: Remember what you've seen
+    goal: Replace a loop inside a loop with one question to a set.
+    tasks:
+      - id: ask-then-add
+        title: Find the first double payment
+        body: |
+          Finish `first_repeat(ids)`. It returns the first payment ID that has already come before, or `None` if there is none.
+
+          For each `x`: if it is in `seen`, return it. If not, add it.
+        hints:
+          - "The question is `if x in seen:`."
+          - "A set grows with `seen.add(x)`."
+        tests: [test_a_double_tap, test_no_repeat, test_the_first_one, test_a_night_of_payments]
+    watch:
+      picture: { kind: row, row: ids, pointers: [i], lists: [seen] }
+      cases:
+        - { label: "102 is paid twice", run: "first_repeat([101, 102, 103, 102, 101])", expect: 102 }
+        - { label: "No repeats", run: "first_repeat([101, 102, 103])", expect: null }
+    words:
+      - { term: Hash table, meaning: "What a set and a dict are inside. It works out where a value must be, and looks only there." }
+      - { term: O(1) on average, meaning: "The time doesn't grow with the size. Say \"on average\", because a very unlucky set can be slow." }
+    after: |
+      You paid with **memory** and got back **time**. The set may grow to hold every ID, but each ID is now one quick question instead of thousands of comparisons. O(n²) became **O(n)**.
+
+      Most problems of this kind are that same trade. The rest of the lesson is about what to remember.
+
+  - id: find-the-partner
+    kind: code
+    title: Look for the partner
+    goal: Remember where you saw each thing, so you can answer with positions.
+    tasks:
+      - id: need-it
+        title: Two dishes for the voucher
+        body: |
+          A voucher is worth exactly `target` rupees. Finish `voucher_pair(prices, target)`: the positions of two different dishes that add up to it, or `None`.
+
+          For the dish at price `p`, work out the price its partner must have. Then ask `where`.
+        hints:
+          - "The partner's price is `need = target - p`."
+          - "If `need in where`, the answer is `where[need], i`."
+          - "If not, remember this dish: `where[p] = i`."
+        tests: [test_the_menu, test_no_pair, test_a_long_menu]
+      - id: not-itself
+        title: A dish can't be its own partner
+        body: |
+          One dish costs 250 and the voucher is 500. Is that a pair? Only if there are **two** such dishes.
+
+          Your code may already be right. It depends on whether you ask first or store first. Check it, and make sure you can say why.
+        hints:
+          - "If you store the dish before you ask, it finds itself."
+          - "Ask first, then store."
+        tests: [test_one_dish_is_not_two, test_two_dishes_at_one_price]
+    watch:
+      picture: { kind: row, row: prices, pointers: [i], counts: where, numbers: [need] }
+      cases:
+        - { label: "A pair for 500", run: "voucher_pair([220, 180, 340, 280], 500)", expect: [0, 3] }
+        - { label: "One dish at 250", run: "voucher_pair([250, 120], 500)", expect: null }
+        - { label: "Two dishes at 250", run: "voucher_pair([250, 120, 250], 500)", expect: [0, 2] }
+    after: |
+      This is **Two Sum**, the most common warm-up question there is. The sentence to have ready: "For each price I know exactly which partner I need, so I ask a dict whether I've passed it."
+
+      Notice the turn in that thought. You didn't look for two numbers. You held one and asked for **the only other number that would do**.
+
+  - id: make-a-key
+    kind: code
+    title: Group what belongs together
+    goal: Turn things that look different into the same key.
+    tasks:
+      - id: group-codes
+        title: The same code, typed four ways
+        body: |
+          Customers type coupon codes as they like: `DOSA-50`, `dosa50`, `Dosa 50`. Finish `group_codes(codes)`: a list of groups, each with the codes that are really the same, in the order they came.
+
+          Two codes are the same if they match after you drop everything except letters and digits and ignore capitals.
+        hints:
+          - "The key is `\"\".join(ch for ch in code.lower() if ch.isalnum())`."
+          - "`groups` is a `defaultdict(list)`, so `groups[key].append(code)` works even the first time."
+          - "At the end: `return list(groups.values())`."
+        tests: [test_two_codes, test_one_of_each, test_no_codes, test_many_codes]
+    watch:
+      picture: { kind: row, row: codes, pointers: [i], counts: groups }
+      cases:
+        - label: Four entries, two codes
+          run: 'group_codes(["DOSA-50", "idli20", "dosa50", "Idli 20"])'
+          expect: [["DOSA-50", "dosa50"], ["idli20", "Idli 20"]]
+        - label: All different
+          run: 'group_codes(["A1", "B2"])'
+          expect: [["A1"], ["B2"]]
+    words:
+      - { term: Key, meaning: "What two things have in common when they belong together. It must not be able to change: text, a number or a tuple, never a list." }
+    after: |
+      All the thinking was in one line: **the key**. With the right key, grouping takes care of itself.
+
+      In an interview, ask "what is the same about things that belong together?" For anagrams such as "listen" and "silent", it's the sorted letters. For points on one line, it's the slope. Then the loop is the one you just wrote.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem with no picture and no hints, as in an interview.
+    minutes: 20
+    plan: "Before you code, say it in one or two sentences: what do you remember, and what do you ask it?"
+    after: |
+      **One good way to say it:** "I put all days in a set. A day starts a run only if the day before it isn't there. From each start I count up while the next day is in the set. Each day is counted in one run only, so it's O(n)."
+
+      The last part is what interviewers push on, because it looks like a loop inside a loop. The check for a start is what makes it O(n): without it, a run of 1,000 days would be counted 1,000 times.
+
+examples:
+  - id: guest-list
+    title: Who came to the party twice?
+    picture: { kind: row, row: guests, pointers: [i], lists: [inside] }
+    code: |
+      def party(guests):
+          inside = set()
+          for i, name in enumerate(guests):
+              if name in inside:
+                  return "Stop, " + name
+              inside.add(name)
+          return "All fine"
+    run: 'party(["Asha", "Ravi", "Meena", "Ravi"])'
+    says:
+      "for i, name in enumerate(guests)": "The next guest is at the door."
+      "if name in inside": "**Ask the list.** One look, however many people are inside."
+      "inside.add(name)": "**Write the name down.** The next question can use it."
+      'return "Stop, " + name': "The name was already on the list."
+    ask:
+      line: "if name in inside"
+      when: "i == 2"
+      question: "Meena is at the door. How many names does the bouncer compare Meena's with?"
+      options:
+        - text: "Both of the names inside"
+          why: "That's how a plain list works: it checks one after the other. A set works out where the name must be."
+        - text: "About one, however many are inside"
+          correct: true
+          why: "A set goes to the one place where Meena would be. With a million guests, it's still about one look."
+
+  - id: last-visit
+    title: How long since this customer's last order?
+    picture: { kind: row, row: customers, pointers: [i], counts: last_seen, numbers: [shortest] }
+    code: |
+      def shortest_gap(customers):
+          last_seen = {}
+          shortest = 99
+          for i, name in enumerate(customers):
+              if name in last_seen:
+                  shortest = min(shortest, i - last_seen[name])
+              last_seen[name] = i
+          return shortest
+    run: 'shortest_gap(["Asha", "Ravi", "Asha", "Meena", "Ravi", "Asha"])'
+    says:
+      "if name in last_seen": "Has this customer ordered before?"
+      "shortest = min": "Yes, and the dict also says **where**. So we know how far back it was."
+      "last_seen[name] = i": "Remember this position for next time. It replaces the older one."

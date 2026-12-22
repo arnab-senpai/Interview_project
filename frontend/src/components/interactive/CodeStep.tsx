@@ -8,7 +8,7 @@ import CodeEditor from "../exercise/CodeEditor";
 import { Results } from "../exercise/ExerciseJudge";
 import { callPython, judge, pythonLoaded, type JudgeFinding, type JudgeOutcome } from "../exercise/judgeClient";
 import { LessonText } from "./LessonText";
-import { Replay } from "./Replay";
+import { Replay, text } from "./Replay";
 import type { StepProps } from "./InteractiveLesson";
 import { clockText, useClock } from "./useClock";
 
@@ -287,8 +287,8 @@ function OwnReplay({ watch, code, kit, recorder }: { watch: Watch; code: string;
         <p className="il-verdict" data-ok={right}>
           {right ? <CircleCheck size={15} aria-hidden /> : <CircleX size={15} aria-hidden />}
           <span>
-            {run.error ? "It stopped with an error." : `It returned ${lines!.value === null ? "None" : String(lines!.value)}${right ? ", which is right." : "."}`}
-            {lines && !right && ` Expected ${String(c.expect)}.`}
+            {run.error ? "It stopped with an error." : `It returned ${text(lines!.value)}${right ? ", which is right." : "."}`}
+            {lines && !right && ` Expected ${text(c.expect)}.`}
           </span>
           {bad !== null && jump !== bad && (
             <button className="link-btn" onClick={() => setJump(bad)}>
@@ -302,12 +302,12 @@ function OwnReplay({ watch, code, kit, recorder }: { watch: Watch; code: string;
   );
 }
 
-export function SampleAnswer({ text }: { text: string }) {
+export function SampleAnswer({ text: answer }: { text: string }) {
   return (
     <section className="build-card il-sample">
       <h3>One good answer</h3>
       <div className="build-prose">
-        {text
+        {answer
           .trim()
           .split(/\n\n+/)
           .map((p) => (

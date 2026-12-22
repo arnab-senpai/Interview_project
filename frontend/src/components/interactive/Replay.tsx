@@ -5,7 +5,11 @@ import { renderInline } from "../../utils/markdown";
 import { LitCode } from "../build/LitCode";
 import { Choices } from "./Choices";
 
-const text = (v: Value | undefined): string =>
+/** Inside a list, a string of signs such as "[" needs its quotes to be readable. */
+const inList = (v: Value): string => (typeof v === "string" && /^[^\p{L}\p{N}]/u.test(v) ? `"${v}"` : text(v));
+
+/** A Python value, as Python would write it (plain strings without quotes). */
+export const text = (v: Value | undefined): string =>
   v === undefined
     ? "–"
     : v === null
@@ -17,12 +21,14 @@ const text = (v: Value | undefined): string =>
           : v === "inf"
             ? "∞"
             : Array.isArray(v)
-              ? `[${v.map(text).join(", ")}]`
+              ? `[${v.map(inList).join(", ")}]`
               : typeof v === "object"
                 ? `{${Object.entries(v).map(([k, x]) => `${k}: ${text(x)}`).join(", ")}}`
                 : String(v);
 
 const isDict = (v: Value | undefined): v is Record<string, Value> => !!v && typeof v === "object" && !Array.isArray(v);
+
+const namesIn = (p: RowPicture): string[] => [p.row, ...(p.window ?? []), ...p.pointers, ...p.lists, ...p.numbers, ...[p.counts, p.stack].filter((x): x is string => !!x)];
 
 interface ReplayProps {
   title: string;
@@ -68,7 +74,7 @@ export function Replay({ title, code, picture, recording, says = {}, ask, askAt,
   // Steps where something in the picture moves. The lines between them only check or loop.
   const stops = useMemo(() => {
     if (picture.kind !== "row" || !rows) return null;
-    const drawn = new Set([picture.row, ...picture.window, ...picture.numbers, ...(picture.counts ? [picture.counts] : [])]);
+    const drawn = new Set(namesIn(picture));
     return rows.flatMap((s, n) => (n === rows.length - 1 || n === askAt || s.changed.some((c) => drawn.has(c)) ? [n] : []));
   }, [picture, rows, askAt]);
 
@@ -137,7 +143,7 @@ export function Replay({ title, code, picture, recording, says = {}, ask, askAt,
 function LineFact({ recording, at, source }: { recording: LineRecording; at: number; source: string }) {
   const { vars, changed } = recording.steps[at];
   const before = at > 0 ? recording.steps[at - 1].vars : {};
-  const parts = at === 0 ? [] : changed.filter((c) => !Array.isArray(vars[c])).slice(0, 3);
+  const parts = at === 0 ? [] : changed.filter((c) => !Array.isArray(vars[c]) || (vars[c] as Value[]).length <= 8).slice(0, 3);
   if (at === recording.steps.length - 1 && !recording.error) {
     return (
       <>
@@ -174,27 +180,37 @@ function LineFact({ recording, at, source }: { recording: LineRecording; at: num
 
 function RowView({ picture, recording, at }: { picture: RowPicture; recording: LineRecording; at: number }) {
   const { vars, changed } = recording.steps[at];
-  const [lo, hi] = picture.window;
-  const known = useMemo(() => {
+  const [lo, hi] = picture.window ?? [null, null];
+  const marks = useMemo(() => [...(picture.window ?? []), ...picture.pointers], [picture]);
+  const missing = useMemo(() => {
     const seen = new Set(recording.steps.flatMap((s) => Object.keys(s.vars)));
-    return Array.isArray(recording.steps[0].vars[picture.row]) && seen.has(lo) && seen.has(hi);
-  }, [recording, picture, lo, hi]);
+    return [picture.row, ...marks].filter((name) => !seen.has(name));
+  }, [recording, picture, marks]);
   const box = useRef<HTMLDivElement>(null);
-  const right = vars[hi];
+  const last = marks.length ? vars[picture.window ? picture.window[1] : marks[0]] : undefined;
   useEffect(() => {
     // Only the row scrolls, never the lesson around it.
-    const cell = typeof right === "number" ? (box.current?.children[0]?.children[right] as HTMLElement | undefined) : undefined;
+    const cell = typeof last === "number" ? (box.current?.children[0]?.children[last] as HTMLElement | undefined) : undefined;
     const el = box.current;
     if (!el || !cell) return;
     if (cell.offsetLeft + cell.offsetWidth > el.scrollLeft + el.clientWidth || cell.offsetLeft < el.scrollLeft) el.scrollTo({ left: cell.offsetLeft - el.clientWidth / 2 });
-  }, [right]);
+  }, [last]);
 
-  if (!known) {
+  const row = vars[picture.row];
+  if (missing.length || !(Array.isArray(row) || typeof row === "string")) {
     return (
       <div className="il-vars">
-        <p>
-          The picture looks for the names <code>{lo}</code> and <code>{hi}</code>. Your code uses other names, so here are its variables:
-        </p>
+        {missing.length > 0 && (
+          <p>
+            The picture looks for {missing.map((m, k) => (
+              <span key={m}>
+                {k > 0 && " and "}
+                <code>{m}</code>
+              </span>
+            ))}
+            , and your code uses other names. Here are its variables:
+          </p>
+        )}
         <dl>
           {Object.entries(vars).map(([k, v]) => (
             <div key={k} data-hot={changed.includes(k)}>
@@ -206,28 +222,66 @@ function RowView({ picture, recording, at }: { picture: RowPicture; recording: L
       </div>
     );
   }
-  const cells = vars[picture.row] as Value[];
-  const left = vars[lo];
-  const inside = (k: number) => typeof left === "number" && typeof right === "number" && k >= left && k <= right;
+  const cells: Value[] = typeof row === "string" ? [...row] : row;
+  const left = lo ? vars[lo] : undefined;
+  const right = hi ? vars[hi] : undefined;
+  const end = typeof right === "number" ? (picture.halfOpen ? right - 1 : right) : undefined;
+  const inside = (k: number) => typeof left === "number" && end !== undefined && k >= left && k <= end;
+  const under = (k: number) => (
+    <span className="il-ptr">
+      {marks.filter((m) => vars[m] === k).map((m) => (
+        <b key={m} data-hot={changed.includes(m)}>
+          {m}
+        </b>
+      ))}
+    </span>
+  );
   const counts = picture.counts ? vars[picture.counts] : undefined;
+  const strips = [...(picture.stack ? [picture.stack] : []), ...picture.lists];
   return (
     <div className="il-row-view">
-      <div className="il-row" ref={box} tabIndex={0} role="group" aria-label={`${picture.row}. The window is from ${text(left)} to ${text(right)}.`}>
+      <div className="il-row" ref={box} tabIndex={0} role="group" aria-label={`${picture.row}. ${marks.map((m) => `${m} is ${text(vars[m])}`).join(", ")}`}>
         <ol>
           {cells.map((c, k) => (
-            <li key={k} data-in={inside(k)} data-first={inside(k) && k === left} data-last={inside(k) && k === right}>
+            <li key={k} data-in={inside(k)} data-first={inside(k) && k === left} data-last={inside(k) && k === end} data-at={!picture.window && marks.some((m) => vars[m] === k)}>
               <span className="il-slot">
                 <span className="il-cell">{text(c)}</span>
               </span>
-              <span className="il-ptr">
-                {k === left && <b data-hot={changed.includes(lo)}>{lo}</b>}
-                {k === right && <b data-hot={changed.includes(hi)}>{hi}</b>}
-              </span>
+              {marks.length > 0 && under(k)}
             </li>
           ))}
+          {/* An index may stand one past the last cell. */}
+          {picture.halfOpen && (
+            <li className="il-past" aria-hidden>
+              <span className="il-slot">
+                <span className="il-cell">end</span>
+              </span>
+              {under(cells.length)}
+            </li>
+          )}
         </ol>
       </div>
       <div className="il-state">
+        {strips.map((name) => {
+          const v = vars[name];
+          return (
+            <div key={name} className="il-counts" data-hot={changed.includes(name)}>
+              <span className="il-name">{name}</span>
+              {Array.isArray(v) && v.length ? (
+                <>
+                  {v.map((x, k) => (
+                    <span key={k} className="il-chip" data-square>
+                      {text(x)}
+                    </span>
+                  ))}
+                  {name === picture.stack && <span className="il-empty">← top</span>}
+                </>
+              ) : (
+                <span className="il-empty">empty</span>
+              )}
+            </div>
+          );
+        })}
         {picture.counts && (
           <div className="il-counts" data-hot={changed.includes(picture.counts)}>
             <span className="il-name">{picture.counts}</span>

@@ -2,12 +2,18 @@ import type { SceneSpec } from "./prep";
 import type { StepState, Task, Word } from "./build";
 import { fetchJson } from "./client";
 
-/** A row of cells with a window on it. Everything is the name of a variable in the code. */
+/** A list or a string as a row of cells. Everything is the name of a variable in the code. */
 export interface RowPicture {
   kind: "row";
   row: string;
-  window: [string, string];
+  window: [string, string] | null;
+  /** The second index is one past the window. */
+  halfOpen: boolean;
+  pointers: string[];
   counts: string | null;
+  /** A list whose end is the top. */
+  stack: string | null;
+  lists: string[];
   numbers: string[];
 }
 

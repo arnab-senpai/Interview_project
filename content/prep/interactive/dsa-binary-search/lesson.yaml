@@ -1,0 +1,155 @@
+# Interactive version of the binary search guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-binary-search
+minutes: 50
+skip: "Already write binary search without off-by-one errors, also on answers? Go straight to the last step, solve it without help, and come back only for what you missed."
+
+steps:
+  - id: throw-half-away
+    kind: code
+    title: Throw half away
+    goal: Find the first item that passes a test, with one template that always ends.
+    tasks:
+      - id: first-order
+        title: The first order at or after a time
+        body: |
+          `times` is sorted. Finish `first_at_or_after(times, t)`: the position of the first time that is at least `t`.
+
+          The answer is always from `lo` to `hi`. Look at the middle and keep the half that can hold the answer.
+        hints:
+          - "Does the middle pass? The test is `times[mid] >= t`."
+          - "It passes: the middle **may be** the answer, so keep it. `hi = mid`."
+          - "It fails: the middle is **not** the answer, so leave it out. `lo = mid + 1`."
+        tests: [test_between, test_equal_times, test_the_first]
+      - id: nobody
+        title: When nothing passes
+        body: |
+          If every order came before `t`, return one past the end, which is `len(times)`. An empty list gives 0.
+
+          Your loop may already do that. Check it, and make sure you can say why.
+        hints:
+          - "`hi` starts one past the last item. If every test fails, `lo` moves up until it meets `hi`."
+          - "If you got an endless loop, look at `lo = mid`. With two items left, `mid` can be `lo`, and then nothing moves."
+        tests: [test_nobody_after, test_empty, test_two_million]
+    watch:
+      picture: { kind: row, row: times, window: [lo, hi], half_open: true, pointers: [mid] }
+      cases:
+        - { label: "At or after 36", run: "first_at_or_after([10, 20, 20, 35, 50, 80], 36)", expect: 4 }
+        - { label: "Two at 20", run: "first_at_or_after([10, 20, 20, 35, 50, 80], 20)", expect: 1 }
+        - { label: "After everything", run: "first_at_or_after([10, 20, 20, 35, 50, 80], 99)", expect: 6 }
+    words:
+      - { term: O(log n), meaning: "The number of times you can halve n. For 2 million it's about 21." }
+      - { term: Invariant, meaning: "Something that is true after every step. Here: the answer is from `lo` to `hi`." }
+    after: |
+      Two million times, and at most **21 looks**.
+
+      Learn this one shape and use it for everything: `lo < hi`, `hi = mid` if it passes, `lo = mid + 1` if it fails. Most mistakes come from mixing two shapes. If someone asks "how do you know it's right?", say the invariant: the answer always stays between `lo` and `hi`, and they get closer with every step.
+
+      In real Python code, `bisect_left(times, t)` does exactly this. Say so, and then write it.
+
+  - id: search-the-answer
+    kind: code
+    title: Search the answer itself
+    goal: Use the same loop when there is no sorted list at all.
+    tasks:
+      - id: count-hours
+        title: How long does it take at speed k?
+        body: |
+          Finish `hours_at(piles, k)`: the hours the cook needs at `k` orders an hour.
+
+          A pile takes whole hours. At speed 10, a pile of 23 takes 3 hours, and the rest of the third hour is lost.
+        hints:
+          - "Rounding up without decimals: `(pile + k - 1) // k`."
+          - "Add that up for all piles."
+        tests: [test_hours, test_exact_hours]
+      - id: smallest-speed
+        title: The slowest speed that is enough
+        body: |
+          Finish `min_speed(piles, h)`: the smallest `k` that clears all piles within `h` hours.
+
+          Use the loop from step 1. The test for `mid` is now: is `hours_at(piles, mid)` at most `h`?
+        hints:
+          - "The slowest speed is `lo = 1`. The fastest that makes sense is `hi = max(piles)`, because then each pile takes one hour."
+          - "If `mid` is fast enough, a slower speed may be too: `hi = mid`. If not: `lo = mid + 1`."
+          - "When they meet, `lo` is the answer."
+        tests: [test_six_hours, test_no_slack, test_lots_of_time, test_huge_piles]
+    watch:
+      picture: { kind: row, row: piles, numbers: [lo, mid, hi] }
+      cases:
+        - { label: "Six hours", run: "min_speed([30, 11, 23, 4, 20], 6)", expect: 23 }
+        - { label: "Five hours", run: "min_speed([30, 11, 23, 4, 20], 5)", expect: 30 }
+    after: |
+      This is **binary search on the answer**. The words in the question that point to it: "the **smallest** speed (size, number of days) so that something is **possible**".
+
+      Always say why it works, before you code: "If speed k is enough, then k + 1 is enough too. So the answers go no, no, no, yes, yes, and I look for the first yes." If you can't say that sentence, binary search is the wrong tool.
+
+  - id: turned-list
+    kind: code
+    title: A list that was turned
+    goal: Find a test that goes from no to yes, even when the list isn't sorted.
+    tasks:
+      - id: earliest
+        title: Where does the day begin?
+        body: |
+          `times` was sorted, and then its front part was moved to the back, as in `[40, 50, 60, 70, 10, 20, 30]`. All times are different. Finish `earliest(times)`: the smallest time.
+
+          The loop is the one you know. What do you compare the middle with?
+        hints:
+          - "Compare with the **last** item. In the front part, every time is larger than it. From the smallest on, none is."
+          - "The test is `times[mid] <= times[-1]`. The first item that passes is the answer."
+        tests: [test_turned, test_not_turned, test_two, test_long_and_turned]
+    watch:
+      picture: { kind: row, row: times, window: [lo, hi], half_open: true, pointers: [mid] }
+      cases:
+        - { label: "Turned", run: "earliest([40, 50, 60, 70, 10, 20, 30])", expect: 10 }
+        - { label: "Not turned", run: "earliest([10, 20, 30])", expect: 10 }
+    after: |
+      The list isn't sorted, and binary search still works. It never needed a sorted list. It needs **a yes/no question whose answer changes only once**.
+
+      So when you meet a new problem, don't ask "is this sorted?". Ask "is there a question that is no, no, no, yes, yes?"
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem with no picture and no hints, as in an interview.
+    minutes: 25
+    plan: "Before you code, say it in two or three sentences: what are you searching, what is the smallest and the largest it can be, and why does the test change only once?"
+    after: |
+      **One good way to say it:** "I search the van's size. It can't be smaller than the heaviest parcel, and it never has to be more than all parcels together. If a size works, every larger size works too, so I look for the first that works. To test a size, I load the parcels in order and count the trips. That's O(n log S), where S is the total weight."
+
+      A common mistake is to start at 1. Then a size can be smaller than a parcel, and the count of trips makes no sense.
+
+examples:
+  - id: first-bad
+    title: Which version broke the app?
+    picture: { kind: row, row: builds, window: [lo, hi], half_open: true, pointers: [mid] }
+    code: |
+      def first_bad(builds):
+          lo, hi = 0, len(builds)
+          while lo < hi:
+              mid = (lo + hi) // 2
+              if builds[mid] == "bad":
+                  hi = mid
+              else:
+                  lo = mid + 1
+          return lo
+    run: 'first_bad(["ok", "ok", "ok", "ok", "bad", "bad", "bad"])'
+    says:
+      "lo, hi = 0, len(builds)": "The first bad one can be anywhere. `hi` is one past the last."
+      "while lo < hi": "Is there still something to look at?"
+      "mid = (lo + hi) // 2": "Test the version in the middle."
+      'if builds[mid] == "bad"': "Is it bad?"
+      "hi = mid": "**It passes the test.** It may be the first bad one, or an earlier one is. Drop everything after it."
+      "lo = mid + 1": "**It fails.** So all versions before it are fine too. Drop them, and this one as well."
+      "return lo": "They met. This is the first bad version."
+    ask:
+      line: 'if builds[mid] == "bad"'
+      when: "lo == 0"
+      question: "Version 3 is ok. What do we know now?"
+      options:
+        - text: "Versions 0 to 3 are all fine"
+          correct: true
+          why: "Once the app broke, it stayed broken. If version 3 is ok, the break came later. One test, four versions gone."
+        - text: "Only that version 3 is fine"
+          why: "We know more. A broken app stays broken, so nothing before version 3 can be bad either."
+        - text: "Version 4 is the bad one"
+          why: "Not yet. It could be 4, 5 or 6. We have to look again."

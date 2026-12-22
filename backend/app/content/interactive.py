@@ -1,4 +1,4 @@
-"""Interactive lessons: a second way through a guide, with a small task after each idea (a three-lesson pilot).
+"""Interactive lessons: a second way through a guide, with a small task after each idea.
 
 One folder per guide in content/prep/interactive/<guide id>/:
 
@@ -47,13 +47,22 @@ class _Strict(BaseModel):
 
 
 class Row(_Strict):
-    """A row of cells with a window on it. Everything is named after a variable in the code."""
+    """A row of cells: a list or a string in the code. Everything is named after a variable in the code."""
 
     kind: Literal["row"]
     row: str
-    window: tuple[str, str]
+    window: tuple[str, str] | None = None  # the cells from the first index to the second
+    half_open: bool = False  # the second index is one past the window
+    pointers: list[str] = Field(default_factory=list)  # more indexes to mark
     counts: str | None = None  # a dict to show as chips
+    stack: str | None = None  # a list whose end is the top
+    lists: list[str] = Field(default_factory=list)  # more lists or sets to show
     numbers: list[str] = Field(default_factory=list)
+
+    @property
+    def names(self) -> list[str]:
+        return [self.row, *(self.window or ()), *self.pointers, *self.lists, *self.numbers,
+                *(n for n in (self.counts, self.stack) if n)]
 
 
 class Calls(_Strict):

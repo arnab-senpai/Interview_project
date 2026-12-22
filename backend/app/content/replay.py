@@ -64,9 +64,12 @@ def record_lines(call, rule=None, scope=None):
             return
         now = {k: _plain(v) for k, v in frame.f_locals.items() if not callable(v)}
         was = last.get(id(frame), {})
-        step["vars"] = now
+        # A helper shows its caller's variables too, so the picture doesn't disappear while it runs.
+        up = frame.f_back
+        outer = last.get(id(up), {}) if up is not None and up.f_code is not frame.f_code else {}
+        step["vars"] = {**outer, **now}
         step["changed"] = [k for k in now if k not in was or was[k] != now[k]]
-        last[id(frame)] = now
+        last[id(frame)] = {**outer, **now}
         if rule and state["wrong"] is None and rule["var"] in step["changed"] and rule["var"] in was:
             try:
                 if not eval(rule["valid"], {}, dict(frame.f_locals)):  # noqa: S307 - the lesson's own rule
