@@ -3,7 +3,7 @@ id: payment-ledger
 title: Payment system and ledger
 minutes: 45
 level: sde2-senior
-lastVerified: 2026-12-08
+lastVerified: 2026-12-22
 prompt: |
   Design the payment backend for a marketplace: buyers pay for orders, the platform keeps a fee, and sellers are paid out later. Money moves through an external payment provider (a card processor), and the company needs a ledger that always says who owes whom.
 
@@ -13,6 +13,8 @@ prompt: |
 sources:
   - title: "Stripe engineering blog, Designing robust and predictable APIs with idempotency (Brandur Leach, 2017)"
     url: https://stripe.com/blog/idempotency
+  - title: "Stripe docs, The Payment Intents API: one intent per checkout, which may have several charges behind it"
+    url: https://docs.stripe.com/payments/payment-intents
   - title: "Alex Xu and Sahn Lam, System Design Interview: An Insider's Guide, Volume 2, chapter 11: Payment system"
   - title: "Martin Kleppmann, Designing Data-Intensive Applications, chapter 7: Transactions"
 parts:
@@ -50,6 +52,7 @@ parts:
     reference: |
       ## Our API
       - `POST /v1/payments { order_id, amount_paise, currency, payment_token }` with header `Idempotency-Key: <uuid from the client>` -> `{ payment_id, status: pending | succeeded | failed }`.
+      - The client makes one key per tap of Pay, and reuses it when it retries that tap. Trying again after a declined card is a new tap with a new key, for the same order.
       - The same key and same body returns the stored result. The same key with a different body is a 422 error.
       - `POST /v1/payments/{id}/refunds { amount_paise, idempotency_key }`.
       - `GET /v1/accounts/{seller_id}/balance -> { available_paise, pending_paise }`.
@@ -60,14 +63,16 @@ parts:
       ## Amounts
       - Integers in the smallest unit (paise), never floats, everywhere: API, database and code.
   - id: data
-    hint: "Payment state machine, idempotency keys, and a double-entry ledger whose lines always sum to zero."
+    hint: "What happens when a card is declined and the buyer tries another? Then the payment state machine, idempotency keys, and a double-entry ledger whose lines always sum to zero."
     reference: |
       ## Tables
-      - `payments`: id, order_id (unique), amount, status (created, pending, succeeded, failed, refunded), provider_ref, timestamps.
+      - `payments`: id, order_id (unique), amount, status (unpaid, paid, partly_refunded, refunded), timestamps. One row per order: what the buyer owes and whether it is settled.
+      - `payment_attempts`: id, payment_id, status (pending, succeeded, failed), provider_ref, timestamps. One row per try. A declined card is a failed attempt, and the buyer's second card is a new attempt on the same payment.
+      - The rule against charging twice is a partial unique index: `UNIQUE (payment_id) WHERE status IN ('pending', 'succeeded')`. A payment can have many failed attempts but only one that is live or paid.
       - `idempotency_keys`: key (primary key), request hash, response, created_at; kept 24 h or more.
       - `accounts`: one per party and purpose: buyer funding, seller payable, platform fees, cash at provider.
       - `journal_entries` and `journal_lines`: an entry groups lines; each line is (account, amount), debit positive and credit negative. Every entry's lines sum to zero. Lines are insert-only; a mistake is fixed with a new reversing entry.
-      - A balance is the sum of an account's lines (cached in a balance row updated in the same transaction, for speed).
+      - A balance is the sum of an account's lines. For a seller, cache it in a balance row updated in the same transaction. Don't do that for platform fees and cash at provider: every payment touches them (see the hot rows deep dive).
 
       ```python
       from collections import defaultdict
@@ -93,16 +98,16 @@ parts:
           def total(self) -> int:
               return sum(a for _, _, a in self.lines)
 
-      def charge_succeeded(ledger: Ledger, payment_id: str, amount: int, fee: int, seller: str) -> None:
-          ledger.post(f"charge:{payment_id}", [
+      def charge_succeeded(ledger: Ledger, attempt_id: str, amount: int, fee: int, seller: str) -> None:
+          ledger.post(f"charge:{attempt_id}", [
               ("cash_at_provider", amount),                        # money we now hold at the provider
               (f"seller_payable:{seller}", -(amount - fee)),       # what we owe the seller
               ("platform_fees", -fee),                             # our revenue
           ])
 
       led = Ledger()
-      charge_succeeded(led, "p1", 100_000, 10_000, "s1")           # Rs 1,000 order, 10% fee
-      charge_succeeded(led, "p1", 100_000, 10_000, "s1")           # the webhook arrives twice
+      charge_succeeded(led, "p1-a2", 100_000, 10_000, "s1")        # the first card was declined; Rs 1,000 order, 10% fee
+      charge_succeeded(led, "p1-a2", 100_000, 10_000, "s1")        # the webhook arrives twice
       assert led.balance("seller_payable:s1") == -90_000            # owed once, not twice
       assert led.balance("platform_fees") == -10_000
       led.post("refund:p1:r1", [("cash_at_provider", -30_000), ("seller_payable:s1", 27_000), ("platform_fees", 3_000)])
@@ -121,10 +126,11 @@ parts:
     reference: |
       ## Pay-in flow
       - Client -> payment service with an idempotency key.
-      - In one database transaction: insert the key (unique; a duplicate returns the saved response) and the payment row as `pending`.
-      - Call the provider with our payment id as the provider's own idempotency key, so a retry cannot charge twice on their side either.
-      - On a clear answer: update the status, post the ledger entry, save the response against the key, all in one transaction.
-      - The provider's webhook may arrive before, after, or instead of our response. Both paths run the same `settle(payment_id, outcome)` that is safe to run twice (the ledger entry id is derived from the payment id).
+      - In one database transaction: insert the key (unique; a duplicate returns the saved response), create the payment row if this order has none, and insert a `pending` attempt. If the order already has a pending or successful attempt, the index refuses the insert and we return that attempt's status instead.
+      - Call the provider with our attempt id as the provider's own idempotency key, so a retry cannot charge twice on their side either.
+      - On a clear answer: update the attempt (and mark the payment `paid` if it succeeded), post the ledger entry, save the response against the key, all in one transaction.
+      - On a decline: the attempt is `failed`, the payment stays `unpaid`, and the buyer can try another card. That is a new attempt with a new provider key.
+      - The provider's webhook may arrive before, after, or instead of our response. Both paths run the same `settle(attempt_id, outcome)` that is safe to run twice (the ledger entry id is derived from the attempt id).
 
       ## Payouts
       - A daily job: for each seller with an available balance, create a payout row, post an entry (seller payable -> payout in transit), call the provider's payout API with the payout id as the key, and settle when `payout.paid` arrives.
@@ -138,13 +144,20 @@ parts:
     hint: "The timeout with an unknown result, exactly-once from at-least-once, and keeping the ledger honest."
     reference: |
       ## Provider timeout: unknown outcome
-      - Never assume failure and never charge again with a new key. Leave the payment `pending`, then ask the provider (`GET charge by our idempotency key`) with backoff, or retry the same call with the same key, which the provider deduplicates. The webhook or the nightly reconciliation closes anything still open.
+      - Never assume failure and never charge again with a new key. Leave the attempt `pending`, which also blocks a second attempt, then ask the provider (`GET charge by our idempotency key`) with backoff, or retry the same call with the same key, which the provider deduplicates. The webhook or the nightly reconciliation closes anything still open.
+
+      - If the buyer is waiting, say the bank has not answered yet. Allow another card only once this attempt is known to have failed. If the provider later reports success for an attempt we had marked failed, record it and refund it automatically.
 
       ## Exactly once, built from pieces
       - Client retries are safe because of our idempotency key. Our retries to the provider are safe because of their idempotency key. Duplicate webhooks are safe because event ids are stored and the ledger entry id is unique. Each hop is at-least-once delivery plus a dedupe.
 
       ## Concurrency on one payment
-      - A user double-clicks and the webhook lands at the same moment. A unique constraint on `order_id`, and `UPDATE payments SET status = ... WHERE id = ? AND status = 'pending'` (check the row count) make only one transition win.
+      - A user double-clicks and the webhook lands at the same moment. The partial unique index lets only one live attempt exist, and `UPDATE payment_attempts SET status = ... WHERE id = ? AND status = 'pending'` (check the row count) make only one transition win.
+
+      ## Hot rows in the ledger
+      - Every payment credits platform fees and debits cash at provider. If each has one cached balance row, all 600 payments a second at peak queue for the same two row locks, and one slow commit holds up everyone.
+      - Inserting lines does not conflict, so only insert them on the payment path. A background job adds up new lines every few seconds and saves the total with the last line it counted; an exact balance is that total plus the lines after it.
+      - If a balance must be exact at write time, split the account into, say, 16 sub-accounts, pick one per payment, and sum them on read. Seller rows rarely need this, because one seller gets few payments a second.
 
       ## Keeping the ledger honest
       - Insert-only lines, a check that each entry sums to zero (in code and as a database constraint or nightly check), and that all accounts together sum to zero.
@@ -160,8 +173,8 @@ rubric:
   - { id: api-idem, part: api, text: "Made create-payment idempotent with a client key, including the same-key-different-body case." }
   - { id: api-webhook, part: api, text: "Handled signed, possibly duplicate provider webhooks and used integer minor units." }
   - { id: data-double, part: data, text: "Used a double-entry ledger whose entries sum to zero, with insert-only lines." }
-  - { id: data-state, part: data, text: "Modelled the payment state machine and stored idempotency keys with responses." }
-  - { id: hld-flow, part: design, text: "Walked the pay-in flow with our payment id as the provider's idempotency key and one settle path for response and webhook." }
+  - { id: data-state, part: data, text: "Modelled one payment per order with a row per attempt, so a declined card can be retried but only one attempt is ever live, and stored idempotency keys with responses." }
+  - { id: hld-flow, part: design, text: "Walked the pay-in flow with our attempt id as the provider's idempotency key and one settle path for response and webhook." }
   - { id: hld-recon, part: design, text: "Included payouts and a nightly reconciliation against the provider's report." }
   - { id: dd-timeout, part: deep-dives, text: "Handled a provider timeout without assuming failure or charging again with a new key." }
-  - { id: dd-other, part: deep-dives, text: "Covered exactly-once from at-least-once plus dedupe, concurrent transitions, or ledger checks in depth." }
+  - { id: dd-other, part: deep-dives, text: "Covered exactly-once from at-least-once plus dedupe, concurrent transitions, hot ledger rows, or ledger checks in depth." }

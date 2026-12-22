@@ -74,14 +74,30 @@ const SEVERITY = {
   praise: { icon: Sparkles, label: "Nice" },
 } as const;
 
+/** Why a run was stopped, from what it had managed by then. */
+export function timeoutAdvice(o: Extract<JudgeOutcome, { kind: "timeout" }>): string {
+  const passed = o.finished.filter((t) => t.passed).length;
+  const where = o.running ? `It was still working on: ${o.running.description}. ` : "";
+  return passed > 0
+    ? `${passed} test${passed === 1 ? "" : "s"} passed before this one ran out of time. ${where}If that test has a big input, your idea may be right but do too much work: look for a loop inside a loop, or the same thing computed twice. If not, check that every loop ends.`
+    : `${where}Check that every loop ends and every recursive call gets smaller. If they do, the code is doing far more work than it needs.`;
+}
+
 export function Results({ outcome, mode, stage, total }: { outcome: JudgeOutcome; mode: Mode; stage: Stage; total: number }) {
   if (outcome.kind === "timeout") {
     return (
       <div className="ex-result is-fail" role="status">
         <div className="ex-result-head">
-          <CircleX size={16} aria-hidden /> Stopped after {outcome.seconds} seconds
+          <CircleX size={16} aria-hidden /> {outcome.finished.some((t) => t.passed) ? "Too slow, or it never ends" : "Your code never finished"}: stopped after {outcome.seconds} seconds
         </div>
-        <p className="ex-result-note">Your code was still running. Look for a loop that never ends.</p>
+        <p className="ex-result-note">{timeoutAdvice(outcome)}</p>
+        {outcome.finished.length > 0 && (
+          <ul className="ex-tests">
+            {outcome.finished.map((t) => (
+              <TestRow key={`${t.group}-${t.name}`} t={t} />
+            ))}
+          </ul>
+        )}
       </div>
     );
   }

@@ -8,9 +8,12 @@ summary: "Two recurring moves in every design. Scaling reads: cache, replicas, d
 sources:
   - { title: "Martin Kleppmann, Designing Data-Intensive Applications (O'Reilly, 2017), chapters 5 and 6: replication and partitioning" }
   - { title: "Nishtala et al., Scaling Memcache at Facebook (NSDI 2013)", url: "https://www.usenix.org/conference/nsdi13/technical-sessions/presentation/nishtala" }
+  - { title: "ClickHouse, PostgresBench (2026): pgbench read-write results for managed PostgreSQL", url: "https://clickhouse.com/blog/postgresbench" }
+  - { title: "OpenBenchmarking, pgbench on PostgreSQL 17, read-only: median latency 0.54 ms with 1,000 clients and the data in memory", url: "https://openbenchmarking.org/performance/test/pts/pgbench/e9cab5a86b16ac6ec638c57e426992491c88d8e1" }
+  - { title: "Hello Interview, Modern hardware numbers for system design interviews", url: "https://hellointerview.substack.com/p/modern-hardware-numbers-for-system" }
   - { title: "Martin Fowler, CQRS", url: "https://martinfowler.com/bliki/CQRS.html" }
   - { title: "Redis docs, client-side caching and key eviction", url: "https://redis.io/docs/latest/develop/reference/eviction/" }
-lastVerified: 2026-12-08
+lastVerified: 2026-12-22
 ---
 
 ## Why this comes up
@@ -19,7 +22,7 @@ Most designs reach a point where the numbers say one database cannot keep up. Th
 
 ## First, which one is the problem?
 
-Do the arithmetic before reaching for a pattern. A single well-indexed Postgres node handles very roughly ten thousand simple reads a second and a few thousand writes a second on decent hardware; treat those as order-of-magnitude numbers and say so. Read-heavy systems (feeds, catalogues, profiles) are 10:1 to 100:1; write-heavy ones (metrics, logs, chat, IoT) can be the reverse.
+Do the arithmetic before reaching for a pattern. Older guides give one database a few thousand writes a second. Today's servers do more. A large PostgreSQL machine handles very roughly **10,000 to 20,000 small write transactions a second**, and **100,000 or more reads by primary key** when the data fits in memory. Small machines, slow disks, big rows and heavy queries bring both down a lot. Say your number is a rough one, and that you would measure it. Often the first limit is not traffic but size: how long a backup takes to restore. Read-heavy systems (feeds, catalogues, profiles) are 10:1 to 100:1; write-heavy ones (metrics, logs, chat, IoT) can be the reverse.
 
 ## Scaling reads, in the order to reach for them
 

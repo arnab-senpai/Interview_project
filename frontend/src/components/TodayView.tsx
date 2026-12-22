@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { NotesSheetButton } from "./notes/NotesSheetButton";
 import { AnimatePresence, motion } from "framer-motion";
+import { toast } from "sonner";
 import { ArrowRight, BookOpen, CalendarDays, CheckCircle2, Clock, Dumbbell, NotebookPen, RefreshCw, Sunrise, Target } from "lucide-react";
 import { api } from "../api/client";
 import { CheckinCard, RhythmCard, ShortDayToggle, WelcomeBackCard, paceLine } from "./PaceCards";
@@ -10,6 +11,12 @@ import { readLastRead, type LastRead } from "../utils/lastRead";
 import { SurveySheet } from "./SurveySheet";
 import { TodayHighlights } from "./notes/GuideHighlights";
 import { PlanSettingsPanel } from "./PlanSettingsPanel";
+
+/** "12 problems and 4 tasks" */
+function openWork(u: NonNullable<PrepToday["unfinished"]>): string {
+  const n = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+  return [u.problems && n(u.problems, "problem"), u.tasks && n(u.tasks, "task")].filter(Boolean).join(" and ");
+}
 
 interface TodayViewProps extends TaskActions {}
 
@@ -288,6 +295,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
   ];
   const now = blocks.find((b) => !b.done)?.id ?? "wrap";
   const r = today.readiness;
+  const done = today.state === "finished" && !today.unfinished?.items;
   const wp = today.weekProgress;
   const todayIdx = (new Date(`${today.date}T12:00:00`).getDay() + 6) % 7;
   const bufferIdx = ((plan.defaults.bufferWeekday ?? 4) + 7) % 7;
@@ -330,13 +338,15 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
             />
           ) : (
             <section className="card today-continue has-sheet">
-              <SurveySheet seed={`${today.state}:${today.date}`} lift={today.state === "finished" ? 1 : 0.1} hills={today.state === "finished" ? 7 : 0} mark={null} summit={today.state === "finished"} tilt={today.state === "paused" ? 1.1 : 0} />
+              <SurveySheet seed={`${today.state}:${today.date}`} lift={done ? 1 : 0.1} hills={done ? 7 : 0} mark={null} summit={done} tilt={today.state === "paused" ? 1.1 : 0} />
               <div className="today-kicker">{today.state === "not_started" ? "Coming up" : today.state === "paused" ? "On a break" : "Plan finished"}</div>
               <h1 className="today-title">
                 {today.state === "not_started"
                   ? `Your plan starts ${day(today.startsOn)}`
                   : today.state === "paused"
                   ? `Paused since ${day(today.pausedOn)}`
+                  : today.unfinished?.items
+                  ? `Your plan's last day has passed, with ${today.unfinished.items} item${today.unfinished.items === 1 ? "" : "s"} still open`
                   : "Your plan is done"}
               </h1>
               <p className="today-sub">
@@ -344,12 +354,27 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                   ? "Look over week 1 on the Plan tab, or read a primer early."
                   : today.state === "paused"
                   ? `You are in week ${today.week}. Nothing is planned and nothing falls behind until you resume; the plan's dates move by the weeks you were away.`
+                  : today.unfinished?.items
+                  ? `Still open: ${openWork(today.unfinished)}. Take more time and the plan picks up at the first week with open work; everything you finished stays done.`
                   : "Keep re-solving what comes due, and run a last mock before the real loop."}
               </p>
+              {today.state === "finished" && Boolean(today.unfinished?.titles.length) && (
+                <ul className="today-open">
+                  {today.unfinished!.titles.map((t) => (
+                    <li key={t}>{t}</li>
+                  ))}
+                  {today.unfinished!.tasks > today.unfinished!.titles.length && <li>and {today.unfinished!.tasks - today.unfinished!.titles.length} more tasks</li>}
+                </ul>
+              )}
               <div className="today-actions">
                 {today.state === "paused" && (
                   <button className="btn-primary today-cta" onClick={() => void prepApi.resume().then(refresh, () => undefined)}>
                     Resume the plan <ArrowRight size={14} aria-hidden />
+                  </button>
+                )}
+                {today.state === "finished" && today.unfinished?.newEndDate && (
+                  <button className="btn-primary today-cta" onClick={() => void prepApi.replan().then(refresh, (e) => toast.error((e as Error).message))}>
+                    Take until {day(today.unfinished.newEndDate)} <ArrowRight size={14} aria-hidden />
                   </button>
                 )}
                 {today.state === "not_started" && (
@@ -361,7 +386,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                   </button>
                 )}
                 <button
-                  className={today.state === "finished" ? "btn-primary today-cta" : "btn-secondary today-cta"}
+                  className={today.state === "finished" && !today.unfinished?.items ? "btn-primary today-cta" : "btn-secondary today-cta"}
                   onClick={() => actions.onNavigate(today.state === "finished" ? { name: "practice" } : { name: "plan" })}
                 >
                   {today.state === "not_started" ? "See week 1" : today.state === "paused" ? "See the plan" : "Go to practice"} <ArrowRight size={14} aria-hidden />

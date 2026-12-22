@@ -12,8 +12,9 @@ sources:
   - { title: "MySQL 8.4 reference manual, InnoDB transaction isolation levels", url: "https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html" }
   - { title: "Martin Kleppmann, Designing Data-Intensive Applications (O'Reilly, 2017), chapter 7, Transactions" }
   - { title: "Hal Berenson and others, A critique of ANSI SQL isolation levels (SIGMOD 1995)", url: "https://www.microsoft.com/en-us/research/publication/a-critique-of-ansi-sql-isolation-levels/" }
+  - { title: "Mark Callaghan, SSDs, power loss protection and fsync latency (2026)", url: "https://smalldatum.blogspot.com/2026/01/ssds-power-loss-protection-and-fsync.html" }
   - { title: "Thali's tables, coupon and order numbers are planning assumptions for a made-up app, not measurements" }
-lastVerified: 2026-12-14
+lastVerified: 2026-12-22
 ---
 
 ## Before you start
@@ -191,7 +192,7 @@ assert db.execute("SELECT count(*) FROM redemptions").fetchone()[0] == 1_000
 assert redeem("DIWALI100", "cust_5", "o9999") is False
 ```
 
-1,250 attempts, 1,100 distinct customers, exactly 1,000 coupons, nobody twice. The counter row is now the one place every checkout must pass through, and it is also a **hot row**: every redemption waits its turn for that row's lock. At Diwali that is a few thousand short waits a minute, which a database handles fine. At a hundred thousand a second, you would split the counter into several rows (10 rows of 100 each) or hand out coupons from a pre-filled pool, ideas that come back in next week's sharding lesson.
+1,250 attempts, 1,100 distinct customers, exactly 1,000 coupons, nobody twice. The counter row is now the one place every checkout must pass through, and it is also a **hot row**: every redemption waits its turn for that row's lock. If each checkout holds the lock for about 1 ms, the row serves about 1,000 checkouts a second. So a burst of 5,000 taps at 8 pm takes about a second to use up the 1,000 coupons, and everyone after that is refused without needing the lock. For a coupon with a million uses, one row would be too slow. You would split the counter into several rows (10 rows of 100 each) or hand out coupons from a pre-filled pool, ideas that come back in next week's sharding lesson.
 
 ## The change request: wallet top-ups
 
@@ -213,7 +214,7 @@ It makes other transactions wanting the same rows wait. Keep such transactions s
 ? When is NoSQL a better home than SQL?
 When the access pattern is simple and huge (key-value reads at millions per second), the shape varies a lot per record, or you need writes in many regions at once. Even then, money and inventory usually stay in a database with transactions. Pick by access pattern and guarantees, not fashion.
 ? What does durability cost?
-Each commit waits for the log to reach disk (an fsync), a fraction of a millisecond on SSDs. Databases batch many commits into one fsync (group commit), which is why thousands of commits a second are normal.
+Each commit waits for the log to reach disk (an fsync). The time depends on the disk: in one 2026 test, about 0.01 ms on a server SSD that can finish its writes after a power cut, a little under 1 ms on a cloud network disk, and about 3 ms on a consumer SSD. Databases batch many commits into one fsync (group commit), which is why thousands of commits a second are normal.
 :::
 
 ## When not to use them

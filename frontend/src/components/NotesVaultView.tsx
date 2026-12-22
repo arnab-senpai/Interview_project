@@ -104,6 +104,9 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
   const [draft, setDraft] = useState<Draft | null>(null);
   const draftRef = useRef<Draft | null>(null);
   draftRef.current = draft;
+  /** The note made a moment ago: its editor takes the cursor, so typing goes into it. */
+  const [fresh, setFresh] = useState<string | null>(null);
+  const creating = useRef(false);
   const onDataChangedRef = useRef(onDataChanged);
   onDataChangedRef.current = onDataChanged;
 
@@ -207,6 +210,19 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
   const current = found ?? (selected && lastCurrent.current?.key === selected ? lastCurrent.current : null);
 
   const createNote = async () => {
+    // A second press (or a space typed before the editor opens) must not make another empty note.
+    if (creating.current) return;
+    creating.current = true;
+    try {
+      await openNewNote();
+    } catch {
+      toast.error("Couldn't make a new note. Try again.");
+    } finally {
+      creating.current = false;
+    }
+  };
+
+  const openNewNote = async () => {
     await autosave.flush().catch(() => undefined);
     const res = await api.createNote({ sourceKind: "loose", title: "Untitled note", contentMd: "" });
     const item: NotebookItem = {
@@ -218,6 +234,7 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
     setQuery("");
     setFrom("all");
     setTrack("all");
+    setFresh(item.key);
     await select(item);
   };
 
@@ -386,7 +403,7 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
       {current.quote && <blockquote className="src-note-quote nb-quote">{current.quote}</blockquote>}
       <TagInput id="vault-note-tags" tags={draft.tags} suggestions={allTags} onChange={(tags) => update({ tags }, true)} />
       <Suspense fallback={<div className="notes-loading">Opening editor…</div>}>
-        <NoteEditor docKey={draft.key} value={draft.text} onChange={(text) => update({ text })} ariaLabel="Note text" />
+        <NoteEditor docKey={draft.key} autoFocus={fresh === draft.key} value={draft.text} onChange={(text) => update({ text })} ariaLabel="Note text" />
       </Suspense>
     </section>
   ) : null;

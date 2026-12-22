@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from backend.app.content.prep import get_prep
 from backend.app.db.database import EVENT_KINDS, block_states, insert_attempt, insert_events, record_block_views, unit_statuses
-from backend.app.services import review
+from backend.app.services import prep, review
 from backend.app.services.auth import require_user
 from backend.app.services.content_store import get_content
 from backend.app.services.grading import grade
@@ -300,6 +300,7 @@ def submit_attempt(payload: AttemptIn, user: dict = Depends(require_user)) -> di
             if st["attempts"]:
                 first[bid] = st["firstPassed"]
         added = review.enroll_topic(user["id"], pub, first)
+        prep.tick_chapter(user["id"], payload.topic_id)
     return {
         "reviewItemsAdded": added,
         "attemptId": saved["id"],

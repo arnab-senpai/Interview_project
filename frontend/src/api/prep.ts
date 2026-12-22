@@ -193,6 +193,8 @@ export interface PrepToday {
   state: "not_started" | "active" | "finished" | "paused";
   startsOn?: string;
   pausedOn?: string;
+  /** When the plan's last week has passed: what is still open, and the finish date if the learner takes more time. */
+  unfinished?: { items: number; problems: number; tasks: number; titles: string[]; newEndDate: string | null };
   isBuffer: boolean;
   cards: PrepCard[];
   minutesLeft?: number;

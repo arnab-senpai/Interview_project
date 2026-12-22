@@ -10,8 +10,9 @@ sources:
   - { title: "Eric Brewer, CAP twelve years later: how the rules have changed (2012)", url: "https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed/" }
   - { title: "Daniel Abadi, Consistency tradeoffs in modern distributed database system design (IEEE Computer, 2012)", url: "https://cs.umd.edu/~abadi/papers/abadi-pacelc.pdf" }
   - { title: "Martin Kleppmann, Designing Data-Intensive Applications (O'Reilly, 2017), chapter 9: Consistency and Consensus" }
+  - { title: "Marc Brooker, Dynamo, DynamoDB, and Aurora DSQL (2025)", url: "https://brooker.co.za/blog/2025/08/15/dynamo-dynamodb-dsql.html" }
   - { title: "Amazon DynamoDB docs, read consistency", url: "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html" }
-lastVerified: 2026-12-08
+lastVerified: 2026-12-22
 ---
 
 ## Why this comes up
@@ -52,11 +53,15 @@ Abadi (2012): if there is a **P**artition, choose **A** or **C**; **E**lse, when
 |---|---|---|---|
 | Single-leader SQL, reads from the leader, synchronous replica | PC | EC | Writes wait for the replica; the minority side cannot accept writes |
 | Same, reads from async replicas | PC | EL | Follower reads are fast and may be stale |
-| Cassandra or DynamoDB with default settings | PA | EL | Any replica answers; DynamoDB reads are eventually consistent unless you ask for strongly consistent reads |
-| Same, with QUORUM reads and writes (or strongly consistent reads) | PC | EC | You traded latency for consistency per request |
+| Cassandra with default settings | PA | EL | No leader; any one replica can answer a read or accept a write |
+| Same, with QUORUM reads and writes | PC | EC | You traded latency for consistency per request |
+| DynamoDB, default reads | Writes PC, reads PA | EL | Writes go through a leader and wait for a majority; default reads come from any replica and may be stale |
+| Same, with strongly consistent reads | PC | EC | The leader answers, so you see every finished write |
 | Google Spanner | PC | EC | Paxos per shard plus TrueTime; it pays latency on every write |
 
-Note how two rows are the same database with different settings. That is the real-world lesson: in modern stores the choice is often a parameter, per request.
+Don't mix up two similar names. **Dynamo** is the leaderless store in Amazon's 2007 paper, and Cassandra follows it. **DynamoDB** is the AWS service, which has a leader for each partition.
+
+Note how two pairs of rows are the same database with different settings. That is the real-world lesson: in modern stores the choice is often a parameter, per request.
 
 ## Quorums: when does a read see the latest write?
 

@@ -3,7 +3,7 @@ id: ride-hailing
 title: Ride hailing
 minutes: 45
 level: sde2-senior
-lastVerified: 2026-12-08
+lastVerified: 2026-12-22
 prompt: |
   Design the core of a ride-hailing app: riders request a ride, the system finds a nearby driver, the driver accepts, and both see each other's position live until the trip ends and is paid.
 
@@ -103,7 +103,7 @@ parts:
               return sorted(found, key=lambda d: math.dist(self.where[d][1:], (lat, lng)))[:want]
 
           def claim(self, driver: str) -> bool:
-              """In production: SET driver:{id}:trip {trip} NX, or a conditional update. One trip per driver."""
+              """Only stops two offers going out at once. The stored one-trip rule is in the database."""
               if driver in self.busy:
                   return False
               self.busy.add(driver)
@@ -121,7 +121,8 @@ parts:
       ```
 
       ## Durable data
-      - Trips: trip id, rider, driver, status, timestamps, pickup and dropoff, fare, payment status, in a sharded store keyed by trip id, with rider and driver history indexes.
+      - Trips: trip id, rider, driver, status, timestamps, pickup and dropoff, fare, payment status, in a relational store sharded by city, with rider and driver history indexes. The trip id contains the city, so a lookup by id goes to one shard.
+      - `active_trips`: driver_id (primary key), trip_id. One row while a driver is on a trip, on the same shard as the trip. The primary key is the one-trip rule: a second trip for the same driver cannot be saved, whatever the matching servers believe.
       - Location history for trips (for receipts and disputes): sampled and written in batches to cheap storage, not on the hot path.
   - id: design
     hint: "Follow a request from the rider's tap to a driver's accept, and then the live trip."
@@ -130,7 +131,7 @@ parts:
       Driver app -> gateway (WebSocket) -> location service, partitioned by city -> updates the in-memory driver index for that city -> (during a trip) forwards the position to the rider's gateway through pub-sub.
 
       ## Matching path
-      Rider app -> trip service: create the trip (status matching, idempotent by key) -> matching service for that city: nearby available drivers -> rank by ETA -> offer to the best driver with a 15-second timeout (claim the driver first, so no one else can offer to them) -> on accept: trip matched, notify both; on decline or timeout: release the claim, offer to the next. Give up after about 60 s and tell the rider.
+      Rider app -> trip service: create the trip (status matching, idempotent by key) -> matching service for that city: nearby available drivers -> rank by ETA -> offer to the best driver with a 15-second timeout (claim the driver first, so no one else can offer to them) -> on accept: save the assignment in one transaction (see the first deep dive), notify both; on decline or timeout: release the claim, offer to the next. Give up after about 60 s and tell the rider.
 
       ## Trip
       - Status changes go through the trip service (a state machine like week 9's food-delivery order) and are pushed to both apps. On completion, the trip service calls the payment service with the trip id as the idempotency key.
@@ -141,7 +142,9 @@ parts:
     hint: "Never double-booking a driver, the location write load, a city's hot spot, and failures mid-trip."
     reference: |
       ## One trip per driver
-      - Claim before offering: an atomic set-if-absent on `driver:{id}:trip` with a TTL slightly longer than the offer timeout. Accept checks that the claim is still this trip's. Two matching workers can never offer the same driver at once; a crashed worker's claim expires.
+      - The rule lives in the database. Accept runs one transaction: insert (driver, trip) into `active_trips`, and `UPDATE trips SET driver = ?, status = 'matched' WHERE id = ? AND status = 'matching'`. If the driver already has a row, or the trip is no longer matching, it rolls back and the driver hears the ride is gone. Completing or cancelling the trip deletes the row in the same transaction.
+      - Before offering, take a short claim: set-if-absent on `driver:{id}:offer` in memory, with a TTL slightly longer than the offer timeout. It stops two workers from offering to the same driver, and a crashed worker's claim expires on its own.
+      - Don't rely on the claim alone. It can expire while an accept is still travelling, or vanish in a failover, and then two trips each think they own the driver. The claim saves wasted offers; the stored row makes the promise.
 
       ## 250,000 location writes a second
       - Keep them in memory only, overwrite in place, and never write each one to a database. Batch-sample positions for trips to storage. Partition gateways and the location service by city so no node sees the whole world.
@@ -150,7 +153,7 @@ parts:
       - An airport or stadium at event end: many riders, a dense cell. Use finer cells there (H3 resolutions are hierarchical, so you can zoom), and batch-match several riders against several drivers at once to improve total pickup time instead of greedy one-by-one matching.
 
       ## Failures
-      - Driver's phone drops mid-trip: the trip continues on the server's state; the app reconnects and resumes. Matching node dies: trips in "matching" are re-queued from the durable trip table; claims expire.
+      - Driver's phone drops mid-trip: the trip continues on the server's state; the app reconnects and resumes. Matching node dies: trips in "matching" are re-queued from the durable trip table; claims expire, and drivers already on a trip are still marked by their `active_trips` row.
       - Payment fails after the trip: the trip is complete regardless; payment retries asynchronously with the same idempotency key, and the rider is asked to update their method.
 rubric:
   - { id: req-life, part: requirements, text: "Covered location streaming, request, offer and accept with fallback to the next driver, the trip lifecycle and live tracking." }
@@ -163,5 +166,5 @@ rubric:
   - { id: data-durable, part: data, text: "Stored trips durably and kept location history off the hot path." }
   - { id: hld-match, part: design, text: "Walked matching: nearby search, rank, offer with timeout, next driver on decline." }
   - { id: hld-partition, part: design, text: "Partitioned location and matching by city with failover for the in-memory index." }
-  - { id: dd-claim, part: deep-dives, text: "Prevented double assignment with an atomic claim with TTL checked on accept." }
+  - { id: dd-claim, part: deep-dives, text: "Prevented double assignment with a rule stored in the database (one active trip per driver, checked in the accept transaction), using a short claim only to avoid duplicate offers." }
   - { id: dd-other, part: deep-dives, text: "Covered hot spots, the location write load, or failures mid-trip and payment retries in depth." }

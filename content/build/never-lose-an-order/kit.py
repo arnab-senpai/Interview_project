@@ -8,8 +8,8 @@ class Disk:
 
     write() and append() return as soon as the operating system has the text. That text is in memory:
     if the power fails, any part of it may be missing, and the last piece may be cut in half.
-    sync() waits until everything so far is on the physical disk. It is slow (about 5 ms) and it is
-    the only call that makes a promise.
+    sync() waits until everything so far is on the physical disk. It is slow (5 ms here;
+    real SSDs take from about 0.01 to 3 ms) and it is the only call that makes a promise.
     """
 
     WRITE_MS = 0.02

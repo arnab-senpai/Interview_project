@@ -145,7 +145,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     loadedKey.current = docKey;
     editor.commands.setContent(value, { contentType: "markdown", emitUpdate: false });
     setSlash(null);
-  }, [editor, docKey, value]);
+    if (autoFocus) editor.commands.focus("end");
+  }, [editor, docKey, value, autoFocus]);
 
   // Slash menu: open while the line ends in "/word".
   useEffect(() => {

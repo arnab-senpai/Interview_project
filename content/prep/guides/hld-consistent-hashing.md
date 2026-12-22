@@ -13,12 +13,12 @@ sources:
   - { title: "David Thaler and Chinya Ravishankar, Using name-based mappings to increase hit rates (rendezvous hashing, IEEE/ACM ToN 1998)", url: "https://ieeexplore.ieee.org/document/663936" }
   - { title: "Martin Kleppmann, Designing Data-Intensive Applications (O'Reilly, 2017), chapter 6, Partitioning" }
   - { title: "Thali cache sizes and hit rates are planning assumptions for a made-up app, not measurements" }
-lastVerified: 2026-12-14
+lastVerified: 2026-12-22
 ---
 
 ## Before you start
 
-This is an optional chapter. The sharding lesson showed that `hash % N` moves about 80% of keys when N goes from 4 to 5, and gave one fix: many logical shards and a map. This lesson is the other fix, which you will meet in caches, in Cassandra and DynamoDB, and in next week's key-value store design. You also need the caching chapter (chapter 9): the stampede it describes is what happens below.
+This is an optional chapter. The sharding lesson showed that `hash % N` moves about 80% of keys when N goes from 4 to 5, and gave one fix: many logical shards and a map. This lesson is the other fix, which you will meet in caches, in Cassandra, in Amazon's 2007 Dynamo paper, and in next week's key-value store design. You also need the caching chapter (chapter 9): the stampede it describes is what happens below.
 
 ## The situation: Diwali, 7:55 pm
 
@@ -154,7 +154,7 @@ Use the ring's replica walk: the first two distinct servers clockwise from the k
 
 :::qa
 ? Is consistent hashing used for databases or only caches?
-Both. Caches (memcached clients, Envoy's ring hash load balancing), Dynamo-style stores (Cassandra, Riak, DynamoDB's original design) and some load balancers use it. Many SQL sharding systems prefer a logical-shard map instead, because it gives exact control over what lives where.
+Both. Caches (memcached clients, Envoy's ring hash load balancing), stores built like Amazon's 2007 Dynamo paper (Cassandra, Riak) and some load balancers use it. Many SQL sharding systems prefer a logical-shard map instead, because it gives exact control over what lives where.
 ? Does consistent hashing balance hot keys?
 No. It balances how many keys each server owns, not how popular they are. A hot key still lands on one server; you need the hot-key fixes from the sharding lesson.
 ? What is rendezvous hashing?

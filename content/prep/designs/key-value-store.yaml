@@ -3,7 +3,7 @@ id: key-value-store
 title: Distributed key-value store
 minutes: 45
 level: sde2-senior
-lastVerified: 2026-12-08
+lastVerified: 2026-12-22
 prompt: |
   Design a distributed key-value store: put(key, value) and get(key), spread over many machines, that keeps working when machines fail.
 
@@ -13,6 +13,8 @@ prompt: |
 sources:
   - title: "DeCandia et al., Dynamo: Amazon's highly available key-value store (SOSP 2007)"
     url: https://www.allthingsdistributed.com/2007/10/amazons_dynamo.html
+  - title: "Kyle Kingsbury, Jepsen: Cassandra (2013): last-write-wins dropped 28% of acknowledged writes in one test"
+    url: https://aphyr.com/posts/294-jepsen-cassandra
   - title: "Daniel Abadi, Consistency tradeoffs in modern distributed database system design (IEEE Computer, 2012)"
     url: https://cs.umd.edu/~abadi/papers/abadi-pacelc.pdf
   - title: "Martin Kleppmann, Designing Data-Intensive Applications (O'Reilly, 2017), chapters 3, 5 and 6"
@@ -30,7 +32,7 @@ parts:
 
       ## Non-functional goals
       - Available for writes when a node or one zone is down (the AP side during a partition).
-      - Durable: an acknowledged write survives the loss of any one zone.
+      - Durable: an acknowledged write survives the loss of any one zone, and is never silently replaced by a write that had not seen it. That second half rules out plain last-write-wins as the default.
       - Tunable consistency: eventual by default, with quorum reads for callers who need the latest value (PACELC: PA/EL by default, PC/EC per request).
       - p99 under 10 ms for reads and writes.
   - id: estimates
@@ -50,13 +52,14 @@ parts:
     hint: "The client calls, what consistency a caller can ask for, and how versions or conflicts show up."
     reference: |
       ## Client API
-      - `put(key, value, consistency=QUORUM|ONE, context=None) -> ok`
+      - `put(key, value, context=None) -> ok`. Always waits for 2 of 3 replicas. A write acknowledged by one replica is lost if that machine dies, so we do not offer it.
       - `get(key, consistency=ONE|QUORUM) -> (value or values, context)`
       - `delete(key)` writes a tombstone (a "deleted" marker with a version), because a plain removal would be undone by a stale replica during repair.
 
       ## Versions
-      - Every value carries a version. With last-write-wins, it is a timestamp; with conflict detection, a vector clock in `context`, which the client passes back on its next `put` so the store knows which versions it has seen.
-      - Where clients cannot merge, use last-write-wins and say what it loses: one of two concurrent writes silently disappears.
+      - Every value carries a vector clock, returned as `context`. The client passes it back on its next `put`, so the store knows which versions that client had seen.
+      - A `put` that has not seen the current version does not replace it. Both are kept, and the next `get` returns both for the client to merge.
+      - Last-write-wins (keep the newest timestamp) is simpler, but it drops one of two concurrent writes after telling both clients "ok". That breaks this question's rule, so allow it only for tables whose owner accepts the loss, such as a cache.
   - id: data
     hint: "How keys map to nodes, how many copies, where they live, and what one node stores on disk."
     reference: |
@@ -108,7 +111,7 @@ parts:
     hint: "Walk a write and a read through the system, including who coordinates and how many replicas must answer."
     reference: |
       ## Write path
-      Client -> any node (it becomes the coordinator for this request; a client library can pick a replica directly to save a hop) -> the coordinator finds the 3 replicas on the ring -> sends the write to all 3 -> returns OK when W = 2 have written it to their commit log.
+      Client -> any node (it becomes the coordinator for this request; a client library can pick a replica directly to save a hop) -> the coordinator finds the 3 replicas on the ring -> sends the write to all 3 -> returns OK when W = 2 have written it to their commit log and synced it to disk.
 
       ## Read path
       Coordinator asks R replicas (R = 1 for ONE, R = 2 for QUORUM), returns the newest version. With N = 3, W = 2, R = 2, every read overlaps every acknowledged write (R + W > N).
@@ -126,8 +129,10 @@ parts:
       - Anti-entropy: replicas compare Merkle trees (hash trees over key ranges) in the background and copy only the ranges that differ, so a node back from a long outage catches up without comparing every key.
 
       ## Conflicting writes
-      - Last-write-wins by timestamp: simple, loses one of two concurrent writes, and depends on clocks. Fine for caches and session data.
-      - Vector clocks: detect true conflicts and return both versions (siblings) for the client to merge, as Dynamo did for shopping carts. More work for every client. Pick per use case and say why.
+      - The question says an acknowledged write must never be lost. Quorums alone do not give you that: two clients can both get "ok" for the same key, and something must decide what happens to the two values.
+      - Vector clocks (our default): detect true conflicts and return both versions (siblings) for the client to merge, as Dynamo did for shopping carts. More work for every client, but nothing disappears.
+      - Last-write-wins by timestamp: simple, but one of two acknowledged writes is lost, and which one depends on clocks. Only for data whose owner accepts that, such as caches.
+      - Compare-and-set ("write only if the version is still 7"): the second writer gets an error instead of "ok", so no acknowledged write is lost and nobody has to merge. It needs consensus per key, and a minority side of a partition cannot write.
 
       ## Growing the cluster
       - A new node takes ownership of some virtual nodes; data for those ranges streams from current owners while they keep serving. Reads during the move go to the old owner until the stream finishes. Only about 1/(nodes) of the data moves.
@@ -136,14 +141,14 @@ parts:
       - One key read 50,000 times a second overloads its 3 replicas. Cache hot reads in the client or a front cache with a short TTL, or read from any replica with consistency ONE. For hot writes, split the key (counter sharding) and sum on read.
 
       ## Durability and deletes
-      - Commit log fsync on write (or group commit every few ms, a stated trade-off). Tombstones are kept longer than the longest repair interval, then purged during compaction; purging earlier lets a stale replica bring deleted data back.
+      - Sync the commit log before acknowledging. Group commit (many writes share one sync) keeps that affordable. Syncing in the background after the reply is faster, but a power cut across replicas can lose acknowledged writes. Tombstones are kept longer than the longest repair interval, then purged during compaction; purging earlier lets a stale replica bring deleted data back.
 rubric:
   - { id: req-ops, part: requirements, text: "Stated the operations and limits (put, get, delete, value size, no scans or transactions) and what is out of scope." }
   - { id: req-consistency, part: requirements, text: "Chose availability during partitions with tunable consistency per request, and named durability across a zone loss." }
   - { id: est-storage, part: estimates, text: "Turned data size and replication factor into node count for storage." }
   - { id: est-load, part: estimates, text: "Turned reads and writes into replica operations a second and sized nodes with room to lose a zone." }
   - { id: api-calls, part: api, text: "Defined put and get with a consistency level, and deletes as tombstones with the reason." }
-  - { id: api-versions, part: api, text: "Explained how versions or vector clocks travel with values and what last-write-wins loses." }
+  - { id: api-versions, part: api, text: "Explained how versions or vector clocks travel with values and why last-write-wins breaks the rule that an acknowledged write is never lost." }
   - { id: data-ring, part: data, text: "Partitioned with consistent hashing and virtual nodes, and explained why virtual nodes help." }
   - { id: data-placement, part: data, text: "Placed N replicas on distinct nodes in distinct zones, and named the storage engine on each node with its trade-off." }
   - { id: hld-paths, part: design, text: "Walked the write and read paths through a coordinator with W and R, and stated R + W > N." }

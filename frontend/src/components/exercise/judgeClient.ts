@@ -36,7 +36,8 @@ export interface JudgeArgs {
 
 export type Outcome<T> =
   | { kind: "result"; result: T }
-  | { kind: "timeout"; seconds: number }
+  /** Stopped by the clock: the tests that had finished, and the one that was running. */
+  | { kind: "timeout"; seconds: number; finished: JudgeTest[]; running: JudgeTest | null }
   | { kind: "failed"; message: string };
 export type JudgeOutcome = Outcome<JudgeResult>;
 
@@ -110,6 +111,8 @@ async function run<T>(fn: "judge" | "call", args: JudgeArgs | CallArgs, onLoaded
   const id = nextId++;
   return new Promise<Outcome<T>>((resolve) => {
     let timer: number | undefined;
+    const finished: JudgeTest[] = [];
+    let running: JudgeTest | null = null;
     const done = (out: Outcome<T>) => {
       window.clearTimeout(timer);
       w.removeEventListener("message", onMessage);
@@ -121,7 +124,7 @@ async function run<T>(fn: "judge" | "call", args: JudgeArgs | CallArgs, onLoaded
         w.terminate();
         if (worker === w) worker = null;
         loaded = false;
-        done({ kind: "timeout", seconds: RUN_SECONDS });
+        done({ kind: "timeout", seconds: RUN_SECONDS, finished, running });
       }, RUN_SECONDS * 1000);
     };
     const onMessage = (e: MessageEvent) => {
@@ -130,6 +133,12 @@ async function run<T>(fn: "judge" | "call", args: JudgeArgs | CallArgs, onLoaded
         loaded = true;
         onLoaded?.();
         startClock();
+      } else if (e.data.type === "test") {
+        if (e.data.phase === "start") running = e.data.test as JudgeTest;
+        else {
+          finished.push(e.data.test as JudgeTest);
+          running = null;
+        }
       } else if (e.data.type === "result") {
         done({ kind: "result", result: e.data.result as T });
       } else if (e.data.type === "failed") {

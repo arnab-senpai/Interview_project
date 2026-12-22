@@ -176,3 +176,14 @@ def test_exercise_api(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
         assert client.post(f"/api/prep/guides/{gid}/exercises/{ex.key}/attempts", headers=h,
                            json={**body, "testsPassed": 9}).status_code == 400
         assert client.get(f"/api/prep/guides/{gid}/exercises").status_code == 401
+
+
+def test_the_judge_reports_each_test_as_it_runs() -> None:
+    """A run that has to be stopped can still say which tests had passed and which one it was in."""
+    heard: list[tuple[str, str, bool]] = []
+    tests = "def test_one():\n    assert f(1) == 1\n\ndef test_two():\n    assert f(2) == 3\n"
+    out = judge([], "def f(n):\n    return n\n", "", tests, [],
+                on_test=lambda phase, t: heard.append((phase, t["name"], t["passed"])))
+    assert heard == [("start", "test_one", False), ("end", "test_one", True),
+                     ("start", "test_two", False), ("end", "test_two", False)]
+    assert [t["group"] for t in out["tests"]] == ["tests", "tests"]

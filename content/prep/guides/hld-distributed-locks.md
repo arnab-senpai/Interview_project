@@ -13,7 +13,7 @@ sources:
   - { title: "Mike Burrows, The Chubby lock service for loosely-coupled distributed systems (OSDI 2006)", url: "https://research.google/pubs/the-chubby-lock-service-for-loosely-coupled-distributed-systems/" }
   - { title: "Martin Kleppmann, Designing Data-Intensive Applications (O'Reilly, 2017), chapter 8, The truth is defined by the majority (fencing tokens)" }
   - { title: "Thali payout amounts, timings and pauses are planning assumptions for a made-up app, not measurements" }
-lastVerified: 2026-12-14
+lastVerified: 2026-12-22
 ---
 
 ## Before you start
@@ -115,8 +115,8 @@ Three practical points:
 
 Before reaching for either, ask whether you need a lock at all:
 
-- **A constraint does it.** `UNIQUE (rider, payout_date)` on the payouts table makes "paid twice" impossible however many workers run; each worker inserts the payout row first and only calls the bank if the insert succeeded.
-- **A conditional update does it.** Claim each rider's payout with `UPDATE earnings SET state = 'paying', worker = ? WHERE rider = ? AND state = 'unpaid'`, one row at a time.
+- **A constraint does it.** `UNIQUE (rider, payout_date)` on the payouts table makes "paid twice" impossible however many workers run; each worker inserts the payout row first and only calls the bank if the insert succeeded. A worker can crash between the insert and the call, so the row starts as `pending`, and a recovery job retries old pending rows **with the same idempotency key**. Without that job, the rider is never paid twice, but might never be paid at all.
+- **A conditional update does it.** Claim each rider's payout with `UPDATE earnings SET state = 'paying', worker = ? WHERE rider = ? AND state = 'unpaid'`, one row at a time. Rows stuck in `paying` need the same recovery job.
 - **Ownership does it.** Give each worker its own partition of riders (by hash, or by Kafka partition assignment from week 7); no two workers ever touch the same rider.
 
 ## The change request: one leader for rider assignment

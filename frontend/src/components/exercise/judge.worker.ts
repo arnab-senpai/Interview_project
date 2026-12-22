@@ -42,8 +42,13 @@ self.onmessage = async (e: MessageEvent<{ id: number; harness: string; fn: "judg
     const py = await ensure(harness);
     self.postMessage({ id, type: "ready" });
     py.globals.set("_payload", JSON.stringify(args));
+    // Each test is reported as it starts and ends, so a run the page has to stop still shows what passed.
+    py.globals.set("_report", (phase: string, item: string) => self.postMessage({ id, type: "test", phase, test: JSON.parse(item) }));
     const out = py.runPython(
-      "import json, judge_harness\n" + `json.dumps(judge_harness.${fn === "call" ? "call" : "judge"}(**json.loads(_payload)))\n`,
+      "import json, judge_harness\n" +
+        (fn === "call"
+          ? "json.dumps(judge_harness.call(**json.loads(_payload)))\n"
+          : "json.dumps(judge_harness.judge(**json.loads(_payload), on_test=lambda phase, t: _report(phase, json.dumps(t))))\n"),
     ) as string;
     self.postMessage({ id, type: "result", result: JSON.parse(out) });
   } catch (err) {
