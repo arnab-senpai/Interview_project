@@ -260,6 +260,10 @@ export function TaskRow({ t, onChanged, actions }: { t: PrepTask & { why?: strin
           <button className="btn-primary prep-log-btn" onClick={() => onNavigate({ name: "check", id: t.checkId! })}>
             {t.done ? "Open" : "Start"}
           </button>
+        ) : t.repairId ? (
+          <button className="btn-primary prep-log-btn" onClick={() => onNavigate({ name: "repair", id: t.repairId! })}>
+            {t.done ? "Open" : "Start"}
+          </button>
         ) : t.machineId ? (
           <button className="btn-primary prep-log-btn" onClick={() => onNavigate({ name: "machine", id: t.machineId! })}>
             {t.done ? "Open" : "Start"}

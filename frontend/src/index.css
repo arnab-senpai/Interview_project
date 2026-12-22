@@ -2216,6 +2216,25 @@ svg text.mono,
 .mc-score dt { color: var(--ink-secondary); }
 .mc-score dd { margin: 0; font-weight: 600; }
 @media (max-width: 900px) { .mc-panes { display: block; overflow-y: auto; } .mc-left, .mc-right { overflow: visible; } .mc-left { border-right: 0; } }
+/* Repair a project: one card per bug, and the reference fix as a diff */
+.repair-btn { align-self: flex-start; }
+.repair-bug { display: grid; gap: 6px; margin: 0 0 14px; }
+.repair-bug details { padding: 0 12px; }
+.repair-bug summary, .repair-fix summary { cursor: pointer; font-size: 14px; color: var(--accent); }
+.repair-tests { margin: 8px 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
+.repair-bug dl { margin: 0; font-size: 14.5px; line-height: 1.55; }
+.repair-bug dt { margin-top: 10px; font-weight: 600; }
+.repair-bug dd { margin: 2px 0 0; }
+.repair-bug dd p { margin: 0; }
+.repair-fix figure { margin: 12px 0; }
+.repair-fix figcaption { font-family: var(--font-mono); font-size: 13px; margin-bottom: 4px; }
+.repair-diff { margin: 0; padding: 10px 0; overflow-x: auto; border: 1px solid var(--border-soft); border-radius: 8px; background: var(--bg-surface); font-family: var(--font-mono); font-size: 13px; line-height: 1.5; }
+.repair-diff span { display: block; width: max-content; min-width: 100%; box-sizing: border-box; padding: 0 12px; }
+.repair-diff span[data-kind="add"] { background: color-mix(in srgb, var(--success) 14%, transparent); }
+.repair-diff span[data-kind="cut"] { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.repair-diff span[data-kind="gap"] { color: var(--ink-muted); }
+.repair-other { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; border: 0; font-size: 14px; }
+.repair-other legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .check-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .check-links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .check-finish { border: 1px solid var(--border); border-radius: 12px; background: var(--bg-surface); padding: 14px 16px; margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }

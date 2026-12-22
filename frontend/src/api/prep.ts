@@ -1,4 +1,4 @@
-import { fetchJson } from "./client";
+import { fetchBlob, fetchJson } from "./client";
 
 export type PrepResult = "clean" | "hint" | "solution" | "failed";
 export type PrepConfidence = "shaky" | "ok" | "solid";
@@ -125,6 +125,7 @@ export interface PrepTask {
   mockId?: string | null;
   checkId?: string | null;
   machineId?: string | null;
+  repairId?: string | null;
   /** For a task with no page of its own: the screen where it is done. */
   link?: "practice" | "notes" | "stories" | "library-dsa" | "library-lld" | null;
   language: "python" | "java";
@@ -686,6 +687,50 @@ export interface CheckRun {
   confidence: PrepConfidence | null;
 }
 
+export interface RepairRunSummary {
+  id: string;
+  startedOn: string;
+  startedAt: string;
+  /** Set once the learner has stopped the clock. */
+  seconds: number | null;
+  stopped: boolean;
+  finished: boolean;
+  result: { fixed: string[]; brokeOther: boolean; note: string } | null;
+  confidence: PrepConfidence | null;
+}
+/** A broken project to download and repair in your own editor. */
+export interface RepairOverview {
+  id: string;
+  title: string;
+  summary: string;
+  minutes: number;
+  bugCount: number;
+  failingCount: number;
+  task: PrepTask | null;
+  runs: RepairRunSummary[];
+}
+export interface RepairBug {
+  id: string;
+  title: string;
+  file: string;
+  tests: string[];
+  cause: string;
+  find: string;
+  fix: string;
+  trap: string;
+  ask: string;
+}
+export interface RepairRun extends RepairRunSummary {
+  projectId: string;
+  title: string;
+  minutes: number;
+  tickets: string;
+  /** The hidden tests, the bugs and the reference fix: only once the clock has stopped. */
+  hidden: string | null;
+  bugs: RepairBug[] | null;
+  diffs: Array<{ file: string; diff: string }> | null;
+}
+
 export interface MachineResults {
   must?: { passed: number; total: number };
   hidden?: { passed: number; total: number };
@@ -781,6 +826,15 @@ export const prepApi = {
   mockRun: (id: string) => fetchJson<MockRun>(`/api/prep/mock-runs/${encodeURIComponent(id)}`),
   saveMockAnswer: (runId: string, roundId: string, body: WrittenAnswer) =>
     fetchJson<{ saved: boolean }>(`/api/prep/mock-runs/${encodeURIComponent(runId)}/rounds/${encodeURIComponent(roundId)}/answer`, { method: "PUT", body: j(body) }),
+  repairs: () => fetchJson<{ projects: RepairOverview[] }>("/api/prep/repair"),
+  repair: (id: string) => fetchJson<RepairOverview>(`/api/prep/repair/${encodeURIComponent(id)}`),
+  repairZip: (id: string) => fetchBlob(`/api/prep/repair/${encodeURIComponent(id)}/download`),
+  startRepair: (id: string) => fetchJson<RepairRun>(`/api/prep/repair/${encodeURIComponent(id)}/runs`, { method: "POST" }),
+  repairRun: (id: string) => fetchJson<RepairRun>(`/api/prep/repair-runs/${id}`),
+  stopRepair: (id: string, seconds: number) =>
+    fetchJson<RepairRun>(`/api/prep/repair-runs/${id}/stop`, { method: "POST", body: j({ seconds }) }),
+  finishRepair: (id: string, body: { fixed: string[]; brokeOther: boolean; note: string }) =>
+    fetchJson<RepairRun>(`/api/prep/repair-runs/${id}/finish`, { method: "POST", body: j(body) }),
   machines: () => fetchJson<{ builds: MachineOverview[] }>("/api/prep/machine"),
   machine: (id: string) => fetchJson<MachineOverview>(`/api/prep/machine/${encodeURIComponent(id)}`),
   startMachine: (id: string) => fetchJson<MachineRun>(`/api/prep/machine/${encodeURIComponent(id)}/runs`, { method: "POST" }),

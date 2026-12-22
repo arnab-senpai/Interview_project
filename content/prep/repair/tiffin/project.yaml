@@ -1,0 +1,48 @@
+id: tiffin
+title: "Tiffin: meals, carts and coupons"
+summary: "A meal-ordering service with a cart, coupons and past orders. Three customers complained, and one feature was left half done."
+minutes: 60
+failing:  # visible tests that fail before any fix
+  - test_carts_are_separate
+  - test_an_order_takes_stock_and_empties_the_cart
+  - test_an_empty_cart
+  - test_coupon_is_ten_percent_of_the_food
+  - test_second_page_goes_on_where_the_first_ended
+  - test_cancel_puts_meals_back
+bugs:
+  - id: shared-cart
+    title: "Every new cart is the same cart"
+    file: tiffin/cart.py
+    tests: [test_carts_are_separate, test_an_order_takes_stock_and_empties_the_cart, test_an_empty_cart, test_two_new_carts_share_nothing]
+    cause: "`lines: dict = {}` in the signature is made once, when Python reads the function. Every `Cart()` without an argument then holds that same dictionary."
+    find: "The test says ravi has asha's meals. So two customers share an object. `cart_of` makes a new `Cart` for each of them, so the sharing must be inside `Cart`. Two order tests fail for the same reason: run alone they pass, because the shared dictionary also lives on between tests."
+    fix: "Use `None` as the default, and make a new dictionary inside `__init__`."
+    trap: "Emptying the cart when a customer arrives hides the ticket and deletes the other person's food."
+    ask: "What does this default argument evaluate to, and when is it created?"
+  - id: coupon-base
+    title: "The coupon also discounts the delivery fee"
+    file: tiffin/pricing.py
+    tests: [test_coupon_is_ten_percent_of_the_food, test_the_coupon_ignores_the_delivery_fee_at_any_percent]
+    cause: "`bill` takes the percentage of `subtotal`, which already has the delivery fee in it. The comment above `COUPONS` says percent off the food."
+    find: "The discount is 40 where 36 is expected. The difference is 10% of 40, the delivery fee. A number that explains the gap is the quickest clue."
+    fix: "Take the percentage of `food`."
+    trap: "Moving the free delivery rule at the same time. It is right as it is, and a passing test guards it."
+    ask: "Which amounts go into the discount in this function? Quote the lines."
+  - id: page-step
+    title: "Pages overlap by one"
+    file: tiffin/orders.py
+    tests: [test_second_page_goes_on_where_the_first_ended, test_every_order_is_on_exactly_one_page]
+    cause: "The start of a page is counted in steps of `PAGE_SIZE - 1`. Page 2 starts at order 4 instead of 5."
+    find: "Page 1 is right and page 2 is one early. On page 3 it would be two early. An error that grows with the page number sits in the multiplication."
+    fix: "Start at `(number - 1) * PAGE_SIZE`."
+    trap: "Adding 1 for page 2. The test passes, and page 3 is still wrong. The hidden test reads all pages."
+    ask: "For PAGE_SIZE 5, what are the start and end positions of pages 1, 2 and 3?"
+  - id: cancel
+    title: "Cancelling was never written"
+    file: tiffin/orders.py
+    tests: [test_cancel_puts_meals_back, test_cancelling_twice_returns_the_meals_once, test_nobody_cancels_another_customers_order, test_cancelling_an_unknown_order]
+    cause: "The function only raises `NotImplementedError`. The three rules in its comment are the specification."
+    find: "Read `place` first. Cancelling is the same steps backwards, and it shows how this project reports errors: `ServiceError` with a status."
+    fix: "Find the order by id and customer, refuse anything that is not PLACED, give the stock back, then change the status."
+    trap: "The visible test covers only the first rule. An assistant that sees the test alone writes code that cancels twice."
+    ask: "Here are the rules from the comment. Which of them does this code not check?"

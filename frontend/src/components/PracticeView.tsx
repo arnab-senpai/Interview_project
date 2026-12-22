@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence } from "framer-motion";
-import { ArrowRight, BookOpen, Dumbbell, Hammer, MessageSquareText, Mic, NotebookPen, RefreshCw, Timer } from "lucide-react";
+import { ArrowRight, BookOpen, Dumbbell, Hammer, MessageSquareText, Mic, NotebookPen, RefreshCw, Timer, Wrench } from "lucide-react";
 import type { Route } from "../router";
 import { api } from "../api/client";
-import { prepApi, type CheckOverview, type MachineOverview, type DrillStats, type MockSummary, type PrepDsa } from "../api/prep";
+import { prepApi, type CheckOverview, type MachineOverview, type RepairOverview, type DrillStats, type MockSummary, type PrepDsa } from "../api/prep";
 import { ProblemRow, day } from "./PrepParts";
 import { SurveySheet } from "./SurveySheet";
 
@@ -20,6 +20,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({ onNavigate, onOpenGu
   const [mocks, setMocks] = useState<MockSummary[]>([]);
   const [checks, setChecks] = useState<CheckOverview[]>([]);
   const [builds, setBuilds] = useState<MachineOverview[]>([]);
+  const [repairs, setRepairs] = useState<RepairOverview[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -32,6 +33,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({ onNavigate, onOpenGu
     prepApi.drillStats().then(setDrills, () => setDrills(null));
     prepApi.mocks().then((m) => setMocks(m.mocks), () => setMocks([]));
     prepApi.machines().then((m) => setBuilds(m.builds), () => setBuilds([]));
+    prepApi.repairs().then((r) => setRepairs(r.projects), () => setRepairs([]));
     prepApi.checks().then((c) => setChecks(c.checks), () => setChecks([]));
   }, []);
 
@@ -185,6 +187,35 @@ export const PracticeView: React.FC<PracticeViewProps> = ({ onNavigate, onOpenGu
             );
           })}
         </ul>
+      </section>
+
+      <section className="card today-block" aria-labelledby="practice-repair">
+        <header className="today-block-head">
+          <Wrench size={15} aria-hidden className="today-block-icon" />
+          <h2 id="practice-repair">Repair a project</h2>
+        </header>
+        <p className="today-note">Download a small Python project with failing tests, and fix it in your own editor with your own assistant.</p>
+        <ul className="practice-mocks">
+          {repairs.map((p) => {
+            const last = p.runs[0];
+            return (
+              <li key={p.id}>
+                <div>
+                  <div className="practice-mock-title">{p.title}</div>
+                  <div className="prep-java-why">
+                    {p.minutes} min{last ? ` · ${last.finished ? `${last.confidence} on ${day(last.startedOn)}` : `started ${day(last.startedOn)}, not finished`}` : ""}
+                  </div>
+                </div>
+                <button className="btn-secondary prep-log-btn" onClick={() => onNavigate({ name: "repair", id: p.id })}>
+                  {last ? "Open" : "Start"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="check-links">
+          <button className="link-btn" onClick={() => onOpenGuide("repair-unknown-code")}>Lesson: fix code you have never seen</button>
+        </div>
       </section>
 
       <section className="card today-block" aria-labelledby="practice-assessments">

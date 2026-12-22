@@ -1,0 +1,56 @@
+id: clinic
+title: "Clinic: bookings, dates and SQL"
+summary: "The booking desk of a clinic, on SQLite. Four tickets from the desk, and a waiting list that nobody finished."
+minutes: 75
+failing:
+  - test_back_to_back
+  - test_a_cancelled_appointment_leaves_the_list
+  - test_the_early_shift
+  - test_a_name_with_an_apostrophe
+  - test_the_first_person_waiting_gets_the_slot
+bugs:
+  - id: touching-slots
+    title: "Slots that only touch count as overlapping"
+    file: clinic/repo.py
+    tests: [test_back_to_back, test_a_slot_can_end_where_the_next_one_starts]
+    cause: "The query uses `<=` and `>=`. An appointment that ends at 10:30 then clashes with one that starts at 10:30."
+    find: "Only touching slots fail, and slots in the middle are refused correctly. So the idea of the query is right and its edges are wrong."
+    fix: "Two slots overlap when each starts before the other ends: `starts_at < ? AND ends_at > ?`."
+    trap: "Making slots 29 minutes long. It passes the ticket and allows real overlaps of a minute, which a hidden test checks."
+    ask: "For a slot 10:00 to 10:30, which of these starting times does this WHERE clause return: 09:30, 09:31, 10:29, 10:30?"
+  - id: no-commit
+    title: "Cancelling is never saved"
+    file: clinic/service.py
+    tests: [test_a_cancelled_appointment_leaves_the_list, test_a_cancelled_slot_can_be_booked_after_a_restart]
+    cause: "`cancel` changes the row and returns without `conn.commit()`. The connection closes and SQLite throws the change away."
+    find: "The answer says CANCELLED, and the next request does not know about it. Something is lost between two connections. The comment on `connect` says what each request must do, and `cancel` is the only write that does not."
+    fix: "Commit once, after the last change of the request."
+    trap: "Committing inside `repo.set_status`. Then the cancel is saved even when the waiting list step fails a moment later."
+    ask: "Which functions in this file write to the database, and which of them commit?"
+  - id: quoted-name
+    title: "The search builds SQL out of the name"
+    file: clinic/repo.py
+    tests: [test_a_name_with_an_apostrophe, test_a_search_cannot_reach_other_data]
+    cause: "The name is pasted into the statement. The apostrophe ends the text early, and the rest is read as SQL."
+    find: "The error is a syntax error near `Souza`. Every other statement in the file passes its values with `?`."
+    fix: "Pass the name as a parameter: `LIKE ?` with `%name%` as the value."
+    trap: "Removing or doubling apostrophes by hand. The crash goes away and the hole stays. This one is a security problem, so say that when you explain it."
+    ask: "Is there any statement in this file where a value reaches the SQL text itself?"
+  - id: utc-day
+    title: "A day in India is not a day in UTC"
+    file: clinic/service.py
+    tests: [test_the_early_shift, test_a_late_appointment_stays_on_its_own_day]
+    cause: "`day_list` compares UTC times in the database with midnight in India, without changing it first. 05:00 in India is 23:30 UTC on the day before."
+    find: "Afternoons work and mornings before 05:30 do not. A fault that starts at exactly 5 hours 30 is a time zone."
+    fix: "Turn midnight in India into UTC, and take 24 hours from there."
+    trap: "Starting the range 5.5 hours earlier and leaving its end. Late appointments of the same day then show up twice."
+    ask: "What is `day` here, and what are the times in `starts_at`? Show one example of each."
+  - id: waiting-list
+    title: "Nobody moves up from the waiting list"
+    file: clinic/service.py
+    tests: [test_the_first_person_waiting_gets_the_slot, test_the_person_who_moved_up_stops_waiting, test_the_day_of_an_early_slot_is_the_day_in_india]
+    cause: "The step was never written. The four rules in the comment are the specification."
+    find: "The queries it needs are already in `repo.py`: `waiting_for`, `remove_waiting` and `add_appointment`. Look for them before you write new ones."
+    fix: "Work out the day in India, take the first person, remove them from the list, book the same slot, and commit everything together."
+    trap: "Calling `self.book` from inside `cancel`. It opens a second connection, which cannot see the cancelled row yet and finds the doctor busy."
+    ask: "Which existing functions in repo.py could this step use? Do not write code yet."
