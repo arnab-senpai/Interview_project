@@ -1,9 +1,13 @@
 """The Build course: content/build/course.yaml and one folder per open module.
 
-A module is a work ticket, three sprints on the same piece of code, a decision note and questions about the
+A module teaches before it asks: a work ticket told as a story, a lesson on why it happened, three sprints on
+the same piece of code (each a lesson, then the learner's own code), a decision note and questions about the
 learner's own system. Its folder holds:
 
     module.yaml               the words
+    learn.md                  why it happened; ```ticket places the ticket's code
+    sprint-N.learn.md         what the sprint needs: pictures, the idea, a worked example on something else
+    scenes.yaml               the pictures; a lesson places each one with a ```scene or ```bars block
     kit.py                    what the learner's code runs on (shown to the learner)
     rig.py                    the failure rig: breaks the learner's code and reports what it saw
     ticket.py                 the code from the ticket
@@ -16,6 +20,7 @@ No web imports, so the content lint can load it. tests/test_build.py runs every 
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -62,14 +67,14 @@ class Option(_Strict):
     why: str
 
 
-class Predict(_Strict):
+class Check(_Strict):
     question: str
     options: list[Option] = Field(min_length=3, max_length=5)
 
     @model_validator(mode="after")
-    def _one_right(self) -> "Predict":
+    def _one_right(self) -> "Check":
         if sum(o.correct for o in self.options) != 1:
-            raise ValueError("the prediction needs exactly one correct option")
+            raise ValueError("the check needs exactly one correct option")
         return self
 
 
@@ -77,20 +82,44 @@ class Ticket(_Strict):
     title: str
     from_: str = Field(alias="from")
     body: str
+    story: str
     done: list[str] = Field(min_length=1)
-    code_intro: str
-    predict: Predict
-    reveal: str
     code: str = ""  # ticket.py
+
+
+class Word(_Strict):
+    term: str
+    meaning: str
+
+
+class PlanStep(_Strict):
+    sprint: Literal["sprint-1", "sprint-2", "sprint-3"]
+    text: str
+
+
+class Plan(_Strict):
+    intro: str
+    steps: list[PlanStep] = Field(min_length=3, max_length=3)
+
+
+class Learn(_Strict):
+    title: str
+    goal: str
+    body: str = ""  # learn.md
+    run_intro: str
+    check: Check
+    plan: Plan
+    words: list[Word] = Field(min_length=1)
 
 
 class Sprint(_Strict):
     id: Literal["sprint-1", "sprint-2", "sprint-3"]
     title: str
     goal: str
-    learn: str
+    learn: str = ""  # sprint-N.learn.md
     task: str
     hints: list[str] = Field(min_length=1)
+    words: list[Word] = Field(min_length=1)
     # What the failure run should show once the sprint is done: it loses data (and that is the lesson),
     # it loses nothing, or it loses nothing and meets the speed targets.
     expect: Literal["loses", "survives", "fast"]
@@ -144,6 +173,73 @@ class Next(_Strict):
     lesson: GuideLink
 
 
+class Actor(_Strict):
+    id: str = Field(pattern=ID)
+    kind: Literal["phone", "server", "memory", "disk", "person", "board", "ledger", "shop"]
+    name: str
+    sub: str = ""
+    keeps: bool = False  # still has its orders after a cut
+
+
+class FileLine(_Strict):
+    text: str
+    state: Literal["ok", "new", "bad", "skip"] = "ok"
+
+
+class SceneStep(_Strict):
+    """What changes in this step. Everything else stays as the step before left it."""
+
+    say: str
+    clock: str = ""
+    put: dict[str, list[str]] = Field(default_factory=dict)  # order -> every actor that has it from now on
+    screen: dict[str, str] = Field(default_factory=dict)     # actor -> what it says ("" clears it)
+    file: list[FileLine] | None = None
+    focus: list[str] = Field(default_factory=list)
+    cut: Literal["power", "wipe"] | None = None  # empties every actor that doesn't keep things
+
+
+class Scene(_Strict):
+    id: str = Field(pattern=ID)
+    title: str
+    cast: list[Actor] = Field(min_length=2, max_length=4)
+    steps: list[SceneStep] = Field(min_length=2)
+
+    @model_validator(mode="after")
+    def _known_actors(self) -> "Scene":
+        ids = {a.id for a in self.cast}
+        for n, s in enumerate(self.steps, 1):
+            used = {a for places in s.put.values() for a in places} | set(s.screen) | set(s.focus)
+            if used - ids:
+                raise ValueError(f"scene {self.id}, step {n}: not in the cast: {', '.join(sorted(used - ids))}")
+        return self
+
+
+class BarPart(_Strict):
+    text: str
+    size: float = Field(gt=0)
+
+
+class BarRow(_Strict):
+    label: str
+    parts: list[BarPart] = Field(min_length=1)
+
+
+class Bars(_Strict):
+    id: str = Field(pattern=ID)
+    title: str
+    unit: str
+    rows: list[BarRow] = Field(min_length=2)
+    note: str
+
+
+class Pictures(_Strict):
+    scenes: list[Scene] = Field(default_factory=list)
+    bars: list[Bars] = Field(default_factory=list)
+
+
+PICTURE = re.compile(r"^\s*```(scene|bars)\n\s*(\S+)\s*\n\s*```", re.M)
+
+
 class Module(_Strict):
     id: str = Field(pattern=ID)
     title: str = ""  # from course.yaml
@@ -151,11 +247,13 @@ class Module(_Strict):
     outcome: str
     entry: str  # the class the learner writes and the rig runs
     ticket: Ticket
+    learn: Learn
     sprints: list[Sprint] = Field(min_length=3, max_length=3)
     targets: Targets
     decide: Decide
     work: Work
     next: Next
+    pictures: Pictures = Field(default_factory=Pictures)  # scenes.yaml
     kit: str = ""
     rig: str = ""
 
@@ -167,7 +265,18 @@ class Module(_Strict):
 
     @property
     def steps(self) -> list[str]:
-        return ["ticket", *(s.id for s in self.sprints), "decide", "work"]
+        return ["ticket", "learn", *(s.id for s in self.sprints), "decide", "work"]
+
+    @property
+    def lessons(self) -> list[str]:
+        """Every text that can place a picture."""
+        return [self.ticket.story, self.learn.body, *(s.learn for s in self.sprints)]
+
+    def check_pictures(self) -> None:
+        placed = sorted(PICTURE.findall("\n".join(self.lessons)))
+        drawn = sorted([("scene", s.id) for s in self.pictures.scenes] + [("bars", b.id) for b in self.pictures.bars])
+        if placed != drawn:
+            raise ValueError(f"each picture is placed exactly once; placed {placed}, drawn {drawn}")
 
     def json(self) -> dict:
         return {**self.model_dump(by_alias=True, mode="json"), "steps": self.steps}
@@ -183,21 +292,27 @@ def load_build(build_dir: Path = BUILD_DIR) -> Build:
     titles = {m.id: m.title for p in course.parts for m in p.modules}
     modules: dict[str, Module] = {}
     for folder in sorted(p for p in build_dir.iterdir() if p.is_dir()):
+        def text(name: str, folder: Path = folder) -> str:
+            return (folder / name).read_text(encoding="utf-8")
+
         def read(name: str, folder: Path = folder) -> str:
-            source = (folder / name).read_text(encoding="utf-8")
+            source = text(name, folder)
             compile(source, f"{folder.name}/{name}", "exec")
             return source
 
         try:
             if folder.name not in titles:
                 raise ValueError("this module is not in course.yaml")
-            m = Module.model_validate(yaml.safe_load((folder / "module.yaml").read_text(encoding="utf-8")))
+            m = Module.model_validate(yaml.safe_load(text("module.yaml")))
             if m.id != folder.name:
                 raise ValueError(f"id {m.id} must match the folder name")
             m.title = titles[m.id]
             m.kit, m.rig, m.ticket.code = read("kit.py"), read("rig.py"), read("ticket.py")
+            m.learn.body, m.pictures = text("learn.md"), Pictures.model_validate(yaml.safe_load(text("scenes.yaml")))
             for s in m.sprints:
                 s.start, s.answer, s.tests = read(f"{s.id}.start.py"), read(f"{s.id}.answer.py"), read(f"{s.id}.tests.py")
+                s.learn = text(f"{s.id}.learn.md")
+            m.check_pictures()
         except Exception as e:  # name the folder: pydantic's message doesn't
             raise ValueError(f"build/{folder.name}: {e}") from e
         modules[m.id] = m

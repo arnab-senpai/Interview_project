@@ -25,7 +25,7 @@ An interactive, blueprint-styled engineering learning studio for **High-Level De
 │       └── components/             # IsometricCanvas, ExplorerWorkspace, CaseStudiesView, CapacityLabView, PracticeAndDdiaView, SearchModal
 ├── content/
 │   └── build/                      # Build course: course.yaml, then one folder per open module
-│                                   #   (words in module.yaml, the learner's kit, the failure rig, sprint answers and tests)
+│                                   #   (words in module.yaml, lessons in *.md, pictures in scenes.yaml, the learner's kit, the failure rig, sprint answers and tests)
 ├── data/
 │   ├── curriculum_tracks.json      # Track 1 (HLD active), Track 2 (LLD), Track 3 (Coding Rounds)
 │   └── hld/

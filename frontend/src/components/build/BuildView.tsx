@@ -58,7 +58,7 @@ function CourseMap({ onOpen }: Pick<Props, "onOpen">) {
               <strong>At the end:</strong> {now.outcome}
             </p>
             <p className="build-meta">
-              About {Math.round((now.minutes ?? 60) / 60)} hours, in {total} steps. You write Python in the browser, and your work is saved as you go.
+              About {Math.round((now.minutes ?? 60) / 30) / 2} hours, in {total} steps. You write Python in the browser, and your work is saved as you go.
             </p>
           </div>
           <div className="build-now-side">

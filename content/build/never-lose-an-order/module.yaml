@@ -1,5 +1,5 @@
 id: never-lose-an-order
-minutes: 120
+minutes: 150
 outcome: >-
   You will have an order store that survived 1,000 power cuts, a one-page decision about speed against waiting,
   and three questions answered about a system you work on.
@@ -14,45 +14,65 @@ ticket:
     Customers are calling with "Order placed" on their screens, and we have **no trace of their orders**. Restaurants never saw them.
 
     Please make sure this cannot happen again.
+  story: |
+    Here is the same evening, one step at a time.
+
+    ```scene
+    that-night
+    ```
+
+    Meera did nothing wrong, and our service said "Order placed" in good faith. So where was the biryani when the power failed? You don't have to know yet. The next step shows you.
   done:
     - No confirmed order is ever missing after a power cut.
     - The service keeps up with a flash sale of 1,500 orders a second.
     - The team can read why you chose this design.
-  codeIntro: "This is the code that ran that night. It saves each order to a file, then tells the customer."
-  predict:
-    question: "Six orders come in and all six customers see \"Order placed\". Then the power fails. Which orders are certain to be there when the service starts again?"
+
+learn:
+  title: Why the orders vanished
+  goal: Find out where an order really is when a program says "saved".
+  runIntro: |
+    This is the real code, running in your browser. Press the arrow to go one step at a time. An order moves to **On the disk** only when it would come back after a power cut.
+
+    Before you press **Cut the power here**, look at which lane the orders are in.
+  check:
+    question: "Six customers see \"Order placed\". Then the power fails. Which orders will surely be there when the program starts again?"
     options:
       - text: All six, because each one was saved before the customer was told
-        why: "`append()` returned before each confirmation, but it only handed the text to the operating system, which keeps it in memory for a while."
-      - text: "The first five, because only the last order was still being written"
-        why: "The sixth is not special. Nothing in this code ever made the operating system put the earlier five on the disk either."
-      - text: None of them, although some may be there by luck
+        why: "They were saved, but only on the whiteboard. `append()` comes back when the text is in the system's memory, not when it's on the disk."
+      - text: "The first five, because only the last one was still being written"
+        why: "It feels that way, but nothing in the code ever sent the first five to the disk. They were on the whiteboard too."
+      - text: None of them for sure
         correct: true
-        why: "`append()` hands the text to the operating system, which keeps it in memory and writes it to the disk when it suits. Nothing here waits for that."
-  reveal: |
-    Move through the run below, one step at a time. At every step, the rig works out what would come back if the power failed at exactly that moment.
-
-    An order moves to **On the disk** only when it comes back in every possible power cut. In this run no order gets there, although every customer has been told.
+        why: "Some may be there by luck, if the system happened to copy them in time. You can't promise a customer luck."
+  plan:
+    intro: "You now know what went wrong. You'll fix it in three sprints, one idea at a time, and each one starts with a picture and an example."
+    steps:
+      - { sprint: sprint-1, text: "Build a simple store, and watch how it breaks." }
+      - { sprint: sprint-2, text: "Make it wait for the ink ledger before it promises anything." }
+      - { sprint: sprint-3, text: "Make it fast enough for a sale, by sharing the walk to the office." }
+  words:
+    - { term: Cache, meaning: "Fast memory where the system keeps text before it copies it to the disk. The whiteboard." }
+    - { term: Disk, meaning: "Slow storage that keeps its contents without power. The ink ledger." }
+    - { term: Confirm, meaning: "Telling the customer \"Order placed\". A promise you have to keep." }
 
 sprints:
   - id: sprint-1
     title: Make it work
     goal: Save the orders and find them again after a normal restart.
-    learn: |
-      Start with the simplest thing that works, and measure how it fails. Senior engineers do this on purpose: a simple version shows you which problem is real before you spend time on it.
-
-      Your store has two jobs. `place()` saves an order and tells the customer. `__init__()` loads whatever an earlier run saved, so a restart picks up where it stopped.
-
-      The simplest design keeps every order in one dictionary and **writes the whole dictionary to the file** each time.
     task: |
-      1. In `__init__`, read the file with `self.disk.read()`. It is an empty string the first time.
-      2. In `place`, save **all** orders with `self.disk.write(text)`.
-      3. Call `self.confirm(order_id)`.
+      Give your store the same shape as `SoldOut` from the lesson.
 
-      `json` is already imported. Turn a dictionary into text with `json.dumps(...)` and back with `json.loads(...)`.
+      1. In `__init__`, fill `self.orders` from the file. Read it with `self.disk.read()`, and remember that it's empty the first time.
+      2. In `place`, save **all** the orders with `self.disk.write(...)`.
+      3. Then tell the customer with `self.confirm(order_id)`.
+
+      `json` is already imported.
     hints:
       - "`json.loads(\"\")` is an error. Use `self.disk.read() or \"{}\"` so the first start gets an empty dictionary."
       - "`place` needs three lines: remember the order, write the whole dictionary, confirm."
+    words:
+      - { term: "JSON", meaning: "A way to write a dictionary as text, so it fits in a file." }
+      - { term: "Restart", meaning: "The program stops and starts again. Its memory is empty, the file isn't." }
     expect: loses
     after: |
       Your store works, and it still loses orders. That is the point of this sprint: a normal restart and a power cut are different tests, and most code is only ever given the first one.
@@ -65,25 +85,21 @@ sprints:
   - id: sprint-2
     title: Make it survive
     goal: Lose nothing in 1,000 power cuts.
-    learn: |
-      Two changes fix the two problems.
-
-      **Add to the file, never rewrite it.** Put each order on its own line at the end. This is an **append-only log**. A cut can only damage the last line, so every earlier order is out of danger.
-
-      **Wait for the disk before you promise.** `self.disk.sync()` returns when everything is on the physical disk. Call it before `confirm()`. In real code this is `os.fsync()` in Python and `FileChannel.force()` in Java.
-
-      One danger is left. A cut can leave **half a line**, and half a line can look correct: `o7,250` cut short is `o7,25`, an order for ₹25. A **checksum** at the end of each line catches that. It is computed from the rest of the line, so a shortened line no longer matches.
-
-      This is the same idea as the **write-ahead log** inside PostgreSQL, MySQL and most other databases.
     task: |
-      1. In `place`, append one line: `order_id,amount,checksum`. Get the checksum with `checksum(f"{order_id},{amount}")`.
-      2. Call `self.disk.sync()`, and only then `self.confirm(order_id)`.
-      3. In `__init__`, read the lines and keep only those whose checksum matches.
-      4. Still in `__init__`, handle a file that ends in half a line, so the next order does not get glued to it.
+      Put the three fixes in, in this order.
+
+      1. **Add a line.** In `place`, append `order_id,amount,checksum` and a line end, `\n`. Get the checksum with `checksum(f"{order_id},{amount}")`.
+      2. **Sync, then tell.** Call `self.disk.sync()`, and only then `self.confirm(order_id)`.
+      3. **Skip half a line.** In `__init__`, go through the lines like `good_records` in the lesson. Put each good order in `self.orders`, with the amount as an `int`.
+      4. **Close a broken line.** Still in `__init__`: if there is text and it doesn't end with `\n`, append one.
     hints:
       - "`line.rpartition(\",\")` splits off the last part: `record, _, check = line.rpartition(\",\")`."
       - "If the text you read doesn't end with a newline, the last line was cut. Append a newline to close it off. The checksum already makes you skip it."
       - "Tests pass but the power cuts still find a loss? Check the order of the last two calls in `place`."
+    words:
+      - { term: "Append-only log", meaning: "A file you only add to. Old lines are never touched." }
+      - { term: "Sync", meaning: "Wait until everything written so far is on the disk." }
+      - { term: "Checksum", meaning: "A short code worked out from a text. It shows when part of the text is missing." }
     expect: survives
     after: |
       Nothing was lost, and it's worth being able to say why: **an order is confirmed only after it is on the disk, and a damaged line can always be recognised.**
@@ -93,24 +109,20 @@ sprints:
   - id: sprint-3
     title: Make it fast
     goal: Handle 1,500 orders a second and still lose nothing.
-    learn: |
-      A sync costs about the same for one order as for a hundred, because the time goes into waiting for the disk and not into the few bytes you wrote. So share it: write several orders, sync **once**, then confirm all of them. This is called **group commit**.
-
-      Someone has to decide how long to wait for the group to fill:
-
-      - `BATCH` is how many orders share a sync.
-      - `MAX_WAIT_MS` is the longest the first order in a group may wait for others. Without it, a lone order at 3 am would never be confirmed.
-
-      The rule from the last sprint does not change. Nobody is told before their order is on the disk.
     task: |
-      1. Add two settings to the class: `BATCH = 20` and `MAX_WAIT_MS = 10`.
-      2. In `place`, append the line, remember that the order is waiting, and flush when `BATCH` orders are waiting.
-      3. Add `tick(self, waited_ms)`. It is called when no new order is at the door, with how long the first waiting order has waited. Flush when that reaches `MAX_WAIT_MS`.
-      4. Flushing means one sync, then confirming everyone who was waiting.
+      Turn your store into the tray from the lesson.
+
+      1. **The settings.** If they aren't there yet, add `BATCH = 20` and `MAX_WAIT_MS = 10` to the class, and an empty list, `self.waiting`, in `__init__`.
+      2. **One trip.** Write `flush(self)`: sync once, confirm everyone in `self.waiting`, then empty the list.
+      3. **The bus is full.** In `place`, stop syncing for each order. Add the order to `self.waiting`, and flush when `BATCH` orders are waiting.
+      4. **Someone waited long enough.** Add `tick(self, waited_ms)`. If anyone is waiting and `waited_ms` has reached `MAX_WAIT_MS`, flush.
     hints:
       - "Keep a list, `self.waiting`, of order ids that are written and not yet confirmed. Create it in `__init__` and empty it after each flush."
       - "Write the flush as its own method. `place` and `tick` both need it."
       - "`tick` is also called when nobody is waiting. Check that the list isn't empty before you sync."
+    words:
+      - { term: "Group commit", meaning: "Several orders share one sync, and are confirmed together." }
+      - { term: "Batch", meaning: "How many orders may share one sync." }
     expect: fast
     after: |
       It still loses nothing, and it now keeps up with the sale. You didn't make the disk faster. You stopped paying for it once per order.

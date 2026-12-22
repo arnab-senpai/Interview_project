@@ -1,0 +1,213 @@
+# Pictures for the lessons. A lesson places one with a ```scene or ```bars block.
+# `put` says every place an order is in from this step on. `cut` empties every part that doesn't keep things
+# (power: the lights go out, wipe: the board is cleaned); the picture works that out, the text can't disagree.
+scenes:
+  - id: that-night
+    title: What Meera saw
+    cast:
+      - { id: phone, kind: phone, name: Meera's phone, keeps: true }
+      - { id: service, kind: server, name: Our order service, sub: a program on our server }
+      - { id: kitchen, kind: shop, name: The restaurant, sub: gets orders from the service, keeps: true }
+    steps:
+      - say: "It's 8:19 pm. Meera is hungry and orders a biryani."
+        clock: 8:19 pm
+        screen: { phone: "1 biryani" }
+        put: { biryani: [phone] }
+      - say: "Our service takes the order."
+        put: { biryani: [service] }
+      - say: "It answers straight away. Meera sees \"Order placed\" and puts her phone down."
+        screen: { phone: "Order placed" }
+      - say: "One minute later the power fails, before the restaurant has heard about the biryani."
+        clock: 8:20 pm
+        cut: power
+      - say: "At 8:24 the service starts again. It looks for its orders. The biryani isn't there."
+        clock: 8:24 pm
+        screen: { service: "No orders found" }
+      - say: "Meera still sees \"Order placed\". The restaurant knows nothing. At 9:05 she calls support."
+        clock: 9:05 pm
+        screen: { phone: "Order placed", kitchen: "What biryani?" }
+
+  - id: restaurant
+    title: Three places for one order
+    cast:
+      - { id: head, kind: person, name: The waiter's head, sub: forgets }
+      - { id: board, kind: board, name: The whiteboard, sub: "quick to write on, but gets wiped" }
+      - { id: ledger, kind: ledger, name: The ink ledger, sub: "a slow walk, but never wiped", keeps: true }
+    steps:
+      - say: "A customer orders a dosa. For now it's only in the waiter's head."
+        put: { dosa: [head] }
+      - say: "The waiter writes it on the whiteboard. That takes a second."
+        put: { dosa: [head, board] }
+      - say: "The waiter tells the customer: \"Your order is in.\" It feels true."
+        screen: { head: "Your order is in!" }
+      - say: "Later, when it's quiet, someone copies the board into the ledger. The dosa is now in ink."
+        put: { dosa: [head, board, ledger] }
+        screen: { head: "" }
+      - say: "A new order comes in, for an idli. It goes on the board, and that customer is told the same thing."
+        put: { idli: [head, board] }
+        screen: { head: "Your order is in!" }
+      - say: "Now the board is wiped, before anyone walked to the office."
+        cut: wipe
+        screen: { head: "" }
+      - say: "The dosa can be found again, because it was in ink. The idli is gone, although that customer was told it was in."
+        focus: [ledger]
+
+  - id: real-parts
+    title: The same three places in a computer
+    cast:
+      - { id: phone, kind: phone, name: The customer, keeps: true }
+      - { id: program, kind: server, name: Our program, sub: its own memory }
+      - { id: cache, kind: memory, name: The system's memory, sub: "the whiteboard: fast, needs power" }
+      - { id: disk, kind: disk, name: The disk, sub: "the ledger: slow, keeps everything", keeps: true }
+    steps:
+      - say: "Order o1 arrives. Our program holds it in its own memory."
+        put: { o1: [program] }
+      - say: "The program calls `append()` to save it. The text goes to the system's memory, and `append()` comes back at once."
+        put: { o1: [program, cache] }
+      - say: "The program thinks it's saved, so it tells the customer."
+        screen: { phone: "Order placed" }
+      - say: "The disk is still empty. The system will copy the order there later, when it suits."
+        focus: [disk]
+      - say: "The power fails before that happens. Everything that needs power is wiped."
+        cut: power
+      - say: "The program starts again and reads the disk. There's nothing to read. This is what happened to Meera's biryani."
+        focus: [disk]
+
+  - id: restart
+    title: Save, then find it again
+    cast:
+      - { id: phone, kind: phone, name: The customer, keeps: true }
+      - { id: program, kind: server, name: Your store, sub: self.orders }
+      - { id: file, kind: disk, name: The file, sub: self.disk, keeps: true }
+    steps:
+      - say: "A new order comes in: `place(\"o1\", 431)`. First, put it in `self.orders`."
+        put: { o1: [program] }
+      - say: "Then save **all** the orders to the file with `self.disk.write(...)`."
+        put: { o1: [program, file] }
+        file: [{ text: '{"o1": 431}', state: new }]
+      - say: "Then tell the customer with `self.confirm(\"o1\")`."
+        screen: { phone: "Order placed" }
+      - say: "The next order works the same way. The file is replaced with both orders."
+        put: { o2: [program, file] }
+        file: [{ text: '{"o1": 431, "o2": 250}', state: new }]
+      - say: "Now someone restarts the program, for an update. The computer stays on, but the program's own memory is empty."
+        cut: wipe
+        file: [{ text: '{"o1": 431, "o2": 250}' }]
+      - say: "`__init__` runs. It reads the file with `self.disk.read()` and has both orders again."
+        put: { o1: [program, file], o2: [program, file] }
+
+  - id: rewrite-or-add
+    title: What a cut does to the file
+    cast:
+      - { id: program, kind: server, name: Your store }
+      - { id: file, kind: disk, name: The file, keeps: true }
+    steps:
+      - say: "Rewriting: the file holds two good orders, and o3 comes in."
+        put: { o1: [file], o2: [file], o3: [program] }
+        file: [{ text: '{"o1": 431, "o2": 250}' }]
+      - say: "`write()` starts again from the first letter. The power fails halfway."
+        cut: power
+        put: { o1: [], o2: [] }
+        file: [{ text: '{"o1": 431, "o', state: bad }]
+      - say: "The whole file is one broken piece of text. All three orders are lost, even the two that were fine."
+        focus: [file]
+      - say: "Now with adding: each order has its own line, and o3 comes in."
+        put: { o1: [file], o2: [file], o3: [program] }
+        file: [{ text: "o1,431" }, { text: "o2,250" }]
+      - say: "`append()` only touches the end of the file. The power fails halfway again."
+        cut: power
+        file: [{ text: "o1,431" }, { text: "o2,250" }, { text: "o3,1", state: bad }]
+      - say: "Only the last line is damaged. The two older orders were never at risk."
+        focus: [file]
+
+  - id: sync-first
+    title: Sync, then tell
+    cast:
+      - { id: phone, kind: phone, name: The customer, keeps: true }
+      - { id: program, kind: server, name: Your store }
+      - { id: cache, kind: memory, name: The system's memory, sub: the whiteboard }
+      - { id: disk, kind: disk, name: The disk, sub: the ink ledger, keeps: true }
+    steps:
+      - say: "Order o1 arrives, and `append()` puts it in the system's memory. We tell nobody yet."
+        put: { o1: [program, cache] }
+        screen: { phone: "Placing order…" }
+      - say: "`sync()` copies it to the disk and waits. About 5 ms later it comes back."
+        put: { o1: [program, cache, disk] }
+        focus: [disk]
+      - say: "Now it's true, so now we say it."
+        screen: { phone: "Order placed" }
+      - say: "The power can fail now. The order is on the disk."
+        cut: power
+      - say: "What if it fails earlier? Order o2 is added, but not synced yet."
+        put: { o1: [program, disk], o2: [program, cache] }
+        screen: { phone: "Placing order…" }
+      - say: "The power fails before the sync."
+        cut: power
+        screen: { phone: "Something went wrong. Try again." }
+      - say: "o2 is gone, but that customer was never told \"Order placed\". No promise was broken."
+        focus: [phone]
+
+  - id: half-line
+    title: Half a line that looks fine
+    cast:
+      - { id: program, kind: server, name: Your store, sub: reads the file when it starts }
+      - { id: file, kind: disk, name: The file, keeps: true }
+    steps:
+      - say: "Order o7, for ₹250, is being written when the power fails."
+        cut: power
+        file: [{ text: "o6,180" }, { text: "o7,25", state: bad }]
+      - say: "The last zero is missing. The store starts, reads `o7,25`, and believes it's an order for ₹25."
+        screen: { program: "o7 costs ₹25" }
+        focus: [program]
+      - say: "So add a checksum to every line. The same cut leaves a line without its checksum."
+        cut: power
+        screen: { program: "" }
+        file: [{ text: "o6,180,980a427c" }, { text: "o7,25", state: bad }]
+      - say: "The store works out the checksum of each line again. For `o6` it matches. For the damaged line it doesn't, so the line is skipped."
+        screen: { program: "o6 is fine. Skip o7." }
+        file: [{ text: "o6,180,980a427c", state: new }, { text: "o7,25", state: skip }]
+      - say: "One trap: the damaged line has no line end, so the next order would be glued to it. Both would be skipped."
+        screen: { program: "" }
+        file: [{ text: "o6,180,980a427c" }, { text: "o7,25o8,320,de51c0f9", state: bad }]
+      - say: "So when the store starts and the file doesn't end with a line end, it adds one. The next order gets its own line."
+        file: [{ text: "o6,180,980a427c" }, { text: "o7,25", state: skip }, { text: "o8,320,de51c0f9", state: new }]
+
+  - id: group-commit
+    title: One sync for the whole group
+    cast:
+      - { id: phone, kind: phone, name: The customers, keeps: true }
+      - { id: cache, kind: memory, name: The system's memory, sub: the bus stop }
+      - { id: disk, kind: disk, name: The disk, sub: the town, keeps: true }
+    steps:
+      - say: "The sale starts. Order o1 is added to the file, and waits. In this picture `BATCH` is 4."
+        put: { o1: [cache] }
+        screen: { phone: "Placing order…" }
+      - say: "o2, o3 and o4 join. Nobody has been told anything yet."
+        put: { o2: [cache], o3: [cache], o4: [cache] }
+      - say: "Four are waiting, so the bus is full: **one** `sync()` takes all of them to the disk."
+        put: { o1: [disk], o2: [disk], o3: [disk], o4: [disk] }
+        focus: [disk]
+      - say: "Now all four customers are told. Four orders cost one sync."
+        screen: { phone: "4 orders placed" }
+      - say: "Later, on a quiet night, o5 arrives alone. The group will never fill."
+        clock: 0 ms
+        put: { o5: [cache] }
+        screen: { phone: "Placing order…" }
+      - say: "`tick()` says it has waited 10 ms. That's `MAX_WAIT_MS`, so the bus leaves with one passenger."
+        clock: 10 ms
+        put: { o5: [disk] }
+        focus: [disk]
+      - say: "o5 is safe, and its customer is told after a short wait."
+        clock: 15 ms
+        screen: { phone: "Order placed" }
+
+bars:
+  - id: one-or-shared
+    title: Four orders, one disk
+    unit: ms
+    rows:
+      - label: One sync each
+        parts: [{ text: o1, size: 5 }, { text: o2, size: 5 }, { text: o3, size: 5 }, { text: o4, size: 5 }]
+      - label: One sync shared
+        parts: [{ text: "o1 to o4", size: 5 }]
+    note: "The fourth customer waits 20 ms in the first row and 5 ms in the second."
