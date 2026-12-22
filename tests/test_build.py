@@ -46,19 +46,24 @@ def test_the_answer_passes_and_the_start_does_not(m, s) -> None:
 
 
 @pytest.mark.parametrize("m, s", SPRINTS)
-def test_the_failure_run_shows_what_the_sprint_teaches(m, s) -> None:
-    report = _rig(m, s.answer, "break_it", True)
-    f, speed = report["failures"], report["speed"]
-    assert f["confirmed"] > 0 and len(f["grid"]) == f["runs"]
-    t = m.targets
-    fast = speed["perSecond"] >= t.per_second and speed["saleMs"] <= t.sale_ms and speed["quietMs"] <= t.quiet_ms and not speed["stuck"]
-    if s.expect == "loses":
-        assert f["lostRuns"] > f["runs"] / 2 and f["example"]["missing"]
-    else:
-        assert f["survived"], f["example"]
-        assert fast == (s.expect == "fast"), speed
-        told_too_early = [x for x in report["timeline"] if set(x["confirmed"]) - set(x["safe"])]
-        assert not told_too_early
+def test_the_answer_finishes_its_sprint(m, s) -> None:
+    n = int(s.id[-1])
+    report = _rig(m, s.answer, "break_it", n)
+    assert report["done"], report["title"]
+    assert report["ok"] == (n == 3 or m.id == "never-lose-an-order" and n == 2)
+    lines = len(s.answer.splitlines())
+    assert report["replay"]["steps"] and all(x["line"] is None or 0 < x["line"] <= lines for x in report["replay"]["steps"])
+    if n < 3:  # every sprint leaves something for the next one
+        assert not _rig(m, s.answer, "break_it", 3)["done"]
+
+
+def test_the_log_loses_orders_until_sprint_2() -> None:
+    m = MODULES["never-lose-an-order"]
+    f = _rig(m, m.sprints[0].answer, "failure_runs")
+    assert f["lostRuns"] > f["runs"] / 2 and f["example"]["missing"] and len(f["grid"]) == f["runs"]
+    for s in m.sprints[1:]:
+        assert _rig(m, s.answer, "failure_runs")["survived"]
+        assert not [x for x in _rig(m, s.answer, "timeline") if set(x["confirmed"]) - set(x["safe"])]
 
 
 @pytest.mark.parametrize("m, s", SPRINTS)
@@ -129,9 +134,46 @@ def test_checksums_in_the_pictures_are_real(m) -> None:
 
 def test_settings_trade_waiting_for_speed() -> None:
     m = MODULES["never-lose-an-order"]
-    rows = _rig(m, m.sprints[2].answer, "settings", [list(x) for x in m.decide.settings])
-    speeds = [r["perSecond"] for r in rows]
-    assert speeds == sorted(speeds) and rows[-1]["quietMs"] > 2 * rows[0]["quietMs"]
+    rows = _rig(m, m.sprints[2].answer, "settings", m.decide.settings)["rows"]
+    speeds = [int(r[1].replace(",", "")) for r in rows]
+    waits = [int(r[2].split()[0]) for r in rows]
+    assert speeds == sorted(speeds) and waits[-1] > 2 * waits[0]
+
+
+def _history(code: str, sprint: int = 3) -> dict:
+    return _rig(MODULES["find-it-fast"], code, "break_it", sprint)
+
+
+def _goals(report: dict) -> list[bool]:
+    return [g["ok"] for g in report["goals"]["rows"]]  # opens fast, saves fast, right answers
+
+
+def test_the_history_gets_one_goal_at_a_time() -> None:
+    m = MODULES["find-it-fast"]
+    assert _goals(_history(m.ticket.code)) == [False, True, True]
+    assert [_goals(_history(s.answer)) for s in m.sprints] == [[True, False, True], [False, True, True], [True, True, True]]
+
+
+def test_the_history_needs_signs_and_merging() -> None:
+    m = MODULES["find-it-fast"]
+    code, slow = m.sprints[2].answer, m.sprints[1].answer
+    search = slow[slow.index("        low, high"): slow.index("        return low") + len("        return low\n")]
+    signs = "        return max(0, bisect_left(self.signs[name], customer) - 1)\n"
+    assert signs in code and "MAX_RUNS = 8" in code
+    assert _goals(_history(code.replace(signs, search))) == [False, True, True]
+    assert _goals(_history(code.replace("MAX_RUNS = 8", "MAX_RUNS = 999"))) == [False, True, True]
+
+
+def test_a_wrong_answer_is_reported() -> None:
+    code = MODULES["find-it-fast"].sprints[2].answer.replace("for row in self.fresh:", "for row in []:")
+    report = _history(code)
+    assert not report["done"] and "wrong orders" in report["title"] and "customer c" in report["example"]["text"]
+
+
+def test_the_decision_table_shows_the_trade() -> None:
+    m = MODULES["find-it-fast"]
+    often, some, never, _ = [[int(c.split()[0].replace(",", "")) for c in r[1:]] for r in _rig(m, m.sprints[2].answer, "settings", m.decide.settings)["rows"]]
+    assert often[0] < some[0] < never[0] and often[1] < some[1] < never[1] and never[2] < some[2]
 
 
 def test_call_reports_errors_in_the_learners_code() -> None:
@@ -162,5 +204,5 @@ def test_course_and_progress(client: TestClient) -> None:
     assert client.get(url, headers=other).json()["progress"] == {}
     assert client.put(f"{url}/steps/nope", json={"data": {}}, headers=h).status_code == 404
     assert client.put(f"{url}/steps/decide", json={"data": {"text": "x" * 70_000}}, headers=h).status_code == 413
-    assert client.get("/api/build/modules/find-it-fast", headers=h).status_code == 404
+    assert client.get("/api/build/modules/game-day", headers=h).status_code == 404
     assert client.get("/api/build").status_code == 401

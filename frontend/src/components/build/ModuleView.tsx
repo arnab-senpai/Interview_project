@@ -3,10 +3,11 @@ import { ArrowLeft, ArrowRight, BookOpen, CircleCheck, CircleX, Copy, ExternalLi
 import { toast } from "sonner";
 import {
   buildApi,
-  type BreakReport,
   type BuildModule,
   type Progress,
-  type SettingRow,
+  type Replay,
+  type Report,
+  type SettingTable,
   type Sprint,
   type StepData,
   type StepId,
@@ -19,19 +20,15 @@ import CodeBlock from "../CodeBlock";
 import CodeEditor from "../exercise/CodeEditor";
 import { Results } from "../exercise/ExerciseJudge";
 import { callPython, judge, pythonLoaded, type JudgeOutcome } from "../exercise/judgeClient";
-import { FailureReport, SpeedReport, meetsTargets, ms } from "./FailureReport";
-import { RunTimeline } from "./RunTimeline";
+import { RunReplay } from "./RunReplay";
+import { RunReport } from "./RunReport";
 import { CompareBars, StoryScene } from "./StoryScene";
 
-const STEP_LABEL: Record<StepId, string> = {
-  ticket: "The ticket",
-  learn: "Why it happened",
-  "sprint-1": "Sprint 1: make it work",
-  "sprint-2": "Sprint 2: make it survive",
-  "sprint-3": "Sprint 3: make it fast",
-  decide: "Decide and write it down",
-  work: "Use it at work",
-};
+function stepLabel(module: BuildModule, step: StepId): string {
+  const sprint = module.sprints.find((s) => s.id === step);
+  if (sprint) return `Sprint ${step.slice(-1)}: ${sprint.title[0].toLowerCase()}${sprint.title.slice(1)}`;
+  return { ticket: "The ticket", learn: "Why it happened", decide: "Decide and write it down", work: "Use it at work" }[step as "ticket" | "learn" | "decide" | "work"];
+}
 
 const md = (text: string) => renderMarkdown(text, { code: (code, lang, key) => <CodeBlock key={key} code={code} lang={lang} /> });
 
@@ -152,8 +149,8 @@ function TaskResults({ tasks, state, outcome }: { tasks: Task[]; state: Record<s
 /** The class or method the checks need and the code doesn't have, such as after pasting a lesson's example. */
 function missingPart(module: BuildModule, code: string): string | null {
   if (!new RegExp(`^class\\s+${module.entry}\\b`, "m").test(code)) return module.entry;
-  // The first sprint's starting code holds the methods that every sprint calls.
-  const methods = [...module.sprints[0].start.matchAll(/^ +def (\w+)/gm)].map((m) => m[1]);
+  // The ticket's code holds the methods that every sprint is run through.
+  const methods = [...module.ticket.code.matchAll(/^ +def (\w+)/gm)].map((m) => m[1]);
   return methods.find((name) => !new RegExp(`^\\s+def\\s+${name}\\b`, "m").test(code)) ?? null;
 }
 
@@ -313,7 +310,7 @@ export default function ModuleView({
             <li key={s}>
               <button aria-current={s === step ? "step" : undefined} onClick={() => go(s)} data-done={!!progress[s]?.doneAt}>
                 <span className="build-n">{progress[s]?.doneAt ? <CircleCheck size={15} aria-label="done" /> : i + 1}</span>
-                <span>{STEP_LABEL[s]}</span>
+                <span>{stepLabel(module, s)}</span>
               </button>
             </li>
           ))}
@@ -325,7 +322,7 @@ export default function ModuleView({
         {step === "learn" && <LearnStep {...props} />}
         {sprint && <SprintStep {...props} sprint={sprint} />}
         {step === "decide" && <DecideStep {...props} />}
-        {step === "work" && <WorkStep {...props} onOpenGuide={onOpenGuide} allDone={doneCount === module.steps.length} missing={module.steps.filter((s) => !progress[s]?.doneAt)} onStep={go} />}
+        {step === "work" && <WorkStep {...props} onOpenGuide={onOpenGuide} onBack={onBack} allDone={doneCount === module.steps.length} missing={module.steps.filter((s) => !progress[s]?.doneAt)} onStep={go} />}
       </div>
     </div>
   );
@@ -416,14 +413,14 @@ function TicketStep({ module, data, done, save, onNext }: StepProps) {
 
 function LearnStep({ module, data, done, save, onNext }: StepProps) {
   const l = module.learn;
-  const [report, setReport] = useState<BreakReport | null>(null);
-  const rig = useRig<BreakReport>(module);
+  const [replay, setReplay] = useState<Replay | null>(null);
+  const rig = useRig<Replay>(module);
   const { run } = rig;
   const [view, setView] = useState<Side>("lesson");
   const code = module.ticket.code;
   useEffect(() => {
     let live = true;
-    run(code, "break_it").then((r) => live && r && setReport(r));
+    run(code, "replay").then((r) => live && r && setReplay(r));
     return () => {
       live = false;
     };
@@ -443,7 +440,7 @@ function LearnStep({ module, data, done, save, onNext }: StepProps) {
           </div>
           {rig.loading && <LoadingPython />}
           {rig.problem && <Problem text={rig.problem} />}
-          {report && <RunTimeline steps={report.timeline} title="The code from that night" code={code} />}
+          {replay && <RunReplay replay={replay} title="The code from the ticket" code={code} />}
         </>
       }
       left={
@@ -500,19 +497,19 @@ function LearnStep({ module, data, done, save, onNext }: StepProps) {
 
 function SprintStep({ module, progress, data, done, save, onNext, sprint }: StepProps & { sprint: Sprint }) {
   const before = module.sprints[module.sprints.indexOf(sprint) - 1];
-  // Sprint 3 changes the store from sprint 2, so it opens with the learner's own version when there is one.
-  const own = sprint.expect === "fast" && before ? progress[before.id]?.data.passedCode : undefined;
+  // A sprint that carries on from the one before opens with the learner's own version when there is one.
+  const own = sprint.carryOn && before ? progress[before.id]?.data.passedCode : undefined;
   const [code, setCode] = useState(data.code ?? own ?? sprint.start);
   const [tests, setTests] = useState<JudgeOutcome | null>(null);
   const [judged, setJudged] = useState(""); // the code behind the test results
   const [checked, setChecked] = useState<string | null>(null); // the code the tests passed on
-  const [report, setReport] = useState<BreakReport | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
   const [ran, setRan] = useState(""); // the code behind the report
   const [checking, setChecking] = useState(false);
   const [loading, setLoading] = useState(false);
   const [view, setView] = useState<Side>("lesson");
   const lesson = useRef<HTMLDivElement>(null);
-  const rig = useRig<BreakReport>(module);
+  const rig = useRig<Report>(module);
   const results = useRef<HTMLDivElement>(null);
   const latest = useRef(data);
   latest.current = data;
@@ -563,13 +560,11 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
   }, [tests]);
 
   const cut = async () => {
-    const r = await rig.run(code, "break_it", [sprint.expect !== "loses"]);
+    const r = await rig.run(code, "break_it", [Number(sprint.id.slice(-1))]);
     if (!r) return;
     setReport(r);
     setRan(code);
-    const good =
-      sprint.expect === "loses" ? r.failures.confirmed > 0 : r.failures.survived && (sprint.expect === "survives" || (!!r.speed && meetsTargets(r.speed, module.targets)));
-    if (good) save({ ...latest.current, code, passedCode: code }, true);
+    if (r.done) save({ ...latest.current, code, passedCode: code }, true);
     window.setTimeout(() => results.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
   };
 
@@ -578,8 +573,6 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
   const openTask = sprint.tasks.find((t) => state[t.id] !== "done");
   const openTests = openTask?.tests ?? [];
   const errorLine = tests?.kind === "result" ? tests.result.error?.line ?? tests.result.tests.find((x) => !x.passed && x.line && openTests.includes(x.name))?.line ?? null : null;
-  const f = report?.failures;
-  const good = !!f && (sprint.expect === "loses" ? f.confirmed > 0 : f.survived && (sprint.expect === "survives" || (!!report?.speed && meetsTargets(report.speed, module.targets))));
   const nextLabel = sprint.id === "sprint-3" ? "Write down the decision" : `Go to sprint ${Number(sprint.id.slice(-1)) + 1}`;
   const shared = useMemo(() => ({ tasks: sprint.tasks, state, onBuild: () => setView("work") }), [sprint, state]);
   const left = (
@@ -624,7 +617,7 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
             </button>
             {own && (
               <button className="btn-secondary ex-btn" onClick={() => replace(own)}>
-                My sprint 2 code
+                My sprint {before.id.slice(-1)} code
               </button>
             )}
           </span>
@@ -635,35 +628,30 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
             {checking ? <LoaderCircle size={14} className="ex-spin" aria-hidden /> : <Play size={14} aria-hidden />} Check my code
           </button>
           <button className={ready ? "btn-primary ex-btn" : "btn-secondary ex-btn"} onClick={cut} disabled={!ready || checking || rig.busy}>
-            {rig.busy ? <LoaderCircle size={14} className="ex-spin" aria-hidden /> : <Zap size={14} aria-hidden />} Cut the power 1,000 times
+            {rig.busy ? <LoaderCircle size={14} className="ex-spin" aria-hidden /> : <Zap size={14} aria-hidden />} {module.run.button}
           </button>
           <span className="ex-keys">
-            {ready ? "Every step works. Now break it." : openTask ? `Check after each step. The power cuts unlock after all ${sprint.tasks.length}.` : "The code changed. Check it again."}
+            {ready ? module.run.ready : openTask ? `Check after each step. ${module.run.unlock} after all ${sprint.tasks.length}.` : "The code changed. Check it again."}
           </span>
         </div>
         {(loading || rig.loading) && <LoadingPython />}
         {rig.problem && <Problem text={rig.problem} />}
-        {missing && <MissingPart module={module} part={missing} code={judged} restore={own ? "my sprint 2 code" : "the starting code"} onRestore={() => replace(own ?? sprint.start)} />}
+        {missing && <MissingPart module={module} part={missing} code={judged} restore={own ? `my sprint ${before.id.slice(-1)} code` : "the starting code"} onRestore={() => replace(own ?? sprint.start)} />}
         {tests && !missing && !report && !rig.problem && <TaskResults tasks={sprint.tasks} state={state} outcome={tests} />}
         <div ref={results} className="build-results">
           {report && (
             <>
-              <FailureReport f={report.failures} />
-              {report.speed && report.failures.confirmed > 0 && <SpeedReport s={report.speed} t={module.targets} />}
-              <RunTimeline steps={report.timeline} title="Your code, step by step" code={ran} />
+              <RunReport report={report} />
+              {report.replay && <RunReplay replay={report.replay} title="Your code, step by step" code={ran} />}
             </>
           )}
-          {good && (
+          {report?.done && (
             <section className="build-card build-after">
-              <h3>{sprint.expect === "loses" && f?.survived ? "Your first version already survives" : "What just happened"}</h3>
-              {sprint.expect === "loses" && f?.survived ? (
-                <p className="build-p">Nothing was lost, which is unusual for a first version. Sprint 2 makes sure you can explain why.</p>
-              ) : (
-                <div className="build-prose">{md(sprint.after)}</div>
-              )}
+              <h3>{report.after?.title ?? "What just happened"}</h3>
+              <div className="build-prose">{md(report.after?.text ?? sprint.after)}</div>
             </section>
           )}
-          {(good || done) && <NextButton label={nextLabel} onClick={onNext} />}
+          {(report?.done || done) && <NextButton label={nextLabel} onClick={onNext} />}
         </div>
     </>
   );
@@ -689,13 +677,13 @@ const filled = (fields: TextFieldSpec[], text: Record<string, string>) => fields
 function DecideStep({ module, progress, data, done, save, onNext }: StepProps) {
   const d = module.decide;
   const mine = progress["sprint-3"]?.data.passedCode;
-  const [rows, setRows] = useState<SettingRow[] | null>(null);
-  const rig = useRig<SettingRow[]>(module);
+  const [table, setTable] = useState<SettingTable | null>(null);
+  const rig = useRig<SettingTable>(module);
   const { run } = rig;
   const source = mine ?? module.sprints[2].answer;
   useEffect(() => {
     let live = true;
-    run(source, "settings", [d.settings]).then((r) => live && r && setRows(r));
+    run(source, "settings", [d.settings]).then((r) => live && r && setTable(r));
     return () => {
       live = false;
     };
@@ -710,31 +698,30 @@ function DecideStep({ module, progress, data, done, save, onNext }: StepProps) {
       {!mine && <p className="build-warn">You haven't finished sprint 3 yet, so these numbers come from our example answer.</p>}
       {rig.loading && <LoadingPython />}
       {rig.problem && <Problem text={rig.problem} />}
-      {rows && (
+      {table && (
         <div className="build-table">
           <table>
             <thead>
               <tr>
-                <th scope="col">Setting</th>
-                <th scope="col">Orders a second, flat out</th>
-                <th scope="col">Wait at a normal dinner</th>
-                <th scope="col">Wait in a flash sale</th>
+                {table.head.map((h) => (
+                  <th key={h} scope="col">
+                    {h}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
-                <tr key={`${r.batch}-${r.maxWaitMs}`}>
-                  <th scope="row">
-                    BATCH {r.batch}, MAX_WAIT_MS {r.maxWaitMs}
-                  </th>
-                  <td>{r.perSecond.toLocaleString("en-IN")}</td>
-                  <td>{ms(r.quietMs)}</td>
-                  <td>{ms(r.saleMs)}</td>
+              {table.rows.map(([name, ...cells]) => (
+                <tr key={name}>
+                  <th scope="row">{name}</th>
+                  {cells.map((c, i) => (
+                    <td key={i}>{c}</td>
+                  ))}
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="bf-note">Waits are what 99 of 100 customers get. A normal dinner is 21 orders a second and the sale is 1,500. All four settings lose nothing.</p>
+          <p className="bf-note">{table.note}</p>
         </div>
       )}
       <Fields fields={d.fields} text={text} onChange={(t) => save({ ...data, text: t })} />
@@ -775,8 +762,9 @@ function WorkStep({
   allDone,
   missing,
   onStep,
+  onBack,
   onOpenGuide,
-}: StepProps & { allDone: boolean; missing: StepId[]; onStep: (s: StepId) => void; onOpenGuide: (id: string) => void }) {
+}: StepProps & { onBack: () => void; allDone: boolean; missing: StepId[]; onStep: (s: StepId) => void; onOpenGuide: (id: string) => void }) {
   const w = module.work;
   const text = data.text ?? {};
   const complete = filled(w.questions, text);
@@ -827,7 +815,7 @@ function WorkStep({
             {missing.map((s) => (
               <li key={s}>
                 <button className="link-btn" onClick={() => onStep(s)}>
-                  {STEP_LABEL[s]}
+                  {stepLabel(module, s)}
                 </button>
               </li>
             ))}
@@ -848,6 +836,9 @@ function WorkStep({
           </ul>
           <button className="btn-primary ex-btn" onClick={copy}>
             <Copy size={14} aria-hidden /> Copy my decision and answers
+          </button>{" "}
+          <button className="btn-secondary ex-btn" onClick={onBack}>
+            Back to the course <ArrowRight size={14} aria-hidden />
           </button>
           <h3>If you want more</h3>
           <p className="build-p">

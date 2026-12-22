@@ -74,7 +74,9 @@ function CourseMap({ onOpen }: Pick<Props, "onOpen">) {
         </section>
       )}
       <h2 className="build-sub">The whole course</h2>
-      <p className="build-meta">Module 1 is open for testing. The others get written after we hear how it went.</p>
+      <p className="build-meta">
+        {open.length === all.length ? "Take the modules in order. Each one builds on the ones before." : `The first ${open.length === 1 ? "module is" : `${open.length} modules are`} open. The others are being written, in this order.`}
+      </p>
       <ol className="build-parts">
         {course.parts.map((p, i) => (
           <li key={p.title}>
@@ -114,7 +116,7 @@ export function BuildNotice({ what, onOpen }: { what: "shelf" | "lab"; onOpen: (
     <div className="build-notice">
       <Hammer size={15} aria-hidden />
       <span>
-        {what === "shelf" ? "The Engineer's shelf" : "The Failure lab"} is being reworked into a course with a clear start and end. The first module is open.
+        {what === "shelf" ? "The Engineer's shelf" : "The Failure lab"} is being reworked into a course with a clear start and end. The first modules are open.
       </span>
       <button className="link-btn" onClick={onOpen}>
         Try it in Build

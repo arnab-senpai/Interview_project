@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, BookOpen, Zap } from "lucide-react";
 import type { BarsSpec, StorySpec } from "../../api/build";
 import { renderInline } from "../../utils/markdown";
+import { Lanes } from "./Lanes";
 import { LitCode } from "./LitCode";
 
 type Kind = StorySpec["cast"][number]["kind"];
@@ -13,6 +14,7 @@ function fold(spec: StorySpec, n: number) {
   const has: Record<string, string[]> = {};
   const screen: Record<string, string> = {};
   let file: StorySpec["steps"][number]["file"] = null;
+  let lanes: StorySpec["steps"][number]["lanes"] = null;
   let clock = "";
   for (let i = 0; i <= n; i++) {
     const s = spec.steps[i];
@@ -20,9 +22,10 @@ function fold(spec: StorySpec, n: number) {
     Object.assign(has, s.put);
     Object.assign(screen, s.screen);
     if (s.file) file = s.file;
+    if (s.lanes) lanes = s.lanes;
     if (s.clock) clock = s.clock;
   }
-  return { has, screen, file, clock, keeps };
+  return { has, screen, file, lanes, clock, keeps };
 }
 
 /** A small story told in pictures. The reader moves it one step at a time; nothing plays by itself. */
@@ -31,7 +34,7 @@ export function StoryScene({ spec }: { spec: StorySpec }) {
   const still = useReducedMotion();
   const step = spec.steps[at];
   const last = spec.steps.length - 1;
-  const { has, screen, file, clock, keeps } = useMemo(() => fold(spec, at), [spec, at]);
+  const { has, screen, file, lanes, clock, keeps } = useMemo(() => fold(spec, at), [spec, at]);
   // The file's box keeps the height of its longest version, so the buttons don't move while stepping.
   const fileLines = Math.max(...spec.steps.map((s) => s.file?.length ?? 0));
   const moves = spec.steps.some((s) => Object.keys(s.put).length > 0);
@@ -53,6 +56,7 @@ export function StoryScene({ spec }: { spec: StorySpec }) {
           {clock && <b>{clock}</b>} Step {at + 1} of {last + 1}
         </span>
       </div>
+      {spec.cast.length > 0 && (
       <div className="ss-stage" style={{ ["--ss-n" as string]: spec.cast.length }}>
         {step.cut === "power" && (
           <span className="ss-bolt">
@@ -98,6 +102,8 @@ export function StoryScene({ spec }: { spec: StorySpec }) {
           );
         })}
       </div>
+      )}
+      {lanes && <div className="ss-lanes"><Lanes lanes={lanes} group={spec.id} /></div>}
       {fileLines > 0 && (
         <div className="ss-file" style={{ minHeight: 40 + 31 * fileLines }}>
           <span>In the file</span>

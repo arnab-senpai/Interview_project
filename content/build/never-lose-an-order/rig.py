@@ -179,10 +179,21 @@ def speed(store_class):
             "saleMs": _p99(sale), "stuck": stuck + stuck_quiet + stuck_sale}
 
 
+def _ms(value):
+    if value is None:
+        return "never"
+    return f"{value / 1000:.1f} s" if value >= 1000 else f"{round(value)} ms"
+
+
 def settings(store_class, choices):
-    """The same store at several settings: [(BATCH, MAX_WAIT_MS)] -> one speed row each."""
-    return [{"batch": b, "maxWaitMs": w, **speed(type("Tuned", (store_class,), {"BATCH": b, "MAX_WAIT_MS": w}))}
-            for b, w in choices]
+    """The same store at several settings, as the table in the decision step."""
+    rows = []
+    for batch, wait in choices:
+        s = speed(type("Tuned", (store_class,), {"BATCH": batch, "MAX_WAIT_MS": wait}))
+        rows.append([f"BATCH {batch}, MAX_WAIT_MS {wait:g}", f"{s['perSecond']:,}", _ms(s["quietMs"]), _ms(s["saleMs"])])
+    return {"head": ["Setting", "Orders a second, flat out", "Wait at a normal dinner", "Wait in a flash sale"], "rows": rows,
+            "note": "Waits are what 99 of 100 customers get. A normal dinner is 21 orders a second and the sale is 1,500. "
+                    "All four settings lose nothing."}
 
 
 def _running_line():
@@ -226,9 +237,101 @@ def timeline(store_class, orders=6):
     return steps
 
 
-def break_it(store_class, with_speed=False):
-    """Everything one press of "Cut the power" shows."""
-    out = {"failures": failure_runs(store_class), "timeline": timeline(store_class)}
-    if with_speed:
-        out["speed"] = speed(store_class)
+SAYS = {"order": "New order: {}", "write": "write() replaces the whole file", "append": "append() adds to the file",
+        "sync": "sync() waits for the disk", "confirm": 'The customer of {} sees "Order placed"'}
+LANES = [("app", "Only in the app", "Gone if the power fails"), ("cache", "In the system's cache", "May or may not come back"),
+         ("disk", "On the disk", "Always comes back")]
+
+
+def _lanes(step, state):
+    """Each order in the lane that says what a power cut at this moment would do to it."""
+    lane = {o: "disk" if o in step["safe"] else "cache" if o in step["maybe"] else "app" for o in step["placed"]}
+    return [{"title": title, "sub": sub, "good": key == "disk", "items": [
+        {"id": o, "lines": [o], "state": state(o, lane[o]), "bell": o in step["confirmed"]} for o in step["placed"] if lane[o] == key]}
+        for key, title, sub in LANES]
+
+
+def _loss(step):
+    """What to say about the worst this power cut could do."""
+    def one(items, single, many):
+        return single if len(items) == 1 else many
+
+    lost = [o for o in step["confirmed"] if o not in step["worst"]]
+    quiet = [o for o in step["placed"] if o not in step["worst"] and o not in step["confirmed"]]
+    if lost:
+        return (f"At worst, {', '.join(lost)} {one(lost, 'is', 'are')} gone, and "
+                f"{one(lost, 'that customer was', 'those customers were')} told \"Order placed\".")
+    if quiet:
+        return (f"At worst, {', '.join(quiet)} {one(quiet, 'is', 'are')} gone, but nobody was told it was placed. "
+                "That customer can order again.")
+    return "Every order comes back." if step["placed"] else "No orders yet, so nothing to lose."
+
+
+def replay(store_class):
+    """The timeline as pictures, each step with what a power cut there would leave."""
+    steps = []
+    for t in timeline(store_class):
+        def now(o, lane, t=t):
+            return ("good" if lane == "disk" else "risk") if o in t["confirmed"] else "plain"
+
+        def after(o, lane, t=t):
+            return "good" if o in t["worst"] else "bad" if o in t["confirmed"] else "gone"
+
+        shown = t["text"].strip() if t["kind"] in ("write", "append") else ""
+        steps.append({"say": SAYS[t["kind"]].format(t["text"]), "detail": shown, "line": t["line"], "clock": t["clock"],
+                      "lanes": _lanes(t, now),
+                      "break": {"lanes": _lanes(t, after), "say": _loss(t), "bad": bool(set(t["confirmed"]) - set(t["worst"]))}})
+    return {"steps": steps, "breakLabel": "Cut the power here", "fixLabel": "Power back on",
+            "key": [{"bell": True, "text": "the customer was told"}, {"state": "risk", "text": "told, but not safe"}]}
+
+
+PER_SECOND, SALE_MS, QUIET_MS = 1500, 50, 50  # the goals of sprint 3
+
+
+def _speed_goals(s):
+    return [{"label": "Flat out", "value": f"{s['perSecond']:,} orders a second", "need": f"at least {PER_SECOND:,}",
+             "ok": s["perSecond"] >= PER_SECOND},
+            {"label": "Wait in a flash sale", "value": _ms(s["saleMs"]), "need": f"at most {SALE_MS} ms",
+             "ok": s["saleMs"] is not None and s["saleMs"] <= SALE_MS},
+            {"label": "Wait at a normal dinner", "value": _ms(s["quietMs"]), "need": f"at most {QUIET_MS} ms",
+             "ok": s["quietMs"] is not None and s["quietMs"] <= QUIET_MS}]
+
+
+def _story(e):
+    text = f"The store could not start again: {e['error']}. " if e["error"] else ""
+    if e["missingCount"]:
+        more = " and more" if e["missingCount"] > len(e["missing"]) else ""
+        text += f"{e['confirmed']} customers had been told \"Order placed\". {', '.join(e['missing'])}{more} did not come back."
+    elif e["wrong"]:
+        text += f"{', '.join(e['wrong'])} came back with the wrong amount, or was never placed."
+    return {"title": "One of them, after a second power cut" if e["cut"] == 2 else "One of them", "text": text,
+            "fileLabel": "The end of the file after the cut", "file": e["file"] or "(empty)"}
+
+
+def break_it(store_class, sprint=1):
+    """Everything one press of "Cut the power" shows. Sprint 1 is done once customers were told anything."""
+    f = failure_runs(store_class)
+    if not f["confirmed"]:
+        return {"done": False, "ok": False, "title": "No customer was ever told",
+                "text": "Your store never called confirm() in the failure run, so there was nothing to lose or keep."}
+    bad = f["grid"].count("x")
+    out = {"done": sprint == 1 or f["survived"], "ok": f["survived"],
+           "title": f"{bad:,} of {f['runs']:,} power cuts went wrong" if bad else f"Nothing lost in {f['runs']:,} power cuts",
+           "grid": {"cells": f["grid"], "label": f"{bad} of {f['runs']} power cuts went wrong"},
+           "stats": [{"label": "Orders confirmed", "value": f"{f['confirmed']:,}"},
+                     {"label": "Confirmed, then lost", "value": f"{f['lost']:,}", "bad": f["lost"] > 0},
+                     {"label": "Runs with a wrong order", "value": f"{f['wrongRuns']:,}", "bad": f["wrongRuns"] > 0},
+                     {"label": "Runs that couldn't restart", "value": f"{f['crashedRuns']:,}", "bad": f["crashedRuns"] > 0}],
+           "example": _story(f["example"]) if f["example"] else None, "replay": replay(store_class)}
+    if sprint == 1 and f["survived"]:
+        out["after"] = {"title": "Your first version already survives",
+                        "text": "Nothing was lost, which is unusual for a first version. Sprint 2 makes sure you can explain why."}
+    if sprint > 1:
+        s = speed(store_class)
+        note = "Waits are what 99 of 100 customers get. The disk is simulated: a sync takes 5 ms."
+        if s["stuck"]:
+            note = f"{s['stuck']} customers were never told anything. Check what happens to a group that doesn't fill. " + note
+        out["goals"] = {"title": "How fast it is", "rows": _speed_goals(s), "note": note}
+        if sprint == 3:
+            out["done"] = f["survived"] and not s["stuck"] and all(g["ok"] for g in out["goals"]["rows"])
     return out
