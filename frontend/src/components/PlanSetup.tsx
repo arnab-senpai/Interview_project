@@ -6,6 +6,7 @@ import {
   type PlanPreview,
   type PrepPlan,
   type PrepPlanResponse,
+  type TargetLevel,
   type TrackLevel,
   type TrackLevels,
 } from "../api/prep";
@@ -29,14 +30,14 @@ function nextMondayIso(): string {
 }
 
 const TIMELINES: Array<{ weeks: number; label: string; line: string }> = [
-  { weeks: 4, label: "1 month", line: "The essentials: the patterns, lessons and designs asked most" },
+  { weeks: 4, label: "1 month", line: "The essentials for your level: the patterns, lessons and designs asked most" },
   { weeks: 8, label: "2 months", line: "Essentials plus the next layer in every track" },
-  { weeks: 12, label: "3 months", line: "The whole syllabus at the designed pace" },
+  { weeks: 12, label: "3 months", line: "The whole syllabus for your level" },
   { weeks: 16, label: "4 months", line: "The whole syllabus with lighter weeks" },
   { weeks: 26, label: "6 months", line: "The whole syllabus, a little each day" },
 ];
 const WEEKDAY_TIMES = [30, 60, 90, 120, 180];
-const WEEKEND_TIMES = [30, 60, 90, 120, 150, 180, 240];
+const WEEKEND_TIMES = [0, 30, 60, 90, 120, 150, 180, 240];
 const LEVELS: Array<{ id: TrackLevel; label: string }> = [
   { id: "new", label: "New to this" },
   { id: "rusty", label: "Rusty" },
@@ -49,6 +50,7 @@ const TRACKS = [
 ] as const;
 
 function minutes(m: number): string {
+  if (m === 0) return "None";
   if (m < 60) return `${m} min`;
   const h = m / 60;
   return `${Number.isInteger(h) ? h : h.toFixed(1)} h`;
@@ -86,6 +88,7 @@ function Chips<T extends string | number>({ value, options, onPick, label, rende
 }
 
 interface PlanSetupProps {
+  targetLevels: PrepPlanResponse["levels"];
   defaults: PrepPlanResponse["defaults"];
   timelines: PrepPlanResponse["timelines"];
   /** The saved plan when changing it; progress is kept. */
@@ -96,7 +99,7 @@ interface PlanSetupProps {
 
 /** Set up the plan, or change it: how long, from when, how much time a day, and (optionally) where you stand.
  * A live preview says what the timeline holds and leaves out before anything is saved. */
-export const PlanSetup: React.FC<PlanSetupProps> = ({ defaults, timelines, current, onSaved, onCancel }) => {
+export const PlanSetup: React.FC<PlanSetupProps> = ({ defaults, timelines, targetLevels, current, onSaved, onCancel }) => {
   const suggested = (weeks: number) => {
     const t = timelines.find((x) => x.weeks === weeks);
     if (t) return [t.weekdayMinutes, t.weekendMinutes] as const;
@@ -111,8 +114,7 @@ export const PlanSetup: React.FC<PlanSetupProps> = ({ defaults, timelines, curre
   const [weekend, setWeekend] = useState(current?.weekendMinutes ?? suggested(12)[1]);
   const [timeTouched, setTimeTouched] = useState(Boolean(current));
   const [levels, setLevels] = useState<TrackLevels>(current?.trackLevels ?? {});
-  const [level, setLevel] = useState<PrepPlan["level"]>(current?.level ?? (defaults.level as PrepPlan["level"]) ?? "sde2-senior");
-  const [language, setLanguage] = useState<PrepPlan["language"]>(current?.language ?? "python");
+  const [level, setLevel] = useState<TargetLevel>(current?.level ?? (defaults.level as TargetLevel));
   const [studyDays, setStudyDays] = useState(current?.studyDays ?? 4);
   const [preview, setPreview] = useState<PlanPreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -129,8 +131,8 @@ export const PlanSetup: React.FC<PlanSetupProps> = ({ defaults, timelines, curre
   };
 
   const answers: PlanAnswers = useMemo(
-    () => ({ startDate: start, timelineWeeks: weeks, weekdayMinutes: weekday, weekendMinutes: weekend, trackLevels: levels, level, language }),
-    [start, weeks, weekday, weekend, levels, level, language],
+    () => ({ startDate: start, timelineWeeks: weeks, weekdayMinutes: weekday, weekendMinutes: weekend, trackLevels: levels, level }),
+    [start, weeks, weekday, weekend, levels, level],
   );
 
   useEffect(() => {
@@ -164,15 +166,27 @@ export const PlanSetup: React.FC<PlanSetupProps> = ({ defaults, timelines, curre
     <section className="card prep-setup plan-setup" aria-labelledby="prep-setup-title">
       <div className="learn-kicker">{current ? "Your plan" : "Set up your plan"}</div>
       <h1 id="prep-setup-title" className="learn-next-title">
-        {current ? "Change your plan" : "How long do you want to prepare?"}
+        {current ? "Change your plan" : "Let's fit the plan to you"}
       </h1>
       <p className="learn-next-reason">
-        Pick a timeline and the plan picks what fits: DSA patterns, LLD from basics and HLD layer by layer, most important first.
+        Say what you are interviewing for and how much time you have. The plan picks what fits, most important first. Exercises and solutions are in Python.
         You can change any answer later and keep everything you have done.
       </p>
 
       <div className="setup-step">
-        {current && <h2 className="setup-q">How long do you want to prepare?</h2>}
+        <h2 className="setup-q">Which level are you interviewing for?</h2>
+        <div className="setup-timelines setup-levels" role="radiogroup" aria-label="Target level">
+          {targetLevels.map((l) => (
+            <button key={l.id} type="button" role="radio" aria-checked={level === l.id} className="setup-timeline" data-on={level === l.id} onClick={() => setLevel(l.id)}>
+              <strong>{l.label}</strong>
+              <span>{l.line}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="setup-step">
+        <h2 className="setup-q">How long do you want to prepare?</h2>
         <div className="setup-timelines" role="radiogroup" aria-label="Timeline">
           {TIMELINES.map((t) => (
             <button
@@ -268,30 +282,8 @@ export const PlanSetup: React.FC<PlanSetupProps> = ({ defaults, timelines, curre
             />
           </div>
         ))}
-        <p className="prep-note">Comfortable skips that track's basics (they stay in the Library), so the time goes to what you need.</p>
+        <p className="prep-note">New to this puts lessons first, with no test before you have been taught. Comfortable skips that track's basics (they stay in the Library).</p>
       </div>
-
-      <details className="setup-more">
-        <summary>Target level and language</summary>
-        <div className="prep-form">
-          <label>
-            <span>Target level</span>
-            <select value={level} onChange={(e) => setLevel(e.target.value as PrepPlan["level"])}>
-              <option value="sde1">SDE-1</option>
-              <option value="sde2-senior">SDE-2 / Senior</option>
-              <option value="staff">Staff</option>
-            </select>
-          </label>
-          <label>
-            <span>Main language</span>
-            <select value={language} onChange={(e) => setLanguage(e.target.value as PrepPlan["language"])}>
-              <option value="python">Python</option>
-              <option value="java">Java</option>
-            </select>
-          </label>
-        </div>
-        <p className="prep-note">LLD concurrency tasks use Java whatever you pick here, with the Python version beside it.</p>
-      </details>
 
       <div className="setup-preview" aria-live="polite">
         {preview ? (

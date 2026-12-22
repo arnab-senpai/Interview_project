@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { ArrowRight, BookOpen, CalendarDays, CheckCircle2, Clock, Dumbbell, NotebookPen, RefreshCw, Sunrise, Target } from "lucide-react";
 import { api } from "../api/client";
 import { CheckinCard, RhythmCard, ShortDayToggle, WelcomeBackCard, paceLine } from "./PaceCards";
-import { prepApi, type MistakeTag, type PrepPlanResponse, type PrepProblem, type PrepTask, type PrepToday, type PrepWeek } from "../api/prep";
+import { prepApi, type MistakeTag, type PatternLesson, type PrepPlanResponse, type PrepProblem, type PrepTask, type PrepToday, type PrepWeek } from "../api/prep";
 import { LogAttemptButton, PRACTICE_KINDS, ProblemRow, TaskRow, day, todayIso, type TaskActions } from "./PrepParts";
 import { readLastRead, type LastRead } from "../utils/lastRead";
 import { SurveySheet } from "./SurveySheet";
@@ -39,6 +39,7 @@ function ContinueCard({
   warmProblems,
   reviewDue,
   learn,
+  lessons,
   newProblems,
   practiceTasks,
   tags,
@@ -52,13 +53,14 @@ function ContinueCard({
   warmProblems: PrepProblem[];
   reviewDue: number;
   learn: TodayTask[];
+  lessons: PatternLesson[];
   newProblems: PrepProblem[];
   practiceTasks: TodayTask[];
   tags: MistakeTag[];
   refresh: () => void;
   actions: TaskActions;
 }) {
-  const reading = lastRead ? learn.find((t) => t.guideId === lastRead.guideId) : undefined;
+  const reading = lastRead ? [...learn, ...lessons].find((t) => t.guideId === lastRead.guideId) : undefined;
   let kicker = "";
   let title = "";
   let sub = "";
@@ -94,6 +96,21 @@ function ContinueCard({
     primary = (
       <button className="btn-primary today-cta" onClick={() => actions.onNavigate({ name: "review" })}>
         Start review <ArrowRight size={14} aria-hidden />
+      </button>
+    );
+  } else if (lessons.length > 0) {
+    const l = lessons[0];
+    kicker = "Learn";
+    title = l.title;
+    sub = `${l.minutes} min of reading, then the first problems of this pattern.`;
+    primary = (
+      <button className="btn-primary today-cta" onClick={() => actions.onOpenGuide(l.guideId)}>
+        Start reading <ArrowRight size={14} aria-hidden />
+      </button>
+    );
+    secondary = (
+      <button className="btn-secondary" onClick={() => scrollToBlock("practise")}>
+        Already read it
       </button>
     );
   } else if (learn.length > 0) {
@@ -249,6 +266,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
     const resolveCard = cards.find((c) => c.kind === "resolve");
     const warmWaiting = resolveCard?.waiting ? { n: resolveCard.waiting, clearsOn: resolveCard.clearsOn ?? null } : null;
     const newProblems = cards.find((c) => c.kind === "dsa")?.problems ?? [];
+    const lessons = cards.find((c) => c.kind === "dsa")?.lessons ?? [];
     const newReason = cards.find((c) => c.kind === "dsa")?.reason ?? "";
     const tasks = (cards.find((c) => c.kind === "tasks")?.tasks ?? []) as TodayTask[];
     const learn = tasks.filter((t) => !PRACTICE_KINDS.has(t.kind));
@@ -258,7 +276,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
       .filter((d) => d.day > todayDay && !d.catchUp && d.left > 0)
       .slice(0, 2)
       .map((d) => ({ label: d.label, title: d.title, left: d.left, minutes: d.minutes }));
-    return { warmProblems, warmWaiting, newProblems, newReason, learn, practiceTasks, upNext };
+    return { warmProblems, warmWaiting, newProblems, newReason, lessons, learn, practiceTasks, upNext };
   }, [today, week]);
 
   if (error) return <div className="learn-home"><p className="prep-error">{error}</p></div>;
@@ -283,13 +301,13 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
   }
   if (!today) return <div className="learn-home"><div className="learn-loading">Loading today…</div></div>;
 
-  const { warmProblems, warmWaiting, newProblems, newReason, learn, practiceTasks, upNext } = parts;
+  const { warmProblems, warmWaiting, newProblems, newReason, lessons, learn, practiceTasks, upNext } = parts;
   const warmMin = warmProblems.length * 20 + (reviewDue > 0 ? 10 : 0);
-  const learnMin = learn.reduce((s, t) => s + t.minutes, 0);
+  const learnMin = [...learn, ...lessons].reduce((s, t) => s + t.minutes, 0);
   const practiseMin = newProblems.length * 25 + practiceTasks.reduce((s, t) => s + t.minutes, 0);
   const blocks: Array<{ id: BlockId; minutes: number; done: boolean }> = [
     { id: "warm", minutes: warmMin, done: warmProblems.length === 0 && reviewDue === 0 },
-    { id: "learn", minutes: learnMin, done: learn.length === 0 },
+    { id: "learn", minutes: learnMin, done: learn.length === 0 && lessons.length === 0 },
     { id: "practise", minutes: practiseMin, done: newProblems.length === 0 && practiceTasks.length === 0 },
     { id: "wrap", minutes: 10, done: false },
   ];
@@ -329,6 +347,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
               warmProblems={warmProblems}
               reviewDue={reviewDue}
               learn={learn}
+              lessons={lessons}
               newProblems={newProblems}
               practiceTasks={practiceTasks}
               tags={tags}
@@ -480,6 +499,17 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
               </BlockSection>
 
               <BlockSection id="learn" seed={today.date} skipped={today.short} minutes={learnMin} done={blocks[1].done} empty={today.short ? "Not in the 20-minute version." : "Reading for today is done."}>
+                {lessons.map((l) => (
+                  <div key={l.guideId} className="today-inline today-lesson">
+                    <BookOpen size={14} aria-hidden />
+                    <span>
+                      <strong>{l.title}</strong> · {l.minutes} min. Read it before the first problem of this pattern.
+                    </span>
+                    <button className="btn-secondary prep-log-btn" onClick={() => actions.onOpenGuide(l.guideId)}>
+                      Read
+                    </button>
+                  </div>
+                ))}
                 <Rows>
                   {learn.map((t) => (
                     <TaskRow key={t.id} t={t} onChanged={refresh} actions={actions} />
@@ -497,7 +527,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                     <TaskRow key={t.id} t={t} onChanged={refresh} actions={actions} />
                   ))}
                 </Rows>
-                {newProblems.some((p) => p.primerId) && (
+                {lessons.length === 0 && newProblems.some((p) => p.primerId) && (
                   <p className="today-note">
                     Stuck on the idea?{" "}
                     <button className="link-btn" onClick={() => actions.onOpenGuide(newProblems.find((p) => p.primerId)!.primerId!)}>

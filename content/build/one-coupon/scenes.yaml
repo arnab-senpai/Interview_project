@@ -1,0 +1,205 @@
+# Pictures for the lessons. A lesson places one with a ```scene or ```bars block.
+# `lanes` are rows of small cards; a step without them keeps the ones before.
+# `code` goes under the picture, and `lit` names the lines a step is about by a piece of their text.
+scenes:
+  - id: one-coupon
+    title: One coupon, one family, one evening
+    cast:
+      - { id: meera, kind: phone, name: Meera's phone }
+      - { id: dev, kind: phone, name: Dev's phone }
+      - { id: service, kind: server, name: Our order service, sub: a program on our server }
+      - { id: disk, kind: disk, name: The database, sub: orders and coupons }
+    steps:
+      - say: "Meera and Dev got a coupon for their family, 200 rupees off. It can be used once."
+        clock: 8:04 pm
+        screen: { meera: "FAMILY-17 200 off", dev: "FAMILY-17 200 off" }
+        focus: [meera, dev]
+      - say: "Meera orders for herself and her mother. Dev is still at work and doesn't know that. He orders too."
+        clock: 8:05 pm
+        screen: { meera: "Placing your order", dev: "Placing your order", service: "2 checkouts" }
+        focus: [service]
+      - say: "Both see the same message. Each of them pays 200 rupees less."
+        clock: 8:05 pm
+        screen: { meera: "Coupon accepted", dev: "Coupon accepted", service: "2 orders saved" }
+        put: { "44": [disk], "45": [disk] }
+        focus: [meera, dev]
+      - say: "The next morning, finance finds two orders with one coupon. There are many more like this."
+        clock: 9:20 am
+        screen: { service: "FAMILY-17 in 2 orders" }
+        focus: [disk]
+
+  - id: last-cake
+    title: The last chocolate cake
+    steps:
+      - say: "Mrs Rao calls Tara, and Mr Das calls Imran. Both want a chocolate cake. Tara turns around and looks: there's one."
+        lanes:
+          - { title: The board, items: [{ lines: ["chocolate: 1"], state: hot }, { lines: ["lemon: 3"] }] }
+          - { title: Tara, sub: with Mrs Rao, items: [{ lines: [I see 1] }] }
+          - { title: Imran, sub: with Mr Das, items: [] }
+      - say: "While she asks for the name and the time, Imran looks too. There's still one."
+        lanes:
+          - { title: The board, items: [{ lines: ["chocolate: 1"], state: hot }, { lines: ["lemon: 3"] }] }
+          - { title: Tara, sub: with Mrs Rao, items: [{ lines: [I see 1] }] }
+          - { title: Imran, sub: with Mr Das, items: [{ lines: [I see 1] }] }
+      - say: "Tara promises the cake to Mrs Rao, and changes the board to 0."
+        lanes:
+          - { title: The board, items: [{ lines: ["chocolate: 0"], state: hot }, { lines: ["lemon: 3"] }] }
+          - { title: Tara, sub: with Mrs Rao, items: [{ lines: ["\"It's yours\""], state: good }] }
+          - { title: Imran, sub: with Mr Das, items: [{ lines: [I see 1], state: risk }] }
+      - say: "Imran doesn't look again. He has seen a cake, so he promises it to Mr Das. Now two people come for one cake."
+        lanes:
+          - { title: The board, items: [{ lines: ["chocolate: 0"] }, { lines: ["lemon: 3"] }] }
+          - { title: Tara, sub: with Mrs Rao, items: [{ lines: ["\"It's yours\""] }] }
+          - { title: Imran, sub: with Mr Das, items: [{ lines: ["\"It's yours\""], state: wrong }] }
+
+  - id: same-coupon
+    title: Two checkouts and one coupon
+    code: |
+      state = store.read(tx, "coupon/17")
+      price = work_out_price(cart, state)
+      if state == "free":
+          store.write(tx, "coupon/17", "used")
+    steps:
+      - say: "Meera's checkout reads the coupon. A moment later, Dev's does the same. Both get \"free\"."
+        lit: ["state = store.read"]
+        lanes:
+          - { title: The database, items: [{ lines: [coupon/17, free], state: hot }] }
+          - { title: Meera, sub: "state is \"free\"", items: [] }
+          - { title: Dev, sub: "state is \"free\"", items: [] }
+      - say: "Both work out the price, with 200 rupees off. This takes a while, and nobody looks at the database."
+        lit: ["price = work_out_price"]
+        lanes:
+          - { title: The database, items: [{ lines: [coupon/17, free] }] }
+          - { title: Meera, sub: "state is \"free\"", items: [{ lines: [200 off] }] }
+          - { title: Dev, sub: "state is \"free\"", items: [{ lines: [200 off] }] }
+      - say: "Meera's checkout marks the coupon as used. That's correct."
+        lit: ["store.write"]
+        lanes:
+          - { title: The database, items: [{ lines: [coupon/17, used], state: hot }] }
+          - { title: Meera, sub: done, items: [{ lines: [200 off], state: good }] }
+          - { title: Dev, sub: "state is \"free\"", items: [{ lines: [200 off], state: risk }] }
+      - say: "Dev's checkout still has its old answer in the variable. It marks a used coupon as used, and nobody notices."
+        lit: ["if state ==", "store.write"]
+        lanes:
+          - { title: The database, items: [{ lines: [coupon/17, used] }] }
+          - { title: Meera, sub: done, items: [{ lines: [200 off] }] }
+          - { title: Dev, sub: done, items: [{ lines: [200 off], state: wrong }] }
+
+  - id: wiped-too-early
+    title: Mrs Rao hangs up
+    steps:
+      - say: "Mrs Rao wants the last cake. Tara wipes it off the board at once, to be quick."
+        lanes:
+          - { title: The board, items: [{ lines: ["chocolate: 0"], state: hot }] }
+          - { title: Tara, sub: with Mrs Rao, items: [{ lines: ["\"When do you need it?\""] }] }
+      - say: "Mrs Rao needs it at 7 in the morning, and the bakery is closed then. She thanks Tara and hangs up."
+        lanes:
+          - { title: The board, items: [{ lines: ["chocolate: 0"], state: risk }] }
+          - { title: Tara, sub: nobody on the phone, items: [] }
+      - say: "The next caller asks for a chocolate cake. \"Sorry, sold out.\" In the evening, the cake is still there."
+        lanes:
+          - { title: The board, items: [{ lines: ["chocolate: 0"], state: wrong }] }
+          - { title: Tara, sub: with Mr Das, items: [{ lines: ["\"Sold out\""], state: wrong }] }
+          - { title: In the shop, items: [{ lines: [1 chocolate cake] }] }
+
+  - id: magnets
+    title: A magnet on the line
+    steps:
+      - say: "Tara puts her magnet on the chocolate line, and only then does she look. There's one cake."
+        lanes:
+          - { title: The board, items: [{ lines: ["chocolate: 1", Tara's magnet], state: risk }, { lines: ["lemon: 3"] }] }
+          - { title: Tara, sub: with Mrs Rao, items: [{ lines: [I see 1] }] }
+          - { title: Imran, sub: with Mr Das, items: [] }
+      - say: "Imran wants to look at the same line. He sees the magnet and asks Mr Das to hold on. The lemon line is free for anybody."
+        lanes:
+          - { title: The board, items: [{ lines: ["chocolate: 1", Tara's magnet], state: risk }, { lines: ["lemon: 3"] }] }
+          - { title: Tara, sub: with Mrs Rao, items: [{ lines: [I see 1] }] }
+          - { title: Imran, sub: "\"One moment, please\"", items: [{ lines: [waits], state: hot }] }
+      - say: "Tara changes the board, and then takes her magnet away."
+        lanes:
+          - { title: The board, items: [{ lines: ["chocolate: 0"], state: hot }, { lines: ["lemon: 3"] }] }
+          - { title: Tara, sub: with Mrs Rao, items: [{ lines: ["\"It's yours\""], state: good }] }
+          - { title: Imran, sub: "\"One moment, please\"", items: [{ lines: [waits] }] }
+      - say: "Now Imran puts his magnet there and looks. It says 0, and he can offer Mr Das a lemon cake."
+        lanes:
+          - { title: The board, items: [{ lines: ["chocolate: 0", Imran's magnet], state: risk }, { lines: ["lemon: 3"] }] }
+          - { title: Tara, items: [{ lines: ["\"It's yours\""] }] }
+          - { title: Imran, sub: with Mr Das, items: [{ lines: [I see 0], state: good }] }
+
+  - id: the-photo
+    title: Counting cakes without stopping anybody
+    steps:
+      - say: "The owner wants to count all cakes. It takes a few minutes, and the phones don't stop ringing."
+        lanes:
+          - { title: The board, items: [{ lines: ["chocolate: 1"] }, { lines: ["lemon: 3"] }, { lines: ["apple: 2"] }] }
+          - { title: The owner, items: [] }
+      - say: "So the owner takes a photo of the board and sits down with it."
+        lanes:
+          - { title: The board, items: [{ lines: ["chocolate: 1"] }, { lines: ["lemon: 3"] }, { lines: ["apple: 2"] }] }
+          - { title: The owner, sub: has a photo, items: [{ lines: ["chocolate: 1"], state: hot }, { lines: ["lemon: 3"], state: hot }, { lines: ["apple: 2"], state: hot }] }
+      - say: "Tara sells the chocolate cake and Imran two lemon cakes. Nobody has to wait, and the photo doesn't change."
+        lanes:
+          - { title: The board, items: [{ lines: ["chocolate: 0"], state: hot }, { lines: ["lemon: 1"], state: hot }, { lines: ["apple: 2"] }] }
+          - { title: The owner, sub: has a photo, items: [{ lines: ["chocolate: 1"] }, { lines: ["lemon: 3"] }, { lines: ["apple: 2"] }] }
+      - say: "\"At 4 o'clock we had 6 cakes.\" That's not the newest number, but it was true at 4 o'clock."
+        lanes:
+          - { title: The board, items: [{ lines: ["chocolate: 0"] }, { lines: ["lemon: 1"] }, { lines: ["apple: 2"] }] }
+          - { title: The owner, sub: "counts 6", items: [{ lines: ["chocolate: 1"], state: good }, { lines: ["lemon: 3"], state: good }, { lines: ["apple: 2"], state: good }] }
+
+  - id: check-the-photo
+    title: Compare before you write
+    code: |
+      photo = take_photo(board)
+      notes = talk_to_customer(photo)
+      if changed(board, photo):
+          start_again()
+      else:
+          board.update(notes)
+    steps:
+      - say: "Tara and Imran both take a photo. On both photos, there's one chocolate cake. Nobody waits."
+        lit: ["photo = take_photo"]
+        lanes:
+          - { title: The board, sub: number 3, items: [{ lines: ["chocolate: 1"] }] }
+          - { title: Tara, sub: photo 3, items: [{ lines: ["chocolate: 1"], state: hot }] }
+          - { title: Imran, sub: photo 3, items: [{ lines: ["chocolate: 1"], state: hot }] }
+      - say: "Tara is done first. The board still looks like her photo, so she writes, and the board gets number 4."
+        lit: ["board.update(notes)"]
+        lanes:
+          - { title: The board, sub: number 4, items: [{ lines: ["chocolate: 0"], state: hot }] }
+          - { title: Tara, sub: done, items: [{ lines: ["\"It's yours\""], state: good }] }
+          - { title: Imran, sub: photo 3, items: [{ lines: ["chocolate: 1"] }] }
+      - say: "Imran is about to write. He compares, and the chocolate line has changed since his photo."
+        lit: ["if changed(board, photo)"]
+        lanes:
+          - { title: The board, sub: number 4, items: [{ lines: ["chocolate: 0"], state: hot }] }
+          - { title: Tara, sub: done, items: [{ lines: ["\"It's yours\""] }] }
+          - { title: Imran, sub: photo 3, items: [{ lines: ["chocolate: 1"], state: wrong }] }
+      - say: "He hasn't promised anything yet. So he takes a new photo and starts again, and this time he sees 0."
+        lit: ["start_again()"]
+        lanes:
+          - { title: The board, sub: number 4, items: [{ lines: ["chocolate: 0"] }] }
+          - { title: Tara, sub: done, items: [{ lines: ["\"It's yours\""] }] }
+          - { title: Imran, sub: photo 4, items: [{ lines: ["chocolate: 0"], state: good }] }
+
+bars:
+  - id: the-gap
+    title: One checkout, from the first look to the last write
+    unit: ms
+    rows:
+      - label: Look at the coupon
+        parts: [{ text: " ", size: 1 }]
+      - label: Work out the price
+        parts: [{ text: "anybody can use the coupon now", size: 200 }]
+      - label: Mark the coupon as used
+        parts: [{ text: " ", size: 1 }]
+    note: "After that, the restaurant is asked if it takes the order. That's another 100 ms."
+
+  - id: forty-people
+    title: 40 people want the same row at the same moment
+    unit: tries
+    rows:
+      - label: With locks, they stand in line
+        parts: [{ text: " ", size: 40 }]
+      - label: With versions, all of them try, and one wins each time
+        parts: [{ text: "work that is thrown away", size: 705 }]
+    note: "For two people, it's 2 tries and 3. The table in the decision step runs this with your own code."

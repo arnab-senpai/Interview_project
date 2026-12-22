@@ -7,6 +7,8 @@ export type PrepTrack = "lld" | "hld" | "practice";
 export type TrackLevel = "new" | "rusty" | "comfortable";
 export type TrackLevels = Partial<Record<"dsa" | "lld" | "hld", TrackLevel>>;
 
+export type TargetLevel = "sde1" | "sde2" | "senior";
+
 /** What a plan holds (or leaves out): counts per track and the minutes they take. */
 export interface PlanCounts {
   patterns: number;
@@ -22,6 +24,8 @@ export interface PlanCounts {
 
 /** The plan's answers and what its timeline holds. There is no interview date: the learner picks a timeline. */
 export interface PlanFit {
+  /** The level the learner is interviewing for: it decides which topics are in every plan. */
+  level: TargetLevel;
   startDate: string;
   endDate: string;
   /** The timeline the learner picked, in weeks (3 to 26). */
@@ -45,8 +49,6 @@ export interface PlanFit {
 
 export interface PrepPlan extends PlanFit {
   planId: string;
-  level: "sde1" | "sde2-senior" | "staff";
-  language: "python" | "java";
   /** The day a break started; null while the plan runs. */
   pausedOn?: string | null;
   /** Days a week the learner means to study: the weekly rhythm's goal. */
@@ -73,8 +75,7 @@ export interface PlanAnswers {
   weekdayMinutes: number;
   weekendMinutes: number;
   trackLevels: TrackLevels;
-  level: PrepPlan["level"];
-  language: PrepPlan["language"];
+  level: TargetLevel;
   /** Days a week they mean to study; the weekly rhythm counts against it. */
   studyDays?: number;
 }
@@ -130,12 +131,21 @@ export interface PrepTask {
   confidence?: PrepConfidence | null;
 }
 
+export interface PatternLesson {
+  guideId: string;
+  patternId: string;
+  title: string;
+  minutes: number;
+}
+
 export interface PrepCard {
   kind: "resolve" | "dsa" | "tasks";
   title: string;
   reason: string;
   minutes: number;
   problems?: Array<PrepProblem & { why?: string | null }>;
+  /** Pattern lessons to read before the new problems, for patterns not tried yet. */
+  lessons?: PatternLesson[];
   tasks?: Array<PrepTask & { why: string | null }>;
   /** Re-solve card only: due re-solves beyond today's two, and the day they would all be cleared. */
   waiting?: number;
@@ -155,6 +165,12 @@ export interface PrepDay {
   level: "warmup" | "core" | "stretch" | null;
   note: string | null;
   catchUp: boolean;
+  /** The time the learner has that day for new work; 0 on a day they keep free. */
+  studyMinutes: number;
+  /** Lessons of the patterns that start on this day; their minutes are part of the day's. */
+  lessons: PatternLesson[];
+  /** A mock with a round on this day; a long one is split over several days. */
+  mock: { taskId: string; part: number; parts: number; minutes: number } | null;
   /** Before the plan starts (a short first week), and the plan's last day, kept for rest. */
   off?: boolean;
   rest?: boolean;
@@ -235,6 +251,9 @@ export interface PrepCheckinOption {
   drops: PlanCounts;
   dropsItems: number;
   adds: number;
+  /** Whether what is left fits, and how full a weekday gets. */
+  fits: boolean;
+  dayMinutes: number;
 }
 
 export interface PrepPlanChange {
@@ -285,6 +304,7 @@ export interface PrepPlanResponse {
   plan: PrepPlan | null;
   title: string;
   defaults: { hoursPerWeek: number; level: string; language: string; bufferWeekday: number };
+  levels: Array<{ id: TargetLevel; label: string; line: string }>;
   weeks: PrepWeekSummary[];
   /** Timelines setup offers, with the daily time it suggests for each. */
   timelines: Array<{ weeks: number; weekdayMinutes: number; weekendMinutes: number }>;

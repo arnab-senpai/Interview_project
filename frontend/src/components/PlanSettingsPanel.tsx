@@ -7,13 +7,13 @@ interface PlanSettingsPanelProps {
   plan: PrepPlan;
   /** Called after a pause, resume or replan, so the screen reloads the plan. */
   onChanged: () => void;
-  /** Open the plan editor (timeline, start, daily time, where you stand, level, language). */
+  /** Open the plan editor (timeline, start, daily time, where you stand, target level). */
   onEdit?: () => void;
   /** The latest change made from the pace check-in, which can be undone. */
   lastChange?: PrepPlanChange | null;
 }
 
-const LANGUAGE: Record<PrepPlan["language"], string> = { python: "Python", java: "Java" };
+const LEVEL: Record<PrepPlan["level"], string> = { sde1: "SDE-1", sde2: "SDE-2", senior: "Senior or Staff" };
 
 function mins(m: number): string {
   if (m < 60) return `${m} min`;
@@ -65,10 +65,10 @@ export const PlanSettingsPanel: React.FC<PlanSettingsPanelProps> = ({ plan, onCh
         )}
       </div>
       <p className="today-side-line">
-        {plan.timelineWeeks}-week plan · {day(plan.startDate)} to {day(plan.endDate)}
+        {plan.timelineWeeks}-week plan for {LEVEL[plan.level]} · {day(plan.startDate)} to {day(plan.endDate)}
       </p>
       <p className="today-side-line">
-        {mins(plan.weekdayMinutes)} on weekdays, {mins(plan.weekendMinutes)} at weekends · {LANGUAGE[plan.language]}
+        {mins(plan.weekdayMinutes)} on weekdays, {plan.weekendMinutes ? `${mins(plan.weekendMinutes)} at weekends` : "weekends free"}
       </p>
       {plan.leftOut?.minutes > 0 && (
         <p className="today-side-line">

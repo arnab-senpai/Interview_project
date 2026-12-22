@@ -60,7 +60,8 @@ def last_active(user_id: str) -> date | None:
 
 
 def _study_day_minutes(plan: dict[str, Any]) -> float:
-    return (4 * plan["weekdayMinutes"] + 2 * plan["weekendMinutes"]) / STUDY_WEEK_DAYS
+    days = 4 + (2 if plan["weekendMinutes"] else 0)
+    return (4 * plan["weekdayMinutes"] + 2 * plan["weekendMinutes"]) / days
 
 
 def _row(user_id: str) -> dict[str, Any]:
@@ -69,7 +70,7 @@ def _row(user_id: str) -> dict[str, Any]:
     return dict(row) if row else {}
 
 
-def _option(plan: dict[str, Any], kind: Choice, weeks: int, today: date) -> dict[str, Any] | None:
+def _option(plan: dict[str, Any], kind: Choice, weeks: int, done: dict[str, str]) -> dict[str, Any] | None:
     """One check-in choice and what it changes, as the plan's new answers plus a preview of the result."""
     start = date.fromisoformat(plan["startDate"]) + timedelta(weeks=weeks)
     timeline = plan["timelineWeeks"]
@@ -87,14 +88,19 @@ def _option(plan: dict[str, Any], kind: Choice, weeks: int, today: date) -> dict
             new["weekdayMinutes"] = int(math.ceil(wd * factor / 15) * 15)
             new["weekendMinutes"] = int(math.ceil(we * factor / 15) * 15)
     content = get_prep()
-    after = schedule._cached(id(content), new["startDate"], new["timelineWeeks"], new["weekdayMinutes"],
-                             new["weekendMinutes"], tuple(sorted((plan.get("trackLevels") or {}).items())))
+    after = schedule.for_plan({**plan, **new, "startDate": start.isoformat()})
     before = schedule.for_plan(plan)
     before_kept = {i.id for i in before.kept}
-    dropped = [i for i in before.kept if i.id not in {k.id for k in after.kept}]
+    after_kept = {k.id for k in after.kept}
+    dropped = [i for i in before.kept if i.id not in after_kept and i.id not in done]
+    if kind == "add_time" and _option(plan, "trim", weeks, done)["dropsItems"] == 0:  # type: ignore[index]
+        return None  # everything left already fits before the finish, so more time a day buys nothing
+    per_day = after.need_minutes / max(1.0, after.budget_minutes)
     return {"choice": kind, "weeks": weeks, "endDate": after.end.isoformat(),
             "weekdayMinutes": new["weekdayMinutes"], "weekendMinutes": new["weekendMinutes"],
             "drops": schedule.summary(content, dropped), "dropsItems": len(dropped),
+            # How full the days get, and whether even the must list fits: said plainly when nothing can be trimmed.
+            "fits": after.fits, "dayMinutes": round(new["weekdayMinutes"] * per_day / 5) * 5,
             "adds": len([i for i in after.kept if i.id not in before_kept])}
 
 
@@ -135,7 +141,7 @@ def pace(user_id: str, plan: dict[str, Any], now: datetime | None = None) -> dic
     if dismissed and (today - date.fromisoformat(dismissed)).days < CHECKIN_SNOOZE_DAYS:
         return out
     weeks = max(1, math.ceil(lag_days / STUDY_WEEK_DAYS))
-    options = [o for o in (_option(plan, k, weeks, today) for k in ("push", "trim", "add_time")) if o]
+    options = [o for o in (_option(plan, k, weeks, done) for k in ("push", "trim", "add_time")) if o]
     out["checkin"] = {"weeks": weeks, "newWeek": today.weekday() == 0, "options": options}
     return out
 

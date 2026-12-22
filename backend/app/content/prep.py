@@ -87,6 +87,8 @@ class Task(_Strict):
     priority: int = Field(ge=1, le=4)
     # A basic a learner who says they are comfortable with the track can skip.
     basics: bool = False
+    # A test taken before any teaching: a learner who is new to this track does not get it.
+    cold_for: Literal["dsa", "lld", "hld"] | None = Field(default=None, alias="coldFor")
     topic_id: str | None = Field(default=None, alias="topicId")
     guide_id: str | None = Field(default=None, alias="guideId")
     design_id: str | None = Field(default=None, alias="designId")
@@ -105,9 +107,9 @@ class Task(_Strict):
 
 
 class CondensedTask(Task):
-    """A short lesson that stands in for several longer ones when a short timeline leaves most of them out. It is not
-    on any day of the 12-week order: the schedule puts it where the first of the lessons it condenses would go, and
-    only when those lessons are mostly left out."""
+    """A short lesson that stands in for several longer ones when a plan leaves them out. It is not on any day of the
+    12-week order: the schedule puts it where the first of the lessons it condenses would go, and a plan never has
+    both the short lesson and one it condenses."""
     week: int = Field(ge=1, le=12)  # the week of the first lesson it condenses
     condenses: list[str] = Field(min_length=2)
 
@@ -134,6 +136,19 @@ class PlanDefaults(_Strict):
     weekend_share: float = Field(alias="weekendShare", gt=0)
 
 
+class TargetLevel(_Strict):
+    """What a plan for one target level always holds, and what it leaves for last or leaves out."""
+
+    id: str
+    label: str
+    line: str
+    problems_per_pattern: int = Field(alias="problemsPerPattern", ge=1)
+    patterns: list[str]
+    tasks: list[str]
+    later: list[str] = []
+    not_asked: list[str] = Field(default=[], alias="notAsked")
+
+
 class PrepPlan(_Strict):
     schema_version: int = Field(alias="schemaVersion")
     id: str
@@ -143,6 +158,7 @@ class PrepPlan(_Strict):
     weeks: list[Week]
     # Short lessons for short timelines; see CondensedTask.
     condensed: list[CondensedTask] = []
+    levels: list[TargetLevel]
 
     @model_validator(mode="after")
     def _weeks_in_order(self) -> "PrepPlan":
@@ -151,6 +167,8 @@ class PrepPlan(_Strict):
         ids = [t.id for w in self.weeks for t in w.tasks]
         if len(ids) != len(set(ids)):
             raise ValueError("task ids must be unique")
+        if self.defaults.level not in {lv.id for lv in self.levels}:
+            raise ValueError(f"defaults.level {self.defaults.level} is not one of levels")
         return self
 
 
@@ -444,6 +462,7 @@ class PrepContent:
         self.tasks: dict[str, tuple[int, Task]] = {t.id: (w.week, t) for w in plan.weeks for t in w.tasks}
         self.tasks.update({c.id: (c.week, c) for c in plan.condensed})
         self.condensed = {c.id: c for c in plan.condensed}
+        self.levels = {lv.id: lv for lv in plan.levels}
         self.weeks = {w.week: w for w in plan.weeks}
         self.curated_days = {w.week: w.days for w in days.weeks} if days else {}
 
@@ -672,6 +691,11 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
         if all(tid in week_tasks for tid in c.condenses) and c.week != min(week_tasks[t][0] for t in c.condenses):
             errors.append(f"condensed {c.id}: week should be {min(week_tasks[t][0] for t in c.condenses)}")
     patterns = {p.id for p in content.dsa.patterns}
+    for lv in content.plan.levels:
+        errors += [f"level {lv.id}: unknown pattern {p}" for p in lv.patterns if p not in patterns]
+        listed = [*lv.tasks, *lv.later, *lv.not_asked]
+        errors += [f"level {lv.id}: unknown task {t}" for t in listed if t not in week_tasks]
+        errors += [f"level {lv.id}: task {t} is listed twice" for t in sorted({t for t in listed if listed.count(t) > 1})]
     for gid, g in content.guides.items():
         if g.meta.pattern_id and g.meta.pattern_id not in patterns:
             errors.append(f"guide {gid}: patternId {g.meta.pattern_id} is not a pattern in dsa.yaml")
