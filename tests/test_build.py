@@ -377,6 +377,33 @@ def test_one_lane_is_too_slow_at_dinner_time() -> None:
     assert [r[1:] for r in rows] == [["43 s", "88 s", "0"], ["1.1 s", "7.6 s", "0"], ["0.2 s", "3.9 s", "0"]]
 
 
+def _revenue(code: str, sprint: int = 3) -> dict:
+    return _rig(MODULES["numbers-you-can-trust"], code, "break_it", sprint)
+
+
+def test_the_revenue_gets_one_goal_at_a_time() -> None:
+    # right day, no silent change, almost complete, ready in time, right after a new rule
+    m = MODULES["numbers-you-can-trust"]
+    assert _goals(_revenue(m.ticket.code, 1))[0] is False
+    assert [_goals(_revenue(s.answer, n)) for n, s in enumerate(m.sprints, 1)] == [
+        [True, False, False, True, False], [True, True, True, True, False], [True] * 5]
+
+
+@pytest.mark.parametrize(("sprint", "old", "new", "title"), [
+    (1, "min(sale.at, sale.arrived)", "sale.at", "have a wrong total"),
+    (2, "self.late if self.is_final(day) else self.totals", "self.totals", "changed, and nobody was told"),
+    (2, "self.newest - self.WAIT", "self.newest", "lack"),
+    (2, "WAIT = 3", "WAIT = 24", "weren't ready"),
+    (3, "self.changes.append((day, self.show(day), self.next.show(day)))", "pass", "nobody was told"),
+    (3, "if not sales:", "if True:", "nobody was told"),
+])
+def test_each_part_of_the_report_is_needed(sprint: int, old: str, new: str, title: str) -> None:
+    code = MODULES["numbers-you-can-trust"].sprints[sprint - 1].answer
+    assert old in code
+    report = _revenue(code.replace(old, new), sprint)
+    assert not report["done"] and title in report["title"], report["title"]
+
+
 def test_call_reports_errors_in_the_learners_code() -> None:
     assert call([], "x = (", "f")["error"]["kind"] == "syntax"
     assert "no OrderStore" in call(["def f(x): return x"], "y = 1", "f", ["@OrderStore"])["error"]["message"]
