@@ -1,0 +1,237 @@
+id: game-day
+minutes: 150
+outcome: >-
+  You will have an order service that names a broken part within seconds, goes on without the parts it doesn't need, and loses no paid order while
+  three parts are broken at once. You will also have a design review of it on one page, and a plan for a small game day of your own.
+entry: Dinner
+run:
+  button: Run the dinner peak
+  unlock: The dinner peak unlocks
+  ready: Every step works. Now eight minutes of dinner peak come, and seven times, something breaks.
+
+ticket:
+  title: "Dinner peak, several faults, everything running"
+  from: Arjun, on call, Saturday 10:05 am
+  body: |
+    Last night, the program that suggests desserts got stuck, and **nobody could order dinner** for 20 minutes. Desserts! I heard about it from a customer.
+
+    We've repaired it. But next time it will be another part, or two at once, and I don't want to find out at 8 pm what happens then.
+
+    So next week, we do it ourselves. We take a copy of the system, send it a dinner peak, and break one part after the other. I'd like our order service to survive that. Can you get it ready?
+  story: |
+    This is what happened on Friday.
+
+    ```scene
+    friday-dinner
+    ```
+
+    A dessert tip isn't important. So why did it stop the dinner? You don't have to know yet. The next step shows you.
+  done:
+    - "When a part breaks, an alarm names it within 10 seconds."
+    - "No customer waits long, whatever is broken. At most 1% of the orders fail."
+    - "Nobody pays twice or for nothing, and no paid order gets lost."
+
+learn:
+  title: Why dessert stopped the dinner
+  goal: See how one unimportant part takes everything down.
+  runIntro: |
+    The program from the ticket is in the **Run it** panel. It goes through an evening with seven faults, 30 seconds at a time. Press the arrow to go on.
+
+    Look at the first fault, at 8:01 pm. Only the tips are broken. How many orders work? And look at the row with the alarm.
+  check:
+    question: "Your order service needs the payment partner, and the partner is down sometimes. What helps most?"
+    options:
+      - text: Find a partner that's never down
+        why: "A better one is down less often, and that's worth something. But there's none that's never down, and you'll have the same evening again, only later."
+      - text: Wait longer for the answer, so that fewer orders fail
+        why: "That's what happened on Friday. While you wait, your workers are busy, and soon you're down as well."
+      - text: Decide beforehand what we do when it's down
+        correct: true
+        why: "You can't choose if a part breaks. You can choose what your system does then: go on without it, try again, or do it later. That's the plan for this module."
+  plan:
+    intro: "You can't keep the parts from breaking. But you can decide what happens to the rest."
+    steps:
+      - { sprint: sprint-1, text: "See it: wait only so long, write down what happened, and name the broken part." }
+      - { sprint: sprint-2, text: "Contain it: go on without what you don't need, and leave a broken part alone." }
+      - { sprint: sprint-3, text: "Finish it: try again safely, and do later what can't be done now." }
+  words:
+    - { term: Game day, meaning: "A day on which a team breaks its own system on purpose, to see what it does." }
+    - { term: Dependency, meaning: "A part that your program needs, and that can break without you." }
+    - { term: Fault-tolerant, meaning: "A system that goes on working when a part of it is broken." }
+
+sprints:
+  - id: sprint-1
+    title: See it
+    goal: Have an alarm that names each broken part within 10 seconds.
+    tasks:
+      - id: time-limit
+        title: Wait only so long
+        body: |
+          Change `ask`. It should wait at most `self.WAIT` seconds for a part. `self.parts.ask` takes that as its third argument, `wait`.
+        hints:
+          - "The call is `self.parts.ask(part, order, self.WAIT)`."
+          - "If the part takes longer, `self.parts.ask` raises `Failed` by itself. You don't have to look at the clock."
+        tests: [test_a_part_that_hangs_costs_one_second, test_the_limit_comes_from_the_setting]
+      - id: take-notes
+        title: Write it down
+        body: |
+          Still in `ask`: after each call, append a note to `self.notes`. A note is `(self.parts.now, part, True)`, or `False` at the end if the call has failed.
+
+          If it has failed, the error still has to go on to the caller. And if it worked, `ask` still returns the answer.
+        hints:
+          - "Put the call into a `try`, and keep the answer in a variable."
+          - "In `except Failed:`, append the note with `False`, and then write `raise` on a line of its own."
+          - "After the `try`, append the note with `True`, and `return answer`."
+        tests: [test_a_note_for_each_call, test_a_note_has_the_time, test_the_error_still_goes_on]
+      - id: sound-the-alarm
+        title: Sound the alarm
+        body: |
+          Finish `alarm`. For each part, `results` is a list of `True` and `False` from the last 10 seconds.
+
+          Append the part to `broken` if it has **at least 5** failures, and if they are **more than 5%** of all its calls.
+        hints:
+          - "`failed = results.count(False)`"
+          - "5% is a twentieth: `failed > len(results) / 20`"
+          - "`if failed >= 5 and failed > len(results) / 20: broken.append(part)`"
+        tests: [test_the_alarm_names_the_part, test_a_few_failures_are_no_alarm, test_a_small_share_is_no_alarm, test_old_failures_dont_count]
+    words:
+      - { term: Timeout, meaning: "How long you wait for an answer before you go on without it." }
+      - { term: Health metrics, meaning: "Numbers that a program writes about itself, like calls and failures. An alarm reads them." }
+      - { term: On call, meaning: "The person who gets woken up when there's an alarm." }
+    after: |
+      Seven faults, and seven times the alarm named the right part in time. Arjun knows what to look at.
+
+      But for the customers, the evening wasn't better. Nearly half of the orders failed, and **1,691 people** paid and then saw an error. That's twice as many as before! The workers don't get stuck so easily now, so more orders get as far as the payment, and fail after it.
+
+      That's normal for a first step. Seeing a problem doesn't solve it. It tells you what to do next.
+
+  - id: sprint-2
+    title: Contain it
+    goal: Keep one broken part from slowing down all the orders.
+    tasks:
+      - id: without-tips
+        title: Dinner without tips
+        body: |
+          Change `place`: if the tips fail, the order should still work. Leave the other four parts as they are.
+        hints:
+          - "Put a `try` around `self.ask(\"tips\", order)`."
+          - "`except Failed:` and then `pass`, because there's nothing to do."
+        tests: [test_an_order_works_without_tips, test_an_order_needs_a_payment]
+      - id: count-in-a-row
+        title: Count, and begin a rest
+        body: |
+          Change `ask` in two places:
+
+          1. When a call fails, add 1 to `self.failures[part]`. If that's `self.IN_A_ROW` or more, set `self.rests[part]` to `self.REST` seconds from now.
+          2. When a call works, set `self.failures[part]` to 0.
+        hints:
+          - "In the beginning, the part isn't in the dictionary: `self.failures[part] = self.failures.get(part, 0) + 1`"
+          - "`if self.failures[part] >= self.IN_A_ROW: self.rests[part] = self.parts.now + self.REST`"
+          - "All of this goes before the `raise`, because nothing after it runs."
+        tests: [test_ten_in_a_row_start_a_rest, test_a_success_starts_from_zero]
+      - id: give-it-a-rest
+        title: Don't ask a resting part
+        body: |
+          At the top of `ask`: if it's before the time in `self.rests` for this part, raise `Failed(part)` at once. Don't ask the part.
+        hints:
+          - "`self.rests.get(part, 0)` is the time, or 0 if it has never rested."
+          - "`if self.parts.now < self.rests.get(part, 0): raise Failed(part)`"
+        tests: [test_a_resting_part_isnt_asked, test_the_others_go_on, test_after_the_rest_it_is_asked_again, test_one_more_failure_and_it_rests_again]
+    words:
+      - { term: Graceful degradation, meaning: "Losing a small thing and keeping the rest, like a party without music." }
+      - { term: Circuit breaker, meaning: "After some failures in a row, it says no at once for a while, and then it tries again." }
+      - { term: Cascading failure, meaning: "One broken part takes down the next one, and that one takes down another." }
+    after: |
+      Look at the squares: when the tips hang, almost nothing is red any more. Fewer than 1% of the orders are slow, and no worker is stuck.
+
+      But when the database or the kitchen is down, **every** order fails. And at that point, the customer has already paid. 1,025 people paid for nothing.
+
+      You can't go on without a kitchen. But does Meera have to know at 8:05 that the kitchen's tablet is offline until 8:06?
+
+  - id: sprint-3
+    title: Finish it
+    goal: Lose no order that's been paid, and take the money exactly once.
+    tasks:
+      - id: pay-once
+        title: Try again, and pay once
+        body: |
+          Change `pay`: call `self.ask` for the payment up to `self.TRIES` times, until it works. Always give it `key=order.number`. If the last try fails as well, the error goes on to the customer.
+        hints:
+          - "`for tries in range(1, self.TRIES + 1):` and in it a `try`."
+          - "If it works, `return` ends the loop: `return self.ask(\"payment\", order, key=order.number)`"
+          - "`except Failed:` and then `if tries == self.TRIES: raise`"
+        tests: [test_a_second_try_helps, test_the_money_is_taken_once, test_two_orders_are_two_payments, test_it_gives_up_after_a_while]
+      - id: write-a-slip
+        title: Write a slip
+        body: |
+          Change the loop in `place`: if `orders` or `kitchen` fails, append `(part, order)` to `self.later`, and go on.
+        hints:
+          - "Put a `try` around `self.ask(part, order)`, inside the loop."
+          - "`except Failed: self.later.append((part, order))` with two pairs of brackets, because it's one pair of things."
+        tests: [test_after_the_payment_theres_no_error, test_one_slip_for_each_part, test_what_works_needs_no_slip]
+      - id: do-it-later
+        title: Go through the slips
+        body: |
+          Finish `tick`. It runs once a second. Ask again for each `(part, order)` in `self.later`. If it works, remove it from the list. If it fails, leave it there, and go on with the next one.
+        hints:
+          - "`for part, order in list(self.later):` goes through a copy."
+          - "`except Failed: continue` goes on with the next slip."
+          - "After the `try`: `self.later.remove((part, order))`"
+        tests: [test_it_gets_done_later, test_what_fails_stays]
+    words:
+      - { term: Idempotent, meaning: "Doing it twice has the same effect as doing it once." }
+      - { term: Eventually, meaning: "Not at once, but certainly. The kitchen gets every order, some of them a minute later." }
+      - { term: Point of no return, meaning: "The step after which you can't simply say sorry any more. Here, it's the payment." }
+    after: |
+      Seven faults in eight minutes, three of them at once, and **99.9% of the orders worked**. Nobody paid twice, nobody paid for nothing, and no order got lost.
+
+      The parts were exactly as broken as in the beginning. You haven't repaired a single one. You've decided what happens when they break: go on without it, try again, or do it later.
+
+      That's the most useful question in system design, and you can ask it about every arrow in every drawing: **what if this one doesn't answer?**
+
+decide:
+  intro: |
+    This time, write a **design review**: the page you'd give to your team before the game day, so that they can find the holes in it. A few plain sentences in each box are enough.
+
+    Use the table as evidence. It runs **your own order service** with time limits of 0.3, 1 and 5 seconds.
+  settings:
+    - [0.3]
+    - [1]
+    - [5]
+  fields:
+    - { id: context, label: "What does the service promise?", hint: "To the customers, and to the person on call. With numbers." }
+    - { id: options, label: "Which options did you compare?", hint: "At least two time limits. What happens if it's too short, and what if it's too long?" }
+    - { id: choice, label: "What happens when a part breaks?", hint: "Go through all five: menu, payment, orders, kitchen, tips. Go on without it, try again, do it later, or give up?" }
+    - { id: cost, label: "What can still go wrong?", hint: "Be honest. For example, where are the slips if the order service itself has a power cut?" }
+    - { id: change, label: "What will you break next?", hint: "Something this evening didn't have. What do you expect to happen?" }
+  example: |
+    **Promise.** At least 99% of the orders work, also with a broken part, and fewer than 1% take longer than 1.5 seconds. Who has paid gets their dinner. The person on call hears within 10 seconds which part it is.
+
+    **Options.** With a time limit of 0.3 seconds, more than half of the orders failed. A payment often takes longer than that, so we broke it off ourselves, and then the circuit breaker thought that it was down. With 5 seconds, the numbers were almost as good as with 1, because the breaker stops the waiting after ten failures. But every one of those ten customers waits five times as long.
+
+    **Choice.** 1 second. Without the menu or the payment, the customer sees an error, and hasn't paid. The payment is tried 6 times with the order number as key. Orders and kitchen are done later. Tips are left out.
+
+    **What can still go wrong.** The slips are in memory, so a power cut loses them. Before this goes live, they have to be written to disk together with the payment. And if all 6 payments fail, one of them may have taken the money. For that, we need a check at night that finds payments without an order.
+
+    **What we break next.** The menu, because nothing works without it. We expect errors for everybody. Maybe a copy of yesterday's menu would do.
+
+work:
+  intro: |
+    Now plan a small game day for something real. Pick a service you work on, or one you use every day. You don't have to break anything today: the plan alone usually finds the first problem.
+  warning: "Never break a real system without the people who look after it. Only you can see these answers, but don't paste passwords, customer data or anything your company wouldn't want outside its own systems."
+  questions:
+    - { id: needs, label: "Which parts does it need, and which could it live without?", hint: "Make a list, like Selma. What happens today if one of the second kind hangs? Do you know, or do you hope?" }
+    - { id: break, label: "Which one part would you break first, and what do you expect?", hint: "Take a small one, in a test system. Write down what you expect before you try. The surprise is what you learn." }
+    - { id: stop, label: "How do you stop it, and who has to know?", hint: "The switch that ends it, who has a hand on it, and at which number you stop at once." }
+  look:
+    - { system: Resilience4j, setting: failureRateThreshold, text: "A circuit breaker for Java. It looks at the share of failed calls, and not at failures in a row like yours. By default, it opens at 50%, and waits 60 seconds (`waitDurationInOpenState`) before it lets some calls through again.", url: "https://resilience4j.readme.io/docs/circuitbreaker" }
+    - { system: Prometheus, setting: for, text: "How long something has to be wrong before an alert goes off. Until then, it's only pending. Without it, the alert goes off at the first look. It does the job of your \"at least 5 failures\".", url: "https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/" }
+    - { system: AWS Fault Injection Service, setting: stop conditions, text: "A service that breaks things on purpose. You name an alarm, and when it goes off, the experiment is stopped. It's the hand on the switch.", url: "https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html" }
+
+next:
+  canDo:
+    - Look at any system drawing, and say what happens when each part of it doesn't answer.
+    - Build a service that names a broken part, goes on without it, and finishes the work later.
+    - Plan a game day, and write a design review that is honest about the holes.
+  reading: { guide: shelf-roblox-2021-outage, why: "Three days without Roblox. Look for the small box that everything needed, and for the reason why the monitoring couldn't tell them what was wrong." }
+  lesson: { guide: hld-request-path-tour, why: "The interview view: one order from the phone to the database and back. After this course, you should know something about every stop." }
