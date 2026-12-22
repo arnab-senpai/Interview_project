@@ -216,6 +216,38 @@ def test_small_batches_wait_less_and_take_longer() -> None:
     assert rows[0][2] == "19 minutes" and rows[2][2:] == ["21 seconds", "15 hours"]
 
 
+def _dinners(code: str, sprint: int = 3) -> dict:
+    return _rig(MODULES["keep-a-copy"], code, "break_it", sprint)
+
+
+def test_the_copies_get_one_goal_at_a_time() -> None:
+    # back in time, none lost when the leader dies, none lost when it wakes up, all machines agree, confirmed quickly
+    m = MODULES["keep-a-copy"]
+    assert "never came back" in _dinners(m.ticket.code, 1)["title"]
+    assert [_goals(_dinners(s.answer, n)) for n, s in enumerate(m.sprints, 1)] == [
+        [True, False, False, False, True], [True, True, False, False, True], [True] * 5]
+
+
+@pytest.mark.parametrize("old, new, title", [
+    ("return heard >= 2", "return True", "confirmed orders are lost"),                 # leads without asking anybody
+    ("other.promise(self.term)", "pass", "when it wakes up"),                          # nobody hears about the new leader
+    ("if len(theirs) > self.me.length():", "if False:", "confirmed orders are lost"),  # leads with a shorter list
+    ("            other.cut(same, self.term)", "            pass", "lost"),              # leaves a wrong ending
+])
+def test_leaving_out_one_part_of_the_copies_is_caught(old: str, new: str, title: str) -> None:
+    code = MODULES["keep-a-copy"].sprints[2].answer
+    assert old in code
+    report = _dinners(code.replace(old, new))
+    assert not report["done"] and title in report["title"] + str(report["goals"]), report["title"]
+
+
+def test_waiting_for_more_machines_costs_time_and_orders() -> None:
+    m = MODULES["keep-a-copy"]
+    rows = _rig(m, m.sprints[2].answer, "settings", m.decide.settings)["rows"]
+    assert [r[2] for r in rows] == ["754", "0", "0"] and [r[3] for r in rows] == ["100 of 100", "100 of 100", "0 of 100"]
+    assert [r[1] for r in rows] == ["0.2 ms", "3.6 ms", "25.4 ms"]
+
+
 def test_call_reports_errors_in_the_learners_code() -> None:
     assert call([], "x = (", "f")["error"]["kind"] == "syntax"
     assert "no OrderStore" in call(["def f(x): return x"], "y = 1", "f", ["@OrderStore"])["error"]["message"]

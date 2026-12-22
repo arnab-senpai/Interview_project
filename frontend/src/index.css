@@ -3422,6 +3422,8 @@ button.src-note-section:hover { text-decoration: underline; }
 .bt-key i[data-state="hot"] { border-color: var(--highlight); background: var(--highlight-fill); }
 .bt-key i[data-state="good"] { border-color: var(--success); background: var(--bg-surface-solid); }
 .bt-key i[data-state="wrong"] { border-color: var(--danger); background: var(--danger-bg); }
+.bt-key i[data-state="bad"] { border-color: var(--danger); background: linear-gradient(var(--danger), var(--danger)) center / 100% 1.5px no-repeat var(--danger-bg); }
+.bt-key i[data-state="gone"] { border: 1.5px dashed var(--border-strong); background: none; }
 .bt-key i[data-state="plain"] { border-color: var(--border-strong); background: var(--bg-surface-solid); }
 .bt-key i { width: 14px; height: 12px; border-radius: 3px; border: 1.5px solid var(--warn); background: var(--warn-bg); }
 

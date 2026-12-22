@@ -1,0 +1,228 @@
+id: keep-a-copy
+minutes: 150
+outcome: >-
+  You will have an order store on three machines that lost nothing in 1,000 dinners with a dead or frozen leader. You
+  will also have a one-page decision about how many copies to wait for, and three questions answered about a system you work on.
+entry: Orders
+run:
+  button: Run 1,000 dinners
+  unlock: The 1,000 dinners unlock
+  ready: Every step works. Now lose the leader in 1,000 dinners.
+
+ticket:
+  title: The primary database died at dinner time
+  from: On call, Friday 9:05 pm
+  body: |
+    At 8:12 the disk of our orders database died. Nobody could order until 8:59, when we had loaded last night's backup onto a new machine.
+
+    The backup is from 3 am. **Every order since then is missing**, also the ones that are on the stove right now.
+
+    Please make sure that one broken machine can't do this to us again.
+  story: |
+    This is what the evening looked like for one customer.
+
+    ```scene
+    the-disk
+    ```
+
+    Module 1 made sure that every confirmed order was on the disk, and it was. So why was it lost? You don't have to know yet. The next step shows you.
+  done:
+    - "When the main machine dies, the app takes orders again within 5 seconds."
+    - "No confirmed order is lost, whichever machine dies."
+    - "If the old machine comes back, it does no harm."
+
+learn:
+  title: Why one machine isn't enough
+  goal: Find out what has to be somewhere else before a machine dies.
+  runIntro: |
+    The program from the ticket is in the **Run it** panel, on three machines. Press the arrow to go one step at a time.
+
+    The bottom row shows what customers were told. Look at machines B and C while A takes the orders. Then see what is left when A stops.
+  check:
+    question: "Thali buys a second machine and copies the database to it every hour. The main machine dies at 8:50 pm. What is true?"
+    options:
+      - text: Nothing is lost, because there are two machines now
+        why: "Two machines help only if the second one has the orders. This one has them up to the last full hour."
+      - text: The app can be back quickly, but orders since 8:00 pm are lost
+        correct: true
+        why: "The second machine is ready to take over. It just doesn't know about the last 50 minutes."
+      - text: It is no better than the backup from 3 am
+        why: "It's much better. 50 minutes of orders are missing and not a whole day, and there is no backup to load first."
+  plan:
+    intro: "The orders have to be on another machine before the first one dies. How long before is the interesting question."
+    steps:
+      - { sprint: sprint-1, text: "Send every order to two more machines, and let one of them take over." }
+      - { sprint: sprint-2, text: "Confirm an order only when a second machine has it." }
+      - { sprint: sprint-3, text: "Deal with an old leader that isn't dead, but only slept." }
+  words:
+    - { term: Leader, meaning: "The one machine that takes new orders. Also called the primary." }
+    - { term: Follower, meaning: "A machine that keeps a copy of what the leader has. Also called a replica or a standby." }
+    - { term: Failover, meaning: "A follower takes over because the leader is gone." }
+
+sprints:
+  - id: sprint-1
+    title: Come back quickly
+    goal: Take orders again within 5 seconds after the leader is gone.
+    tasks:
+      - id: send-the-rest
+        title: Send the rest
+        body: |
+          Finish `send(other)`: find the orders that the other machine doesn't have yet, and add them to its list with `other.append(...)`.
+        hints:
+          - "`self.me.read()` is the leader's list. The other machine already has the first `other.length()` of them."
+          - "`missing = self.me.read()[other.length():]`"
+        tests: [test_send_gives_what_is_missing, test_send_twice_changes_nothing]
+      - id: copy-to-all
+        title: Copy to every machine
+        body: |
+          Finish `copy`: call `self.send(other)` for each machine in `self.others`. If one raises `Failed`, go on with the next.
+        hints:
+          - "The `try` goes inside the loop, around the one line that calls `send`."
+          - "`except Failed:` and then `pass`."
+        tests: [test_copy_reaches_both, test_copy_goes_on_when_one_is_down]
+      - id: take-over
+        title: Start with the longest list
+        body: |
+          Finish `lead`: read the list of each other machine. If it's longer than this machine's own, add the part that is missing here. Skip machines that don't answer.
+        hints:
+          - "Put `theirs = other.read()` in a `try`, and use `continue` when it fails."
+          - "It's `send` in the other direction: `self.me.append(theirs[self.me.length():])`."
+        tests: [test_lead_takes_the_longest_list, test_lead_keeps_its_own_longer_list]
+    words:
+      - { term: Replication, meaning: "Keeping the same data on several machines by sending every change along." }
+      - { term: Replication lag, meaning: "How far a follower is behind the leader." }
+    after: |
+      Thali is back after 3 seconds and not after 47 minutes. That's a big step, and many systems stop here.
+
+      But in the first ten rows, most dinners lost something: **762 confirmed orders** in 500 dinners. Those are the ones that the leader confirmed after its last `copy`.
+
+      Copying more often makes the gap smaller. It never closes it, as long as the customer is told first and the copy is sent later.
+
+  - id: sprint-2
+    title: Lose nothing
+    goal: Lose no confirmed order when the leader dies, and still confirm in 5 ms or less.
+    tasks:
+      - id: wait-for-two
+        title: Wait for a second machine
+        body: |
+          In `save`, count the machines that have the order, in a variable `have`. This one is the first.
+
+          Go through `self.others` and call `self.send(other)`. Count each one that worked, and stop once you have `self.WAIT_FOR`.
+        hints:
+          - "`have = 1`, and then `for other in self.others:` with `if have >= self.WAIT_FOR: break` as its first lines."
+          - "Put `self.send(other)` and `have += 1` together in the `try`. If `send` fails, the count stays as it is."
+        tests: [test_a_second_machine_has_it, test_it_stops_at_two, test_it_tries_the_next_one]
+      - id: say-no
+        title: Say no when it isn't safe
+        body: |
+          Return `True` only if enough machines have the order. Otherwise return `False`, and the customer is asked to try again.
+        hints:
+          - "A comparison is already `True` or `False`: `return have >= self.WAIT_FOR`."
+        tests: [test_it_says_no]
+      - id: two-to-lead
+        title: Don't lead alone
+        body: |
+          In `lead`, count the machines whose list you have seen, starting with this one. Return `True` only if there are at least 2.
+        hints:
+          - "`heard = 1` before the loop, and `heard += 1` right after the `try` block."
+          - "The last line is `return heard >= 2`."
+        tests: [test_it_does_not_lead_alone, test_it_leads_with_two]
+    words:
+      - { term: Synchronous replication, meaning: "The customer is told only after a follower has it." }
+      - { term: Asynchronous replication, meaning: "The customer is told at once, and followers get it a little later." }
+      - { term: Quorum, meaning: "Enough machines to be sure. Usually more than half, so that any two groups share one." }
+    after: |
+      The first ten rows are green. The leader died in 500 dinners, sometimes with a second machine out of reach, and no confirmed order was lost. The price is about **4 ms** for each order in place of 0.2.
+
+      Now look at the last ten rows. There the leader wasn't dead. It froze, another machine took over, and then it woke up and went on taking orders. More than 1,100 confirmed orders were lost that way.
+
+  - id: sprint-3
+    title: Only one leader counts
+    goal: Lose nothing when the old leader wakes up, and end with the same orders everywhere.
+    carryOn: true
+    tasks:
+      - id: take-a-number
+        title: Take a number
+        body: |
+          1. If it isn't there yet, add `self.term = 0` to `__init__`.
+          2. At the start of `lead`, set `self.term` to one more than `self.me.term`, and promise it on this machine.
+          3. In the loop, let each other machine promise it **before** you read its list.
+        hints:
+          - "`self.term = self.me.term + 1` and then `self.me.promise(self.term)`."
+          - "`other.promise(self.term)` goes inside the `try`, on the line above `theirs = other.read()`."
+        tests: [test_a_new_leader_takes_a_higher_number, test_every_machine_promises]
+      - id: show-the-number
+        title: Show the number
+        body: |
+          In `send`, hand over `self.term` as the last argument of `other.append(...)`. Do this also when nothing is missing, because the other machine may have to refuse.
+        hints:
+          - "`other.append(missing, self.term)`"
+        tests: [test_an_old_leader_is_refused, test_it_is_refused_with_nothing_to_send, test_the_new_leader_is_not_refused]
+      - id: repair
+        title: Replace a wrong ending
+        body: |
+          Change `send` so that it no longer trusts the length:
+
+          1. Read both lists, and count in `same` how many orders they have in common from the start.
+          2. If the other list is longer than that, cut it: `other.cut(same, self.term)`.
+          3. Append everything of your own after `same`.
+        hints:
+          - "The counting loop is the one from the example, with `mine` and `theirs`."
+          - "`if same < len(theirs):` means that the other machine has something you don't."
+          - "`other.append(mine[same:], self.term)` runs every time, even with an empty list."
+        tests: [test_a_different_end_is_replaced, test_a_longer_list_is_cut]
+    words:
+      - { term: Split brain, meaning: "Two machines believe that they are the leader at the same time." }
+      - { term: Term, meaning: "The number of a leader. Each new one gets a higher number. Also called an epoch." }
+      - { term: Fencing, meaning: "Refusing everything that comes from an older leader." }
+    after: |
+      All 1,000 dinners are green. The old leader still wakes up and still believes that it leads. It just can't promise anybody anything, because no other machine listens to it. At its next contact with the new leader, its list is repaired.
+
+      Notice what you didn't need. Nobody had to find out for sure whether the old leader was dead. **You can't know that, so you made it not matter.**
+
+decide:
+  intro: |
+    Good engineers leave a record of why, so the next person doesn't have to guess or argue it again. Write yours in one page. A few plain sentences in each box are enough.
+
+    Use the table as evidence. It runs **your own store** and waits for one, two or three machines.
+  settings:
+    - [1]
+    - [2]
+    - [3]
+  fields:
+    - { id: context, label: "What problem are you solving?", hint: "What happened, and what must never happen again? Two or three sentences." }
+    - { id: options, label: "Which options did you compare?", hint: "At least two values of WAIT_FOR, with their numbers. A nightly backup is an option too." }
+    - { id: choice, label: "What did you choose?", hint: "How many machines, how many you wait for, and where they stand." }
+    - { id: cost, label: "What does it cost?", hint: "Money, milliseconds, and the moments when customers are told to try again." }
+    - { id: change, label: "What would change your mind?", hint: "For example, data that may be lost now and then, or a rule that a copy must be in another city." }
+  example: |
+    **Problem.** All orders were on one machine. When its disk died, we were closed for 47 minutes and lost every order since 3 am. A single broken machine must not cost us a confirmed order again.
+
+    **Options.** Confirm at once and copy later: 0.2 ms, but 754 orders lost in 500 dinners. Wait for one follower: 3.6 ms and none lost. Wait for both: also none lost, but 25 ms, and no order at all gets in while one machine is down.
+
+    **Choice.** Three machines, two in Mumbai and one in Hyderabad. We confirm when two have the order.
+
+    **Cost.** Two more machines, and about 3 ms for each order. While two of the three are out of reach, customers can't order. After a failure, nobody can order for 3 to 4 seconds.
+
+    **What would change our mind.** For rider positions we would not wait, because the next one comes in 5 seconds. If we must survive the loss of all of Mumbai without losing an order, we would have to wait for Hyderabad each time.
+
+work:
+  intro: |
+    Now look at something real. Pick a service you work on, or one you use every day. If you don't know an answer, write down who would. Finding out is the useful part.
+  warning: "Only you can see these answers, but don't paste passwords, customer data or anything your company wouldn't want outside its own systems."
+  questions:
+    - { id: confirm, label: "When your database says \"saved\", on how many machines is the data?", hint: "Look at the setting, not at the diagram. The systems below show where to look." }
+    - { id: takeover, label: "Who or what decides that the main database is gone?", hint: "A person, a tool, or the cloud provider? How long does it wait, and when was it last tried?" }
+    - { id: oldone, label: "What stops the old one if it comes back?", hint: "Would your services still send it orders? How would you notice?" }
+  look:
+    - { system: PostgreSQL, setting: synchronous_standby_names, text: "Empty by default, and then a commit doesn't wait for any standby. With `ANY 1 (b, c)`, it waits until at least one of the two has it, like your `WAIT_FOR = 2`.", url: "https://www.postgresql.org/docs/current/runtime-config-replication.html" }
+    - { system: Apache Kafka, setting: min.insync.replicas, text: "The default is 1. The usual choice for data that matters is 3 copies, this setting at 2, and producers with `acks=all`. Then a majority must have a message before it counts.", url: "https://kafka.apache.org/41/configuration/topic-configs/" }
+    - { system: MongoDB, setting: "w: \"majority\"", text: "When an old primary comes back, writes that no secondary had are rolled back, as in your sprint 3. Writes confirmed with `majority` are safe from that.", url: "https://www.mongodb.com/docs/manual/core/replica-set-rollbacks/" }
+
+next:
+  canDo:
+    - Say which orders are lost when a leader dies, and why.
+    - Choose how many machines to wait for, and name the price in milliseconds and in refused orders.
+    - Explain why an old leader that wakes up is more dangerous than a dead one.
+  reading: { guide: shelf-github-2018-incident, why: "GitHub had two leaders for a while after 43 seconds without a connection. Look for the writes that only one side had, and what it took to repair them." }
+  lesson: { guide: hld-replication, why: "The interview view, with reading from followers, a second region, and databases without a leader." }

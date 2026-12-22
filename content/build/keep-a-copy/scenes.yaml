@@ -1,0 +1,207 @@
+# Pictures for the lessons. A lesson places one with a ```scene or ```bars block.
+# `lanes` are rows of small cards; a step without them keeps the ones before.
+# `code` goes under the picture, and `lit` names the lines a step is about by a piece of their text.
+scenes:
+  - id: the-disk
+    title: Meera's Friday dinner
+    cast:
+      - { id: phone, kind: phone, name: Meera's phone, keeps: true }
+      - { id: service, kind: server, name: Our order service, sub: a program on our server }
+      - { id: disk, kind: disk, name: The disk, sub: all of today's orders }
+      - { id: backup, kind: ledger, name: The backup, sub: made at 3 am, keeps: true }
+    steps:
+      - say: "Meera orders dinner. The order is written to the disk, and only then is it confirmed."
+        clock: 8:10 pm
+        screen: { phone: "Your order is in", service: "Saved, then confirmed" }
+        put: { "41": [phone, disk] }
+        focus: [disk]
+      - say: "Two minutes later the disk breaks. This isn't a power cut. The disk will never start again."
+        clock: 8:12 pm
+        screen: { service: "Can't read the disk" }
+        cut: wipe
+        focus: [disk]
+      - say: "The team puts in a new machine and loads the backup. That takes 47 minutes."
+        clock: 8:59 pm
+        screen: { service: "Running again" }
+        focus: [backup]
+      - say: "The backup was made at 3 am. It has never heard of Meera's order."
+        clock: 9:05 pm
+        screen: { phone: "Your order is in", service: "Order 41? Unknown" }
+        focus: [backup, phone]
+
+  - id: one-book
+    title: One booking book, and then three
+    steps:
+      - say: "Asha writes every booking into her book. It's fast, and there is never any doubt about who has which table."
+        lanes:
+          - { title: Asha, sub: head waiter, items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Sen] }] }
+      - say: "On Friday evening, the book falls into the sink."
+        lanes:
+          - { title: Asha, sub: head waiter, items: [{ lines: [Rao], state: bad }, { lines: [Das], state: bad }, { lines: [Sen], state: bad }] }
+      - say: "The next week, two helpers keep a copy. Whenever Asha writes something down, she reads it out to them."
+        lanes:
+          - { title: Asha, sub: head waiter, items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Sen] }] }
+          - { title: Bilal, sub: keeps a copy, items: [{ lines: [Rao], state: hot }, { lines: [Das], state: hot }, { lines: [Sen], state: hot }] }
+          - { title: Chitra, sub: keeps a copy, items: [{ lines: [Rao], state: hot }, { lines: [Das], state: hot }, { lines: [Sen], state: hot }] }
+      - say: "If Asha's book is lost now, Bilal goes on with his. The guests hardly notice."
+        lanes:
+          - { title: Asha, sub: her book is lost, items: [{ lines: [Rao], state: gone }, { lines: [Das], state: gone }, { lines: [Sen], state: gone }] }
+          - { title: Bilal, sub: head waiter now, items: [{ lines: [Rao], state: good }, { lines: [Das], state: good }, { lines: [Sen], state: good }] }
+          - { title: Chitra, sub: keeps a copy, items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Sen] }] }
+
+  - id: three-machines
+    title: One leader and two followers
+    steps:
+      - say: "Machine A is the leader. All new orders go to it."
+        lanes:
+          - { title: Machine A, sub: "leader, in Mumbai", items: [{ lines: [1 Ravi] }, { lines: [2 Dev], state: hot }] }
+          - { title: Machine B, sub: "follower, in Mumbai", items: [{ lines: [1 Ravi] }] }
+          - { title: Machine C, sub: "follower, in Hyderabad", items: [{ lines: [1 Ravi] }] }
+      - say: "A moment later, it sends the new order to its followers. One of them is in another city, in case something happens to the whole building."
+        lanes:
+          - { title: Machine A, sub: "leader, in Mumbai", items: [{ lines: [1 Ravi] }, { lines: [2 Dev] }] }
+          - { title: Machine B, sub: "follower, in Mumbai", items: [{ lines: [1 Ravi] }, { lines: [2 Dev], state: hot }] }
+          - { title: Machine C, sub: "follower, in Hyderabad", items: [{ lines: [1 Ravi] }, { lines: [2 Dev], state: hot }] }
+      - say: "Machine A dies. Machine B becomes the leader, and new orders go there."
+        lanes:
+          - { title: Machine A, sub: dead, items: [{ lines: [1 Ravi], state: gone }, { lines: [2 Dev], state: gone }] }
+          - { title: Machine B, sub: "leader, in Mumbai", items: [{ lines: [1 Ravi] }, { lines: [2 Dev] }, { lines: [3 Sana], state: hot }] }
+          - { title: Machine C, sub: "follower, in Hyderabad", items: [{ lines: [1 Ravi] }, { lines: [2 Dev] }] }
+
+  - id: read-out-the-rest
+    title: Asha reads out the rest
+    steps:
+      - say: "Bilal was away for a while. Asha has 4 bookings and asks him: how many do you have?"
+        lanes:
+          - { title: Asha, sub: head waiter, items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Sen] }, { lines: [Roy] }] }
+          - { title: Bilal, sub: "\"I have 2\"", items: [{ lines: [Rao], state: hot }, { lines: [Das], state: hot }] }
+      - say: "The order never changes, so his 2 must be her first 2. She starts reading at the third."
+        lanes:
+          - { title: Asha, sub: head waiter, items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Sen], state: hot }, { lines: [Roy], state: hot }] }
+          - { title: Bilal, sub: "\"I have 2\"", items: [{ lines: [Rao] }, { lines: [Das] }] }
+      - say: "Now both have the same 4, in the same order. If she asks again, he says 4, and there is nothing to read out."
+        lanes:
+          - { title: Asha, sub: head waiter, items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Sen] }, { lines: [Roy] }] }
+          - { title: Bilal, sub: "\"I have 4\"", items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Sen], state: good }, { lines: [Roy], state: good }] }
+
+  - id: too-early
+    title: Told too early
+    steps:
+      - say: "Sana's order reaches machine A, and she is told that it's in. The next copy() is due in a moment."
+        lanes:
+          - { title: Machine A, sub: leader, items: [{ lines: [1 Ravi] }, { lines: [2 Dev] }, { lines: [3 Sana], state: hot }] }
+          - { title: Machine B, sub: follower, items: [{ lines: [1 Ravi] }, { lines: [2 Dev] }] }
+          - { title: Customers were told, items: [{ lines: [1 Ravi] }, { lines: [2 Dev] }, { lines: [3 Sana], state: risk }] }
+      - say: "In that moment, machine A dies."
+        lanes:
+          - { title: Machine A, sub: dead, items: [{ lines: [1 Ravi], state: gone }, { lines: [2 Dev], state: gone }, { lines: [3 Sana], state: gone }] }
+          - { title: Machine B, sub: follower, items: [{ lines: [1 Ravi] }, { lines: [2 Dev] }] }
+          - { title: Customers were told, items: [{ lines: [1 Ravi] }, { lines: [2 Dev] }, { lines: [3 Sana], state: risk }] }
+      - say: "Machine B takes over with all it has. Sana's order isn't there, and she is waiting for her food."
+        lanes:
+          - { title: Machine A, sub: dead, items: [{ lines: [1 Ravi], state: gone }, { lines: [2 Dev], state: gone }, { lines: [3 Sana], state: gone }] }
+          - { title: Machine B, sub: leader, items: [{ lines: [1 Ravi] }, { lines: [2 Dev] }] }
+          - { title: Customers were told, items: [{ lines: [1 Ravi] }, { lines: [2 Dev] }, { lines: [3 Sana], state: bad }] }
+
+  - id: two-of-three
+    title: Chitra is alone
+    steps:
+      - say: "Sen's booking was confirmed, because two books have it: Asha's and Bilal's. Chitra will get it a bit later."
+        lanes:
+          - { title: Asha, sub: head waiter, items: [{ lines: [Rao] }, { lines: [Sen], state: good }] }
+          - { title: Bilal, items: [{ lines: [Rao] }, { lines: [Sen], state: good }] }
+          - { title: Chitra, items: [{ lines: [Rao] }] }
+      - say: "Asha goes home ill, and Bilal can't be reached for a minute. If Chitra starts now, Sen's booking is lost."
+        lanes:
+          - { title: Asha, sub: at home, items: [{ lines: [Rao], state: gone }, { lines: [Sen], state: gone }] }
+          - { title: Bilal, sub: on the phone, items: [{ lines: [Rao], state: gone }, { lines: [Sen], state: gone }] }
+          - { title: Chitra, sub: "head waiter?", items: [{ lines: [Rao], state: wrong }] }
+      - say: "So she waits until she can look into one more book. Bilal hangs up, and there it is."
+        lanes:
+          - { title: Asha, sub: at home, items: [{ lines: [Rao], state: gone }, { lines: [Sen], state: gone }] }
+          - { title: Bilal, sub: he's back, items: [{ lines: [Rao] }, { lines: [Sen], state: hot }] }
+          - { title: Chitra, sub: head waiter now, items: [{ lines: [Rao] }, { lines: [Sen], state: good }] }
+
+  - id: two-heads
+    title: Asha was only asleep
+    steps:
+      - say: "Asha nods off in the back room. Nobody can find her, so Bilal takes over and accepts Nair's booking."
+        lanes:
+          - { title: Asha, sub: asleep, items: [{ lines: [Rao], state: gone }, { lines: [Das], state: gone }] }
+          - { title: Bilal, sub: head waiter now, items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Nair], state: hot }] }
+          - { title: Chitra, items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Nair] }] }
+      - say: "She wakes up. For her, no time has passed. The phone rings, and she promises Roy a table."
+        lanes:
+          - { title: Asha, sub: "\"I'm the head waiter\"", items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Roy], state: hot }] }
+          - { title: Bilal, sub: "\"I'm the head waiter\"", items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Nair] }] }
+          - { title: Chitra, items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Nair] }] }
+      - say: "She asks Chitra how many bookings she has. \"3\", says Chitra. Asha has 3 too, so she thinks that Chitra has Roy's booking. It's another one."
+        lanes:
+          - { title: Asha, sub: "\"Two of us have it\"", items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Roy], state: wrong }] }
+          - { title: Bilal, sub: "\"I'm the head waiter\"", items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Nair] }] }
+          - { title: Chitra, sub: "\"I have 3\"", items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Nair], state: wrong }] }
+
+  - id: badges
+    title: Badges with numbers
+    steps:
+      - say: "Asha wears badge 1. Both helpers have written down: we listen to number 1."
+        lanes:
+          - { title: Asha, sub: badge 1, items: [{ lines: [head waiter] }] }
+          - { title: Bilal, sub: listens to, items: [{ lines: [number 1] }] }
+          - { title: Chitra, sub: listens to, items: [{ lines: [number 1] }] }
+      - say: "Asha is asleep. Bilal takes over with badge 2, and Chitra promises to listen to nobody below 2."
+        lanes:
+          - { title: Asha, sub: asleep, items: [{ lines: [badge 1], state: gone }] }
+          - { title: Bilal, sub: badge 2, items: [{ lines: [head waiter], state: hot }] }
+          - { title: Chitra, sub: listens to, items: [{ lines: [number 2], state: hot }] }
+      - say: "Asha wakes up, still with badge 1, and wants to give Chitra a booking. Chitra looks at the badge and says no."
+        lanes:
+          - { title: Asha, sub: badge 1, items: [{ lines: ["head waiter?"], state: wrong }] }
+          - { title: Bilal, sub: badge 2, items: [{ lines: [head waiter] }] }
+          - { title: Chitra, sub: listens to, items: [{ lines: [number 2], state: good }] }
+      - say: "Without a second person, Asha can't confirm anything. She tells the guest to try again, and the guest reaches Bilal."
+        lanes:
+          - { title: Asha, sub: badge 1, items: [{ lines: ["\"Please try again\""] }] }
+          - { title: Bilal, sub: badge 2, items: [{ lines: [head waiter], state: good }] }
+          - { title: Chitra, sub: listens to, items: [{ lines: [number 2] }] }
+
+  - id: same-length
+    title: Same length, different end
+    steps:
+      - say: "Both lists have 3 bookings. If you only compare the lengths, nothing seems to be missing."
+        lanes:
+          - { title: Bilal, sub: "badge 2, 3 bookings", items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Nair] }] }
+          - { title: Asha, sub: "badge 1, 3 bookings", items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Roy] }] }
+      - say: "Compare them one by one. The first two are the same. The third is different."
+        lanes:
+          - { title: Bilal, sub: "badge 2, 3 bookings", items: [{ lines: [Rao], state: good }, { lines: [Das], state: good }, { lines: [Nair], state: hot }] }
+          - { title: Asha, sub: "badge 1, 3 bookings", items: [{ lines: [Rao], state: good }, { lines: [Das], state: good }, { lines: [Roy], state: wrong }] }
+      - say: "Asha crosses out Roy, who was never promised a table, and writes down Nair."
+        lanes:
+          - { title: Bilal, sub: badge 2, items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Nair] }] }
+          - { title: Asha, sub: a helper now, items: [{ lines: [Rao] }, { lines: [Das] }, { lines: [Nair], state: good }] }
+
+bars:
+  - id: how-much-is-missing
+    title: What is missing when a machine dies at 8:12 pm
+    unit: minutes
+    rows:
+      - label: With the backup from 3 am
+        parts: [{ text: "17 hours of orders", size: 1032 }]
+      - label: With a copy every hour
+        parts: [{ text: " ", size: 12 }]
+      - label: With a follower
+        parts: [{ text: " ", size: 0.1 }]
+    note: "A follower is a few seconds behind at most, when everything is working."
+
+  - id: who-to-wait-for
+    title: Time until an order is confirmed, when all machines are up
+    unit: ms
+    rows:
+      - label: Wait for nobody
+        parts: [{ text: " ", size: 0.25 }]
+      - label: Wait for one follower, the near one
+        parts: [{ text: " ", size: 2.25 }]
+      - label: Wait for both, also the one in Hyderabad
+        parts: [{ text: "two trips to another city", size: 26.25 }]
+    note: "Each send takes two trips over the network: ask for the length, then add the orders."
