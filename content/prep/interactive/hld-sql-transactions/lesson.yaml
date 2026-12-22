@@ -1,0 +1,138 @@
+# Interactive version of the SQL transactions guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-sql-transactions
+minutes: 55
+skip: "Already know lost updates, write skew and isolation levels? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: one-statement
+    kind: code
+    title: Check and take in one step
+    goal: Give out exactly 1,000 coupons, however many people tap at once.
+    tasks:
+      - id: never-too-many
+        title: Let the database decide
+        body: |
+          `redeem(db, customer)` returns `True` if the customer gets a coupon. The code in the editor reads the number, decides in Python, and writes. In between, someone else can come.
+
+          Replace the reading and the `if` with **one** statement that does both: it adds 1 to `used`, but only while `used < cap`. Then look at how many rows it changed.
+        hints:
+          - "`taken = db.execute(\"UPDATE coupon SET used = used + 1 WHERE used < cap\")`"
+          - "`taken.rowcount` is 1 if you got a coupon, and 0 if there are none left. For 0, return `False`."
+        tests: [test_someone_comes_in_between, test_sold_out]
+      - id: once-each
+        title: One for each customer
+        body: |
+          The table `redemptions` has `customer` as its primary key. So a second row for the same customer is an `sqlite3.IntegrityError`.
+
+          1. Put both statements into **one transaction**, with `with db:`. If the second fails, the first is undone, too.
+          2. Catch the error, and return `False`.
+        hints:
+          - "`with db:` begins a transaction. It commits at the end, and it rolls back if there's an error."
+          - "The `try` goes **around** the `with`. Inside, the `with` wouldn't see the error and wouldn't roll back."
+        tests: [test_two_phones, test_the_count_is_right]
+    words:
+      - { term: Transaction, meaning: "Several statements that happen all together or not at all." }
+      - { term: Constraint, meaning: "A rule the database checks at every write, such as \"each customer only once\"." }
+      - { term: Lost update, meaning: "Two people read the same number, both change it, and one change disappears." }
+    after: |
+      You wrote no lock and no clever Python. **The database makes the decision**, in the one place that all 13 servers share.
+
+      The order to think in, when two people want the same thing:
+
+      1. Can **one statement** check and change it? Then you're done.
+      2. Can a **constraint** forbid the bad case?
+      3. Only then think about locks and isolation levels. That's the next step.
+
+  - id: which-tool
+    kind: settings
+    title: Which tool for which race?
+    goal: See what isolation levels do for you, and what they cost.
+    settings:
+      controls:
+        - id: check
+          label: How does the code check the limit?
+          options: [[app, "It reads the count, and decides in the app"], [lock, "It locks the row first, then reads and decides (FOR UPDATE)"], [atomic, "One UPDATE that checks and counts"]]
+          start: app
+        - id: level
+          label: Isolation level
+          options: [[rc, "Read committed (PostgreSQL's default)"], [rr, "Repeatable read"], [ser, "Serializable"]]
+          start: rc
+        - id: retry
+          label: If the database stops a transaction
+          options: [["no", "The customer sees an error"], ["yes", "The app tries again"]]
+          start: "no"
+      predict:
+        question: "The app counts the redemptions: 999. So it adds one. You switch from read committed to repeatable read. Is the limit of 1,000 safe now?"
+        options:
+          - text: "Yes, because each transaction sees a fixed picture"
+            why: "That's the problem. Two of them see the same picture with 999. Each adds its own row, and nobody changes the row of the other."
+          - text: "No, two can still both see 999"
+            correct: true
+            why: "This is called write skew. They read the same thing and write different rows, so the database sees no conflict."
+      goals:
+        - { result: extra, atMost: 0, text: "none" }
+        - { result: errors, atMost: 0, text: "none" }
+        - { result: seconds, atMost: 2, text: "within 2 seconds" }
+      done: "The simplest tool won. It holds the row for the shortest time, and it's right even at the default level."
+      field: "When would you choose serializable all the same?"
+      example: |
+        When the rule is about many rows and I can't put it into one statement or one constraint. For example: at least one doctor must be on duty. Two doctors check, both see the other one, and both go home. Then I run this one transaction at serializable. The database stops one of the two, and my code must try it again. I wouldn't switch the whole system, because on busy rows that costs many retries.
+
+  - id: wallet
+    kind: code
+    title: Money with a history
+    goal: Pay from a wallet so that every rupee can be explained.
+    tasks:
+      - id: enough-money
+        title: Never below zero
+        body: |
+          Finish `pay(db, customer, order_id, amount)`. Take the amount out of the wallet, but only if there's enough. Return `True`, or `False` if there isn't.
+
+          The table is `wallets(customer, balance)`. It's the coupon again: one statement.
+        hints:
+          - "`UPDATE wallets SET balance = balance - ? WHERE customer = ? AND balance >= ?`"
+          - "The question marks get their values from a tuple: `(amount, customer, amount)`."
+        tests: [test_pays, test_not_enough]
+      - id: write-it-down
+        title: Write every payment down
+        body: |
+          "Why do I have only ₹180?" So keep a history: for every payment, add a row to `ledger(order_id, customer, amount)`, with the amount as a **negative** number.
+
+          The balance and the history must never disagree, even if the program dies between the two. And `order_id` is the primary key of `ledger`: if the same order comes twice, return `False` and take nothing.
+        hints:
+          - "Both statements go into one `with db:`."
+          - "`INSERT INTO ledger VALUES (?, ?, ?)` with `(order_id, customer, -amount)`."
+          - "Catch only `sqlite3.IntegrityError`. Any other error should come out of the function."
+        tests: [test_history_matches, test_same_order_twice, test_crash_in_between]
+    after: |
+      The ledger is the truth, and the balance is only a quick way to read its sum. A job at night can compare the two, and support can answer every question.
+
+      Did you notice the primary key? With it, the same order can't be paid twice. It's the idempotency key from the last lesson, made of nothing but a table.
+
+      One rule for later: never call another company **inside** a transaction. You'd hold your locks for as long as they need.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "We gave out a coupon for the first 1,000 orders, one for each customer. In the morning we found 1,137 of them, and some people had two. How did it happen, and how do you fix it?"
+      minutes: 2
+      points:
+        - "I explained the race: two requests read the same count before either of them writes."
+        - "I said why a lock in the memory of one server doesn't help."
+        - "I let the database check and count in one statement."
+        - "I used a unique constraint for one coupon per customer."
+        - "I put both into one transaction and said why."
+        - "I said something about the isolation level: which one, and what it doesn't protect."
+        - "I said what happens when thousands want the same row."
+      example: |
+        It's a race. The code reads the count, decides in the app, and then writes. At 8 p.m. thousands do that in the same second. Two of them read 999, both think there's one left, and both write. With two phones, the same customer does the same thing to the second rule.
+
+        A lock in the server's memory doesn't help, because we have 13 servers. The decision has to be in the one place they share, and that's the database.
+
+        So I keep a counter row with a limit. One UPDATE adds 1 where used is less than the cap. If it changes one row, you have a coupon. If it changes none, they're gone. The redemptions table has a unique key on code and customer, so a second one is refused. Both statements are in one transaction. If the second fails, the count goes back.
+
+        That works at PostgreSQL's default level, read committed. Repeatable read alone wouldn't have fixed the old code, because two transactions can still both see 999.
+
+        The counter is now a busy row. If each checkout holds it for a millisecond, that's about 1,000 a second, and that's enough for 1,000 coupons. For a million coupons I'd split the counter into several rows.

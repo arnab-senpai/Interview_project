@@ -1,0 +1,184 @@
+# Interactive version of the retries and idempotency guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-retries-idempotency
+minutes: 55
+skip: "Already know timeouts, idempotency keys and circuit breakers? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: slow-provider
+    kind: settings
+    title: When the payment company is slow
+    goal: Keep the whole app alive while one partner has a bad evening.
+    settings:
+      controls:
+        - id: timeout
+          label: Wait for an answer for at most
+          options: [["none", "no limit"], ["10", "10 seconds"], ["2", "2 seconds"], ["0.3", "0.3 seconds"]]
+          start: "none"
+        - id: retry
+          label: If there's no answer
+          options: [[never, "give up"], [three, "try 3 more times, at once"], [once, "wait a random moment, then try once more"]]
+          start: three
+        - id: pool
+          label: Payments may use
+          options: [[all, "all 200 workers"], [own, "at most 40 workers of their own"]]
+          start: all
+      predict:
+        question: "Payments need 30 seconds instead of 0.3. There are only 21 payments a second. Why can't customers see their carts any more?"
+        options:
+          - text: "The cart needs the payment company too"
+            why: "It doesn't. A cart is only a page from Thali's own database."
+          - text: "All workers are busy waiting for payments"
+            correct: true
+            why: "21 payments a second, 30 seconds each: that's work for 630 workers. There are 200. So nobody is left for the carts."
+          - text: "The database is overloaded"
+            why: "The database is bored. Hardly any request gets that far."
+      goals:
+        - { result: busy, atMost: 180, text: "at most 180 of 200" }
+        - { result: wait, atMost: 6, text: "at most 6 seconds" }
+        - { result: normal, atMost: 1, text: "at most 1%" }
+      done: "Payments are still slow, but everything else works. And on a normal evening, small hiccups are repaired without anybody noticing."
+      field: "How did you choose the time limit? And why not try three times?"
+      example: |
+        A payment normally takes 0.3 seconds, and a few take longer. Two seconds lets almost all good payments through. Three more tries at once would mean four times the traffic for a company that's already in trouble, and four times the waiting for our workers. One more try after a random moment repairs a short hiccup. And payments get their own 40 workers, so they can never take all of them.
+
+  - id: one-key-one-charge
+    kind: code
+    title: Charge only once
+    goal: Make a second tap on "Pay" harmless.
+    tasks:
+      - id: same-key
+        title: Same key, same answer
+        body: |
+          The app makes up a random **key** when the payment page opens, and sends it with every try. Finish `pay(key, amount)`:
+
+          1. If there's already an answer for this key, return that answer. Don't charge again.
+          2. If not, call `self.bank.charge(amount)`, keep its answer under the key, and return it.
+        hints:
+          - "`if key in self.answers: return self.answers[key]`"
+        tests: [test_two_taps_one_charge, test_two_keys_two_charges]
+      - id: claim-first
+        title: Two taps at nearly the same time
+        body: |
+          The bank takes a second. If the second tap comes **while** the first is still at the bank, there's no answer yet, and your code charges twice.
+
+          So write the key down **before** you call the bank, for example with the value `"running"`. A tap that finds `"running"` gets the text `"try again in a moment"`.
+        hints:
+          - "`self.answers[key] = \"running\"` comes before the call to the bank."
+          - "First check for `\"running\"`, and only then return the stored answer."
+        tests: [test_second_tap_while_running]
+      - id: other-amount
+        title: The same key with another amount
+        body: |
+          If a key comes back with a **different amount**, that's no second try. It's a mistake in the app. Raise a `ValueError`, and don't charge.
+        hints:
+          - "Keep the amount next to the answer, for example in a second dict: `self.amounts[key] = amount`."
+        tests: [test_other_amount]
+    watch:
+      picture: { kind: calls, caller: phone }
+      cases:
+        - label: Two taps on Pay
+          run: |
+            payments = Payments(Bank())
+            payments.pay("k7", 420)
+            payments.pay("k7", 420)
+    words:
+      - { term: Idempotent, meaning: "Doing it twice has the same effect as doing it once." }
+      - { term: Idempotency key, meaning: "A name for what the customer wants to do. All tries of the same wish carry the same key." }
+    after: |
+      Three questions that interviewers ask next:
+
+      - **Who makes the key?** The app, once for each wish to pay. A new key for each try would protect nothing.
+      - **Where does it live?** Not in the memory of one server, as here. Put it into a database table where the key is unique. Then the database decides who was first.
+      - **What if we crash right after "running"?** Let the mark expire after a minute or so, and send the same key to the bank, too. Then even a second call is harmless.
+
+  - id: circuit-breaker
+    kind: code
+    title: Stop calling for a while
+    goal: Give a broken partner some peace, and your customers a quick answer.
+    tasks:
+      - id: open-it
+        title: Five failures, and it opens
+        body: |
+          The program asks `allow(now)` before each call, and calls `record(ok, now)` afterwards.
+
+          1. In `record`: after a failure, count one more. At **five in a row**, set `self.opened_at = now`. After a success, set the count to 0 and `self.opened_at = None`.
+          2. In `allow`: if the breaker isn't open, return `True`. If it is, return `False`.
+        hints:
+          - "The breaker is open when `self.opened_at is not None`."
+        tests: [test_opens_after_five, test_success_resets]
+      - id: try-one
+        title: After 15 seconds, one test
+        body: |
+          An open breaker must find out when things are good again. When 15 seconds have passed, `allow` lets **one** call through as a test. Everyone else still gets `False`.
+
+          If the test works, `record` closes the breaker. If it fails, wait another 15 seconds.
+        hints:
+          - "When 15 seconds have passed, set `self.opened_at = now` and return `True`. So the next one has to wait for 15 seconds again."
+          - "For a failed test, `record` only has to set `opened_at` again. The count is still 5 or more."
+        tests: [test_one_test_call, test_closes_again, test_failed_test_waits_again]
+    watch:
+      picture: { kind: calls, caller: checkout }
+      cases:
+        - label: Five failures, a refusal, a test that works
+          run: |
+            breaker = Breaker()
+            for now in range(5):
+                breaker.record(False, now)
+            breaker.allow(6)
+            breaker.allow(20)
+            breaker.record(True, 20)
+            breaker.allow(21)
+    after: |
+      In one minute of outage, 21 payments a second means 1,260 customers who each wait for two seconds and then get an error. With the breaker, only a handful of calls go out. Everyone else reads at once: "Card payments don't work right now. Pay by cash?"
+
+      A timeout protects you from **one** slow call. A breaker protects you from the **next thousand**.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "Last night our payment company was slow. The whole app went down, and some customers were charged twice. What went wrong, and what do you change?"
+      minutes: 2
+      points:
+        - "I explained why everything went down: the workers were all waiting."
+        - "I set a time limit for the call and said how I chose the number."
+        - "I separated payments from the rest, with their own workers."
+        - "I limited the retries: few, with a random pause, and only in one place."
+        - "I said that a timeout doesn't tell you whether the money was taken."
+        - "I used an idempotency key and said who makes it."
+        - "I said what the customer sees while payments are down."
+      example: |
+        Two different things went wrong.
+
+        First, the outage. Every payment kept a worker busy for 30 seconds. With 21 payments a second that's more than 600 workers, and we have 200. So carts and tracking died too. I'd set a time limit of two seconds, because a payment normally takes 0.3. I'd give payments their own small group of workers, so they can't take all of them. And a circuit breaker stops calling after five failures in a row, tests again every 15 seconds, and meanwhile the app offers cash.
+
+        Second, the double charges. A timeout doesn't mean "failed". It means "we don't know". The customer tapped again, and that was a new payment for us. So the app makes a random key when the payment page opens and sends it with every try. The server writes the key into a table where it must be unique, before it calls the bank. A second try finds the key and gets the first answer. We send the same key to the bank.
+
+        I'd retry once at most, after a random pause, and in one layer only. And every night a job compares our payments with the bank's list, because some cases stay unknown.
+
+examples:
+  - id: light-switch
+    title: Two kinds of light switch
+    picture: { kind: calls, caller: guest }
+    code: |
+      class Lamp:
+          def __init__(self):
+              self.on = False
+
+          def press(self):
+              self.on = not self.on
+              return "pressed"
+
+          def switch_on(self):
+              self.on = True
+              return "light is on"
+    run: |
+      lamp = Lamp()
+      lamp.press()
+      lamp.press()
+      lamp.switch_on()
+      lamp.switch_on()
+    says:
+      'return "pressed"': "Look at `on`. A second press doesn't repeat the first one. It **undoes** it. So if you aren't sure whether it worked, you'd better not press again."
+      'return "light is on"': "Say it once or ten times, and the lamp is on. **This one is safe to repeat.**"
