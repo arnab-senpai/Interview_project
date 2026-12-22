@@ -121,7 +121,7 @@ assert few == {500: 0, 100: 0}                       # 700 left the machine for 
 
 The fix is to **plan first, then move notes**. The chain works out how many of each note it would use, without touching any. Only a plan that covers the whole amount is carried out.
 
-Taking the biggest note first is always right for Indian notes (and most real currencies), because each note is worth at least twice the next one down. With odd coins like 1, 3 and 4, greedy can fail (6 is 3 + 3, but greedy tries 4 + 1 + 1), and you'd need the dynamic programming from week 8. Saying this shows you know when greedy is safe.
+Taking the biggest note first gives the fewest notes while every kind is there, because Indian notes were chosen that way. In a machine that is running low, it can fail. With one 500, three 200s and no 100s, a customer wants 600: greedy takes the 500, is stuck with 100 left, and says no, although 200 + 200 + 200 would work. If the interviewer cares, try one big note fewer and plan the rest again (the interactive lesson builds that). Otherwise name the limit: the machine refuses an amount it could have paid, but it never pays a wrong one.
 
 ## Change request 3: "never charge for cash that didn't come out"
 
@@ -375,7 +375,7 @@ Both orders work if every failure is handled, but the cheap local check first sa
 ? Is State overkill for three modes?
 With three modes and five buttons, an `if` in each method is fifteen places to get right, and the cost of one mistake is cash without a PIN. That is exactly when State earns its place. For an order lifecycle with no behaviour per mode, an enum would do.
 ? Why is greedy correct for notes but not for all coins?
-Greedy is correct when each denomination is "big enough" relative to the smaller ones, which holds for 2000, 500, 200 and 100. With 1, 3 and 4, it isn't: greedy pays 6 as 4 + 1 + 1 (three coins) instead of 3 + 3 (two). Real currencies are designed so greedy works.
+Notes of 2000, 500, 200 and 100 were chosen so that greedy works, as long as the machine still has every kind (without 100s, greedy can't pay 600 from one 500 and three 200s). With 1, 3 and 4, it isn't: greedy pays 6 as 4 + 1 + 1 (three coins) instead of 3 + 3 (two). Real currencies are designed so greedy works.
 ? What happens to a hold if the ATM loses power?
 The hold stays at the bank, and the ATM's journal (on disk) shows how far it got. Reconciliation commits the hold if the journal shows the cash came out, and releases it otherwise, after a timeout.
 ? How does library management fit?
@@ -485,7 +485,7 @@ assert isinstance(book.state, OnLoan) and book.state.member == "ravi"
 
 **Classes:** `ATM` context; `State` (`Idle`, `CardInserted`, `Authenticated`); `CashDispenser` as a chain of `NoteSlot`s that plans before moving notes; `Bank` interface with hold, commit, release; a journal.
 
-**Say out loud:** State so the default is "refuse"; greedy notes are safe for canonical currencies, DP otherwise; plan, hold, dispense, commit or release; reconciliation from the journal after a network drop; limits that span machines live at the bank.
+**Say out loud:** State so the default is "refuse"; greedy notes are safe while no kind has run out, otherwise try one big note fewer; plan, hold, dispense, commit or release; reconciliation from the journal after a network drop; limits that span machines live at the bank.
 
 ### Extensions to rehearse
 

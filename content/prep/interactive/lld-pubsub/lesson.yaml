@@ -1,0 +1,172 @@
+# Interactive version of the pub/sub guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-pubsub
+minutes: 65
+skip: "Already designed a pub/sub system? Go straight to the last step, build the group chat without help, and come back only for what you missed."
+
+steps:
+  - id: own-bookmark
+    kind: code
+    title: Everybody reads at their own speed
+    goal: Send a message to all, without waiting for the slowest.
+    tasks:
+      - id: publish
+        title: Nothing is taken away
+        body: |
+          In the editor, a reader takes the message off the list. The others never see it.
+
+          1. `publish(text)` puts the message at the end of `self.log` and returns its number. The first one has number 0.
+          2. `read(number)` returns the message with this number, or `None` if it doesn't exist yet. The list stays as it is.
+        hints:
+          - "The number is the length of the list **before** you append."
+        tests: [test_numbers, test_reading_takes_nothing_away]
+      - id: position
+        title: The bookmark
+        body: |
+          Each reader has its own `self.position`: the number of the message that it reads **next**.
+
+          1. A new reader starts at the end. It hears only what comes after it joined.
+          2. `step()` reads one message, hands it to `self.handler`, and moves the bookmark on by one. It returns `True`. If there's nothing new, it returns `False`.
+        hints:
+          - "`self.position = len(topic.log)` in `__init__`."
+          - "`text = self.topic.read(self.position)` and then look if it's `None`."
+        tests: [test_both_get_everything, test_own_speed, test_starts_now]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: One quick reader, and one slow one
+          run: |
+            topic = Topic()
+            app = Reader(topic, lambda text: None)
+            report = Reader(topic, lambda text: None)
+            topic.publish("KA-01 in")
+            topic.publish("KA-02 in")
+            app.step()
+            app.step()
+            report.step()
+    after: |
+      In a real program, each reader has a **thread** of its own that calls `step()` again and again. If it returns `False`, the thread sleeps until the next `publish` wakes it. In Python, that's a `Condition`. Don't let it ask in a circle: that keeps a whole processor busy with nothing.
+
+      Several gates publish at the same time? "Take the length, then append" is two steps. So one lock belongs around them, inside `Topic`.
+
+      A list from which nobody takes anything, and a bookmark for each reader: **Kafka** is built around exactly this idea.
+
+  - id: bad-message
+    kind: code
+    title: The message that always fails
+    goal: Lose no message because of an error, and don't get stuck on one, either.
+    tasks:
+      - id: work-first
+        title: Work first, then the bookmark
+        body: |
+          The code in the editor moves the bookmark **before** the work. If the handler raises an error, the message is gone.
+
+          Change `step()`: the bookmark moves only after the handler is done. If it raises an `Exception`, catch it and leave the bookmark where it is. The next `step()` tries the same message again. Return `True` in both cases.
+        hints:
+          - "`try:` around `self.handler(text)`, and in the `except Exception:` block for now just `return True`."
+        tests: [test_try_again]
+      - id: put-aside
+        title: Three tries
+        body: |
+          Some messages never work. Count in `self.tries` how often the current one has failed. After the **third** time, put it into `self.dead`, and go on with the next.
+        hints:
+          - "Don't forget to set `self.tries` back to 0, both after a success and after putting one aside."
+        tests: [test_put_aside, test_count_starts_again]
+      - id: rewind
+        title: Once more from the start
+        body: |
+          `rewind(number)` sets the bookmark back, so that a reader hears the messages again. That's one line.
+
+          But what if it's called **while** the handler is working? Then the bookmark must not be moved on from the new place. Remember before the work where it stood, and move it only if it's still there afterwards.
+        hints:
+          - "`at = self.position` before the handler, and later `if self.position == at: self.position = at + 1`."
+        tests: [test_rewind, test_rewind_during_work]
+    after: |
+      Work first, then the bookmark: this way each message arrives **at least once**. If the program dies between the two, it comes a second time. The other way round, it arrives **at most once**, and may be lost.
+
+      "Exactly once" isn't something that delivery can promise. But the **handler** can make sure that a second time does no harm. For example, it remembers the numbers of the messages that it has done.
+
+  - id: log-is-full
+    kind: code
+    title: The list can't grow forever
+    goal: Throw old messages away, without mixing up the bookmarks.
+    tasks:
+      - id: keep
+        title: Only the last ones
+        body: |
+          `Topic(keep)` should hold at most `keep` messages. When there are more, the oldest goes.
+
+          But the **numbers stay**. Message 57 is number 57, even if the first 50 are gone. So remember in `self.first` which number the oldest one in the list has.
+        hints:
+          - "In `publish`: after appending, `if len(self.log) > self.keep:` take away the first one, and add 1 to `self.first`."
+          - "Message `number` now stands at `self.log[number - self.first]`."
+          - "The next number is `self.first + len(self.log)`. That's `end()`."
+        tests: [test_numbers_stay, test_only_the_last]
+      - id: missed
+        title: Too slow
+        body: |
+          A reader was away for so long that its next message is gone. Then it should go on with the oldest one that's **still there**, and count in `self.missed` how many it has missed.
+        hints:
+          - "At the start of `step()`: `if self.position < self.topic.first:`"
+          - "`self.missed += self.topic.first - self.position`, and then move the bookmark there."
+        tests: [test_jumps_ahead, test_nothing_missed]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: Room for two, and a reader who sleeps
+          run: |
+            topic = Topic(keep=2)
+            report = Reader(topic, lambda text: None)
+            for text in ["one", "two", "three"]:
+                topic.publish(text)
+            report.step()
+            report.step()
+    after: |
+      Somebody who's too slow will lose something. You can't avoid it if the space is limited. But you can **say** it: `missed` is a number that somebody can look at, and sound an alarm.
+
+      The interviewer may ask: "And if a message should go to only **one** of three workers?" Then the three share **one** bookmark. That's called a consumer group. Two groups have two bookmarks, so each group gets everything once.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: The same kind of problem in another place, without help.
+    minutes: 35
+    plan: "Before you code, say it in three or four sentences: what is stored once for the whole chat, what for each person, what happens to the numbers when old messages go, and what counts as unread?"
+    after: |
+      **One good way to say it:** "There's one list of messages for the whole chat, and for each person one number: the next message that they haven't seen. Old messages go, but numbers stay, because I remember the number of the first one. Unread are the messages from the bookmark to the end, without their own and without deleted ones. Deleting leaves an empty place, so that no number moves."
+
+      Perhaps you had a list of unread messages for each person. That works with five people. In a group of 1,000, each message would be stored a thousand times. **Store the message once, and a number for each reader**, that's the whole idea of this lesson.
+
+examples:
+  - id: noticeboard
+    title: A notice board in the hall
+    picture: { kind: calls, caller: caretaker }
+    code: |
+      class Board:
+          def __init__(self):
+              self.notes = []
+
+          def pin(self, note):
+              self.notes.append(note)
+
+      class Tenant:
+          def __init__(self, name):
+              self.name = name
+              self.seen = 0
+
+          def walk_past(self, board):
+              new = board.notes[self.seen:]
+              self.seen = len(board.notes)
+              return new
+    run: |
+      board = Board()
+      asha = Tenant("asha")
+      ravi = Tenant("ravi")
+      board.pin("water off at 9")
+      asha.walk_past(board)
+      board.pin("lift broken")
+      asha.walk_past(board)
+      ravi.walk_past(board)
+    says:
+      "self.notes.append(note)": "The note is pinned up once, however many tenants there are."
+      "self.seen = len(board.notes)": "Nobody takes the note down. The tenant only remembers how far they've read."
+      "return new": "Each tenant gets what's new **for them**. Ravi comes by later and still sees both."

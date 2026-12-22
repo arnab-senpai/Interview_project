@@ -1,0 +1,170 @@
+# Interactive version of the food delivery guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-food-delivery
+minutes: 75
+skip: "Already designed something like this? Go straight to the last step, build the bike workshop without help, and come back only for what you missed."
+
+steps:
+  - id: who-may
+    kind: code
+    title: Who may do what, and when?
+    goal: Make it impossible for an order to go through the wrong door.
+    tasks:
+      - id: table
+        title: The rules as a table
+        body: |
+          `MOVES` says who may move an order from where to where. Two lines are there as an example. Complete it from the table on the left: seven moves in all, and two of them can be made by two people.
+
+          Then finish `move(to, who)`: if it isn't in the table, raise a `NotAllowed`. If it is, change `self.status`.
+        hints:
+          - "The key is a pair: `(\"placed\", \"accepted\")`. The value is a set of those who may do it."
+          - "`if who not in MOVES.get((self.status, to), set()):`"
+        tests: [test_the_normal_way, test_no_shortcut, test_wrong_person, test_cancel]
+      - id: history
+        title: Who was it?
+        body: |
+          A customer complains: "I never cancelled that!" So write each move into `self.history`, as a pair `(status, who)`. The first entry is there already.
+        hints:
+          - "Only after the check. A move that was refused didn't happen."
+        tests: [test_history]
+    watch:
+      picture: { kind: calls, caller: apps }
+      cases:
+        - label: Too late to cancel
+          run: |
+            order = Order("asha")
+            order.move("accepted", "restaurant")
+            order.move("cooking", "restaurant")
+            try:
+                order.move("cancelled", "customer")
+            except NotAllowed:
+                pass
+            order.move("ready", "restaurant")
+    after: |
+      In the cash machine, each state was a class of its own, because each one **did** something different. Here, the states differ only in **what comes next**. A table is enough for that, and everybody can read it, even the person from the business side.
+
+      That's a good sentence for the interview: "I take classes when states behave differently, and a table when only the moves differ."
+
+  - id: riders
+    kind: code
+    title: Who brings it?
+    goal: Give each order one rider, and each rider one order.
+    tasks:
+      - id: nearest
+        title: The nearest free one
+        body: |
+          Finish `assign(order, place)`: among the free riders, take the one who's nearest to `place`. Remember in `self.busy` which order this rider has, and return the name.
+
+          `distance(a, b)` is ready. If nobody is free, return `None` for now.
+        hints:
+          - "`free = [name for name in self.places if name not in self.busy]`"
+          - "`min(free, key=lambda name: distance(self.places[name], place))`"
+        tests: [test_nearest, test_one_order_each, test_nobody_free]
+      - id: waiting
+        title: Then you wait
+        body: |
+          It's Friday evening, and all riders are on the road. An order must not simply be forgotten.
+
+          1. In `assign`: if nobody is free, put `(order, place)` at the end of `self.waiting`.
+          2. In `done(name, place)`: the rider has delivered, stands at `place` and is free. If somebody is waiting, this rider gets **the one who has waited longest**, right away.
+
+          `done` returns the new order, or `None`.
+        hints:
+          - "`del self.busy[name]` and `self.places[name] = place`"
+          - "`order, start = self.waiting.pop(0)`, and `self.busy[name] = order`."
+        tests: [test_free_again, test_the_longest_waiting, test_nothing_waiting]
+    watch:
+      picture: { kind: calls, caller: orders }
+      cases:
+        - label: Two orders, and one rider
+          run: |
+            riders = Riders({"ravi": (0, 0)})
+            riders.assign("dosa", (1, 0))
+            riders.assign("pizza", (2, 2))
+            riders.done("ravi", (3, 0))
+            riders.done("ravi", (4, 4))
+    after: |
+      "Choose a free one" and "mark as busy" are two steps. If two restaurants accept at the same moment, both choose Ravi. You know the answer by now: one lock around both, or in a database, "set busy, but only if still free".
+
+      "Always the nearest" is a rule that will change. Perhaps two orders from the same street should go together. So hand the rule in from outside, as you did with the lifts.
+
+  - id: price
+    kind: code
+    title: What does it cost?
+    goal: Add coupons without touching the price.
+    tasks:
+      - id: base
+        title: Food, way and tax
+        body: |
+          Finish `Standard.lines(items, km)`. It returns the bill as a list of pairs `(text, paise)`:
+
+          1. `("food", …)`: the sum of all `(price, count)` in `items`.
+          2. `("delivery", …)`: 2000 paise, and for each **started** kilometre after the second another 1000.
+          3. `("tax", …)`: 5 percent of the food, rounded down.
+        hints:
+          - "`math.ceil(km - 2)` counts started kilometres. But it must not be less than 0."
+          - "`food * 5 // 100`"
+        tests: [test_short_way, test_long_way]
+      - id: coupon
+        title: A coupon around it
+        body: |
+          A `Coupon(inner, percent, most, from_food)` has the same method, `lines(items, km)`. It asks `inner` for the bill and adds **one line**, for example `("coupon", -3000)`.
+
+          - It takes `percent` percent off the food, rounded down, but not more than `most` paise.
+          - If the food costs less than `from_food`, there's no such line.
+        hints:
+          - "`lines = self.inner.lines(items, km)`, and then `food = dict(lines)[\"food\"]`."
+          - "`off = min(food * self.percent // 100, self.most)`"
+        tests: [test_coupon, test_at_most, test_too_little_food, test_coupon_in_a_coupon]
+    watch:
+      picture: { kind: calls, caller: cart }
+      cases:
+        - label: 20 percent off, but at most Rs 30
+          run: |
+            price = Coupon(Standard(), 20, 3000, 10000)
+            price.lines([(12000, 2)], 4)
+    after: |
+      A coupon is a price around a price. This is the **Decorator**: it has the same method, asks the one inside, and adds something. So you can put one around another, and `Standard` never hears of it.
+
+      The bill is a list and not only a sum. The customer wants to see what they pay for, and support wants to see why. Interviewers like to ask: "And how do you explain that amount to somebody on the phone?"
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: The last one. The same kind of problem in another place, without help.
+    minutes: 40
+    plan: "Before you code, say it in three or four sentences: which states does a repair go through, who gets which job, what happens at the moment when a mechanic becomes free, and who has to be told?"
+    after: |
+      **One good way to say it:** "A repair goes from waiting to in work, to ready, to collected, and can be cancelled only while it's waiting. One method changes the status, writes it down and tells the listeners, so nobody can forget it. Work is given out at two moments: when a bike comes in, and when a mechanic becomes free. Both call the same small method, which looks for the oldest repair that this mechanic can do."
+
+      Compare it with your first class in week 1. You now separate what changes from what stays, you bring in the clock and the die from outside, and you ask who holds the lock. **That's the interview.** The rest is practice: take any app on your phone, set the clock to 45 minutes, and design it.
+
+examples:
+  - id: parcel
+    title: A letter on its way
+    picture: { kind: calls, caller: post }
+    code: |
+      NEXT = {
+          "in the box": ["sorted"],
+          "sorted": ["with the postman"],
+          "with the postman": ["delivered", "sorted"],
+      }
+
+      class Letter:
+          def __init__(self):
+              self.where = "in the box"
+
+          def goes(self, to):
+              if to in NEXT.get(self.where, []):
+                  self.where = to
+                  return "yes"
+              return "no"
+    run: |
+      letter = Letter()
+      letter.goes("delivered")
+      letter.goes("sorted")
+      letter.goes("with the postman")
+      letter.goes("sorted")
+    says:
+      "return \"no\"": "From the box straight to the door? That's not in the table, so it can't happen."
+      "self.where = to": "This step is in the table."
+      "return \"yes\"": "Nobody was at home? Then the letter goes back. One more word in the table, and no new `if`."

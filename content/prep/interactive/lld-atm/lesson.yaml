@@ -1,0 +1,188 @@
+# Interactive version of the ATM guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-atm
+minutes: 75
+skip: "Already designed a cash machine? Go straight to the last step, build the fuel pump without help, and come back only for what you missed."
+
+steps:
+  - id: right-notes
+    kind: code
+    title: The right notes
+    goal: Find out whether the machine can pay an amount, before any note moves.
+    tasks:
+      - id: plan-first
+        title: First plan, then pay
+        body: |
+          `plan` in the editor takes notes out of the machine while it's still counting. If it gets stuck halfway, they're gone.
+
+          Change it: work out which notes it would take, and leave `notes` **as it is**. Return them as `{note: how many}`, only with the notes that are used. If it doesn't work, return `None`.
+        hints:
+          - "`count = min(amount // note, notes[note])`: as many as fit, but not more than there are."
+          - "Subtract from `amount`, and never from `notes`. If `amount` is 0 at the end, it worked."
+        tests: [test_large_notes_first, test_machine_stays_the_same, test_impossible]
+      - id: one-less
+        title: One large note fewer
+        body: |
+          There's one 500 note and three 200 notes. Somebody wants 600. The large note first, and then 100 is missing. But 200 + 200 + 200 would work.
+
+          So: if the rest doesn't work out, take **one large note fewer** and try again.
+        hints:
+          - "Let `plan` call itself: the largest note is decided here, and the other kinds by the inner call."
+          - "`largest = max(notes)` and `others = {n: c for n, c in notes.items() if n != largest}`"
+          - "`for count in range(most, -1, -1):` then `rest = plan(others, amount - count * largest)`. If `rest` isn't `None`, you're done."
+          - "Without any notes left, the answer is `{}` for amount 0, and `None` for everything else."
+        tests: [test_without_the_large_note, test_one_large_note_less]
+    after: |
+      Many answers stop at "the largest first". It works as long as the machine is full. But by Sunday evening one kind has run out, and then it says no although the money is there. Point that out yourself. It shows that you've thought about the machine, and not only about the arithmetic.
+
+      There are only four kinds of notes, so trying them out costs nothing.
+
+  - id: what-is-allowed
+    kind: code
+    title: What's allowed now?
+    goal: Let nobody get at the money without a card and a PIN.
+    tasks:
+      - id: pin
+        title: Three tries
+        body: |
+          `CardIn` is the state after somebody has put a card in. Finish `pin(code)`:
+
+          - Right: the next state is `Ready(self.atm)`.
+          - Wrong: count it in `self.wrong`. After the **third** time, the machine keeps the card: `self.atm.keep_card()`.
+        hints:
+          - "`self.atm.bank.check(self.atm.card, code)` is `True` if the PIN is right."
+          - "`self.atm.state = Ready(self.atm)`"
+        tests: [test_right_pin, test_two_wrong_then_right, test_third_wrong_pin]
+      - id: ready
+        title: Ready
+        body: |
+          Write the class `Ready(State)`. Now two things are allowed:
+
+          - `balance()` returns `self.atm.bank.balance(self.atm.card)`.
+          - `cancel()` gives the card back: `self.atm.return_card()`.
+
+          Everything else is refused by `State`, and you don't have to write anything for it.
+        hints:
+          - "Two short methods. Look at how `CardIn` does `cancel`."
+        tests: [test_balance, test_cancel, test_not_allowed]
+    watch:
+      picture: { kind: calls, caller: user }
+      cases:
+        - label: One wrong PIN, then the right one
+          run: |
+            atm = Atm(Bank({"asha": "4711"}))
+            atm.insert("asha")
+            atm.pin("0000")
+            atm.pin("4711")
+            atm.balance()
+    after: |
+      Look at what happens if somebody forgets a case. In a method full of `if`s, a forgotten case is **allowed** by accident. Here it's **refused**, because `State` says no to everything at first. For a machine full of money, that's the right way round.
+
+  - id: money-is-safe
+    kind: code
+    title: The cash jams
+    goal: Nobody pays for money that they didn't get, and nobody gets money without paying.
+    tasks:
+      - id: in-order
+        title: Set aside, pay out, take
+        body: |
+          `withdraw` in the editor takes the money at the bank first. If the notes jam after that, the customer has paid for nothing.
+
+          Change it to three steps:
+
+          1. `hold = self.bank.hold(card, amount)`: the bank sets the money aside. If there isn't enough, it raises a `Refused`, and nothing else happens.
+          2. `self.drawer.pay_out(amount)`: the notes come out. If they jam, it raises a `Jammed`.
+          3. `self.bank.commit(hold)`: now the bank really takes the money. After a jam, call `self.bank.release(hold)` instead, and raise the error again.
+        hints:
+          - "`try:` around `pay_out` only."
+          - "In the `except Jammed:` block, call `release`, and then a bare `raise`."
+        tests: [test_all_goes_well, test_jammed, test_not_enough]
+      - id: no-line
+        title: The line to the bank is dead
+        body: |
+          The notes are out, and just now the line breaks: `commit` raises a `NoLine`. The customer has the money, so this is **no** error for them.
+
+          1. Remember the hold in `self.open`, and return as if all were well.
+          2. `tidy_up()` is called every hour. It tries each hold in `self.open` again. What works is taken off the list, and the rest stays.
+        hints:
+          - "`except NoLine: self.open.append(hold)`"
+          - "In `tidy_up`, go through a copy: `for hold in list(self.open):`"
+        tests: [test_line_breaks, test_tidy_up, test_tidy_up_without_a_line]
+    watch:
+      picture: { kind: calls, caller: user }
+      cases:
+        - label: The notes jam
+          run: |
+            bank = Bank({"asha": 1000})
+            atm = Atm(bank, Drawer(jams=True))
+            try:
+                atm.withdraw("asha", 500)
+            except Jammed:
+                pass
+        - label: All goes well
+          run: |
+            atm = Atm(Bank({"asha": 1000}), Drawer())
+            atm.withdraw("asha", 500)
+    after: |
+      Go through every moment at which something can break, and ask each time: **who has the money now?**
+
+      | It breaks … | The money is |
+      | --- | --- |
+      | before the hold | in the account |
+      | after the hold, before the notes | set aside, and the hold is released |
+      | after the notes, before the commit | paid out, and `tidy_up` finishes it |
+
+      In a real machine, the power can fail, too. So it writes each step into a **journal** on its disk, **before** it does it. After a restart, it reads there where it stopped.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: The same kind of problem in another place, without help.
+    minutes: 35
+    plan: "Before you code, say it in three or four sentences: which states are there, what is allowed in each, in which order do you talk to the bank, and what happens if the line is dead at the worst moment?"
+    after: |
+      **One good way to say it:** "The pump is either free or in use, and that's one attribute, because the two states differ in only one line per method. When a card comes, I hold the largest amount. While fuel flows, I count millilitres and stop where the hold ends. When the nozzle goes back, I commit what was really taken, or release the hold if nothing came. If the line is dead then, I remember what I wanted to say to the bank, and the next customer can drive up."
+
+      Did you write a class for each state? That's fine as well. With two states and three methods, one attribute is shorter. With five states, it isn't. **Say why you chose it**, and both are good answers.
+
+      Hotels, car rentals and petrol stations all do this: they hold more than you'll need, and take what you've really used.
+
+examples:
+  - id: hotel
+    title: A hotel room by phone
+    picture: { kind: calls, caller: guest }
+    code: |
+      class Hotel:
+          def __init__(self):
+              self.pencilled = []
+              self.booked = []
+
+          def pencil_in(self, guest):
+              self.pencilled.append(guest)
+
+          def ink(self, guest):
+              self.pencilled.remove(guest)
+              self.booked.append(guest)
+
+          def rub_out(self, guest):
+              self.pencilled.remove(guest)
+
+      class Agency:
+          def __init__(self, hotel, flights):
+              self.hotel = hotel
+              self.flights = flights
+
+          def book(self, guest):
+              self.hotel.pencil_in(guest)
+              if self.flights > 0:
+                  self.flights -= 1
+                  self.hotel.ink(guest)
+              else:
+                  self.hotel.rub_out(guest)
+    run: |
+      agency = Agency(Hotel(), flights=1)
+      agency.book("asha")
+      agency.book("ravi")
+    says:
+      "self.pencilled.append(guest)": "The room is kept, in pencil. Nobody else gets it, and it isn't booked yet."
+      "self.booked.append(guest)": "There was a seat on the plane, too. Now the name is written in ink."
+      "self.hotel.rub_out(guest)": "No seat left. So the name is rubbed out, and it's as if nothing had happened."

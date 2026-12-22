@@ -7,6 +7,7 @@ and in the learner's browser inside Pyodide (their own code), on top of judge_ha
     record_calls   every method call between objects, with what each object holds
 """
 
+import dis
 import sys
 from collections import deque
 
@@ -238,12 +239,12 @@ def record_calls(script, scope=None):
         elif event == "exception":
             frame.f_trace_lines = True
             broken[id(frame)] = type(arg[1] or arg[0]).__name__ if arg[1] is not None else arg[0].__name__
-        elif event == "line":
-            broken.pop(id(frame), None)  # it went on, so the exception was handled here
         elif event == "return":
             me = stack.pop()
             caller = stack[-1] if stack else ""
             raised = broken.pop(id(frame), None)
+            if raised and dis.opname[code.co_code[frame.f_lasti]].startswith(("RETURN", "YIELD")):
+                raised = None  # the exception was handled here; a bare raise has no event of its own
             if code.co_name == "__init__":
                 return tracer
             if raised:

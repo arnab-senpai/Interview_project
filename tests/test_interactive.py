@@ -231,3 +231,32 @@ def test_an_object_can_say_how_it_is_shown():
         shown = property(lambda self: "asha (paid)")
 
     assert replay._plain({"C1": Hold(), "C2": object()}) == {"C1": "asha (paid)", "C2": "object"}
+
+
+def test_an_error_that_is_caught_and_raised_again_shows_as_raised():
+    code = """
+class Drawer:
+    def pay(self):
+        raise OSError("jam")
+
+class Atm:
+    def __init__(self, drawer):
+        self.drawer = drawer
+
+    def careful(self):
+        try:
+            self.drawer.pay()
+        except OSError:
+            self.note = "jam"
+            raise
+
+    def calm(self):
+        try:
+            self.drawer.pay()
+        except OSError:
+            return "sorry"
+"""
+    run = "atm = Atm(Drawer())\natm.calm()\ntry:\n    atm.careful()\nexcept OSError:\n    pass"
+    out = judge_harness.call([RECORDER], code, "record_calls", [run])["value"]
+    ends = [(e["kind"], e["from"], e["text"]) for e in out["events"] if e["kind"] != "call"]
+    assert ends == [("raise", "Drawer", "OSError"), ("return", "Atm", "'sorry'"), ("raise", "Drawer", "OSError"), ("raise", "Atm", "OSError")]
