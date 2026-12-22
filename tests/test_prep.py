@@ -431,7 +431,7 @@ def test_recognition_drill_scores_and_ticks_its_task(client: TestClient) -> None
 
 
 def test_mock_run_self_and_peer_scores_set_task_confidence(client: TestClient) -> None:
-    h, _ = _signup(client, "mocker")
+    h, uid = _signup(client, "mocker")
     client.put("/api/prep/plan", headers=h, json={"startDate": _this_monday().isoformat()})
     client.post("/api/prep/problems/3sum/attempts", headers=h, json={"minutes": 30, "result": "clean"})
     m = client.get("/api/prep/mocks/mock-1", headers=h).json()
@@ -441,7 +441,11 @@ def test_mock_run_self_and_peer_scores_set_task_confidence(client: TestClient) -
     dsa = run["rounds"][0]
     assert dsa["problem"]["difficulty"] == "medium" and dsa["problem"]["id"] != "3sum"
     content = load_prep()
-    assert content.dsa.patterns[[p.id for p in content.dsa.patterns].index(dsa["problem"]["patternId"])].week <= 5
+    # The pool is the patterns the plan has reached by the mock's own day (week 6, so some week-6 patterns count).
+    plan = prep.get_plan(uid)
+    reached = prep.patterns_met(plan, prep.item_date(plan, "w6-mock1"), at_least=prep.MIN_DRILL_PATTERNS)
+    assert dsa["problem"]["patternId"] in reached
+    assert content.dsa.patterns[[p.id for p in content.dsa.patterns].index(dsa["problem"]["patternId"])].week <= 6
     assert len(dsa["rubric"]) == 4 and run["shareToken"] and run["score"]["confidence"] is None
 
     dims = {d["id"]: 3 for d in dsa["rubric"]}
