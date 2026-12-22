@@ -29,15 +29,15 @@ weeks:
       - day: 1
         title: "Baseline day: see where you stand"
         level: warmup
-        note: "Do both baselines cold, before any reading: they are the yardstick for week 12. Then two easy hash problems to end on a win."
-        tasks: [w1-baseline-code, w1-baseline-design]
-        problems: [contains-duplicate, valid-anagram]
+        note: "Do both baselines cold, before any reading: they are the yardstick for week 12. Then the Python page, whose cost table and traps save you points all plan, and one easy problem to end on a win."
+        tasks: [w1-baseline-code, w1-baseline-design, w1-dsa-big-o, w2-dsa-python, w1-dsa-first]
+        problems: [contains-duplicate]
       - day: 2
         title: "Hashing and the four OOP pillars"
         level: warmup
         note: "Two Sum is the problem that teaches 'store what you have seen'. OOP pillars are the vocabulary every LLD round assumes."
         tasks: [w1-lld-oop]
-        problems: [two-sum, valid-palindrome]
+        problems: [valid-anagram, two-sum, valid-palindrome]
       - day: 3
         title: "Grouping with a key; how a design round runs"
         level: core
@@ -75,16 +75,16 @@ weeks:
         tasks: [w2-lld-solid]
         problems: [valid-parentheses]
       - day: 2
-        title: "Python toolbox; first sliding windows; DNS and CDN"
+        title: "First sliding windows; DNS and CDN"
         level: warmup
-        note: "Start with the Python page: the cost table and the traps save you points all plan. Buy-and-sell is a window of size 'so far'; the next one makes the window shrink. The request path starts at DNS."
-        tasks: [w2-dsa-python, w2-hld-dns-cdn]
+        note: "Buy-and-sell is a window of size 'so far'; the next one makes the window shrink. The request path starts at DNS."
+        tasks: [w2-hld-dns-cdn]
         problems: [best-time-to-buy-and-sell-stock, longest-substring-without-repeating-characters]
       - day: 3
         title: "Stacks that remember; how the browser talks to you"
         level: core
-        note: "Min Stack is a design question in disguise: keep extra state per entry. Then polling, SSE and WebSockets."
-        tasks: [w2-hld-transport]
+        note: "Min Stack is a design question in disguise: keep extra state per entry. Then polling, SSE and WebSockets, and a short lesson on recursion, which the weekend's problems need."
+        tasks: [w2-hld-transport, w3-dsa-recursion]
         problems: [min-stack, evaluate-reverse-polish-notation]
       - day: 4
         title: "Windows with a rule; your first LLD problem"
@@ -112,10 +112,10 @@ weeks:
   - week: 3
     days:
       - day: 1
-        title: "Recursion; halving the range; creational patterns"
+        title: "Halving the range; creational patterns"
         level: warmup
-        note: "Write binary search once with one loop invariant and reuse it all week. Read the recursion page first, then reverse a list on paper both ways before you code it."
-        tasks: [w3-dsa-recursion, w3-lld-creational]
+        note: "Write binary search once with one loop invariant and reuse it all week. Reverse a list on paper before you code it, with a loop and with last week's recursion."
+        tasks: [w3-lld-creational]
         problems: [binary-search, reverse-linked-list]
       - day: 2
         title: "Running totals; pointer moves; Strategy and Observer"

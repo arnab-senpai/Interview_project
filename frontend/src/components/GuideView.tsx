@@ -543,7 +543,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
         </div>
       </div>
       <div className="learn-kicker">
-        {TRACK_LABEL[guide.track]} · {guide.read ? SHELF_TYPES[guide.read.type].label : KIND_LABEL[guide.kind]}
+        {TRACK_LABEL[guide.track]} · {guide.read ? SHELF_TYPES[guide.read.type].label : guide.kind === "primer" && !guide.patternId ? "Foundations" : KIND_LABEL[guide.kind]}
         <span className="prep-dates">
           <Clock size={12} aria-hidden />{" "}
           {guide.read
