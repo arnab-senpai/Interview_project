@@ -18,7 +18,8 @@ const BASE = new URL("/pyodide/", self.location.origin).href;
 
 async function ensure(harness: string): Promise<PyodideLike> {
   if (!pyodide) {
-    const mod = await import(/* @vite-ignore */ `${BASE}pyodide.mjs`);
+    // The query skips copies that browsers cached while Windows servers sent this file as plain text.
+    const mod = await import(/* @vite-ignore */ `${BASE}pyodide.mjs?v=2`);
     pyodide = (await mod.loadPyodide({ indexURL: BASE })) as PyodideLike;
   }
   if (!harnessReady) {
