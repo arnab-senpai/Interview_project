@@ -176,6 +176,46 @@ def test_the_decision_table_shows_the_trade() -> None:
     assert often[0] < some[0] < never[0] and often[1] < some[1] < never[1] and never[2] < some[2]
 
 
+def _rollout(code: str, sprint: int = 3) -> dict:
+    return _rig(MODULES["change-it-safely"], code, "break_it", sprint)
+
+
+def test_the_rollout_gets_one_goal_at_a_time() -> None:
+    # no failed requests, short waits, every row has the exact amount, no row has the old field
+    m = MODULES["change-it-safely"]
+    assert _goals(_rollout(m.ticket.code, 1)) == [False] * 4
+    assert [_goals(_rollout(s.answer, n)) for n, s in enumerate(m.sprints, 1)] == [
+        [True, False, False, False], [True, True, True, False], [True] * 4]
+    all_at_once = _rollout(m.sprints[1].start, 2)
+    assert _goals(all_at_once) == [False] * 4 and all_at_once["goals"]["rows"][1]["value"].startswith("10.")
+
+
+@pytest.mark.parametrize("old, new, title", [
+    ('row["paise"] // 100 != row["amount"]', "False", "went wrong"),    # misses a change by version 1
+    ("if 1 in self.table.versions:", "if False:", "went wrong"),         # forgets the last server
+    ("if row != self.with_paise(row, self.paise_in(row)):", "if False:", "Finance's report"),  # doesn't look at the rows
+])
+def test_leaving_out_one_part_of_the_change_is_caught(old: str, new: str, title: str) -> None:
+    code = MODULES["change-it-safely"].sprints[2].answer
+    assert old in code
+    report = _rollout(code.replace(old, new))
+    assert not report["done"] and title in report["title"], report["title"]
+
+
+def test_a_rewrite_that_never_ends_is_stopped() -> None:
+    m = MODULES["change-it-safely"]
+    code = m.sprints[1].answer.replace("self.table.place = numbers[-1] if numbers else 0", "pass")
+    out = call([m.kit, m.rig], code, "break_it", ["@Orders", 2])
+    assert not out["ok"] and "didn't move" in out["error"]["message"]
+
+
+def test_small_batches_wait_less_and_take_longer() -> None:
+    m = MODULES["change-it-safely"]
+    rows = _rig(m, m.sprints[2].answer, "settings", m.decide.settings)["rows"]
+    assert [r[1] for r in rows] == ["6 ms", "15 ms", "55 ms", "505 ms", "10.0 s"]
+    assert rows[0][2] == "19 minutes" and rows[2][2:] == ["21 seconds", "15 hours"]
+
+
 def test_call_reports_errors_in_the_learners_code() -> None:
     assert call([], "x = (", "f")["error"]["kind"] == "syntax"
     assert "no OrderStore" in call(["def f(x): return x"], "y = 1", "f", ["@OrderStore"])["error"]["message"]

@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { BellRing } from "lucide-react";
 import type { Lane, LaneItem } from "../../api/build";
 
-const MEANING: Record<LaneItem["state"], string> = { plain: "", hot: "in use now", good: "safe", bad: "lost", risk: "at risk", gone: "gone" };
+const MEANING: Record<LaneItem["state"], string> = { plain: "", hot: "in use now", good: "safe", bad: "lost", wrong: "wrong", risk: "at risk", gone: "gone" };
 
 /** Rows of small cards: the places something can be, or the pages of each file. */
 export function Lanes({ lanes, group }: { lanes: Lane[]; group: string }) {

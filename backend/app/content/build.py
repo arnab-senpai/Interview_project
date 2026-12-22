@@ -199,7 +199,7 @@ class FileLine(_Strict):
 
 class LaneItem(_Strict):
     lines: list[str] = Field(min_length=1)
-    state: Literal["plain", "hot", "good", "bad", "risk", "gone"] = "plain"
+    state: Literal["plain", "hot", "good", "bad", "wrong", "risk", "gone"] = "plain"  # bad is crossed out: it was lost
 
 
 class Lane(_Strict):

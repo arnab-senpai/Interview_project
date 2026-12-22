@@ -1,0 +1,233 @@
+id: change-it-safely
+minutes: 150
+outcome: >-
+  You will have changed how 20,000 orders are stored while customers kept ordering, with no failed request. You will
+  also have a one-page plan for a change like it, and three questions answered about a system you work on.
+entry: Orders
+run:
+  button: Start the rollout
+  unlock: The rollout unlocks
+  ready: Every step works. Now release it while customers are ordering.
+
+ticket:
+  title: A new field broke the old app version
+  from: On call, Thursday 8:34 pm
+  body: |
+    At 8:27 we started to release version 2, which stores exact amounts in **paise** and no longer in whole rupees. One minute later, customers saw errors instead of their orders.
+
+    At 8:31 we went back to version 1. **Some orders still fail**, and we don't know how to fix them.
+
+    We need exact amounts by the end of the month. Please find a way to get there without a night like this one.
+  story: |
+    This is what happened to one order in those four minutes.
+
+    ```scene
+    four-minutes
+    ```
+
+    Version 2 had passed all its tests, and version 1 had worked for years. Each of them was fine alone. You don't have to know yet what went wrong between them. The next step shows you.
+  done:
+    - "No customer sees an error or a wrong amount, during the release or when we go back."
+    - "All 20,000 old orders get the exact amount, and nobody waits longer than 100 ms for it."
+    - The old field is gone at the end, and the team knows why each step was safe.
+
+learn:
+  title: Why it broke
+  goal: Find out what two versions of the same code do to each other.
+  runIntro: |
+    The program from the ticket is in the **Run it** panel, with two servers and three old orders. Press the arrow to go one step at a time.
+
+    Server 1 gets the new version, and server 2 keeps the old one. Watch what each of them can read. Two errors are loud. The third mistake is a wrong amount that nobody would notice.
+  check:
+    question: "The team tries again at night, when nobody orders. They stop all four servers, update them, and start them together. What still goes wrong?"
+    options:
+      - text: Nothing, because the two versions never run at the same time
+        why: "The two versions never meet, but their rows do. All 20,000 old orders are still in the table, without `paise`."
+      - text: Every order from before the update fails, and going back would break the new ones
+        correct: true
+        why: "The table outlives every version of the code. The new code meets the old rows, and if you go back, the old code meets the new rows."
+      - text: Only the orders that were placed during the update fail
+        why: "No orders come in while all servers are stopped. The trouble is with the 20,000 orders that are already there."
+  plan:
+    intro: "You can't change every server and every row in the same moment. So make the new form fit next to the old one, move everything over, and only then take the old one away."
+    steps:
+      - { sprint: sprint-1, text: "Let both versions live side by side. Nobody sees an error, even when you go back." }
+      - { sprint: sprint-2, text: "Bring the old rows along, a few at a time, while customers keep ordering." }
+      - { sprint: sprint-3, text: "Take the old field away, with a switch and a check." }
+  words:
+    - { term: Rolling release, meaning: "Updating servers one after the other, so that the app stays open. Both versions run for a while." }
+    - { term: Rollback, meaning: "Going back to the old version. It brings back the code, and leaves the data as it is." }
+    - { term: Backward compatible, meaning: "New code can read what old code wrote." }
+    - { term: Forward compatible, meaning: "Old code can read what new code wrote." }
+
+sprints:
+  - id: sprint-1
+    title: Let both versions live
+    goal: Release version 2, go back, and release it again without one failed request.
+    tasks:
+      - id: read-old
+        title: Read an old row
+        body: |
+          In `paise_in`, handle a row that has no `"paise"`. It has the amount in whole rupees, and a rupee is 100 paise.
+        hints:
+          - "`if \"paise\" not in row:` is the question to ask first."
+          - "`return row[\"amount\"] * 100`"
+        tests: [test_it_reads_an_old_row, test_it_reads_a_new_row]
+      - id: write-both
+        title: Write both fields
+        body: |
+          In `with_paise`, also put the amount in **whole rupees** into the row, as `"amount"`.
+        hints:
+          - "`//` divides and drops the rest: `45250 // 100` is 452."
+          - "`return {**row, \"paise\": paise, \"amount\": paise // 100}`"
+        tests: [test_version_1_reads_a_new_row, test_version_1_sees_a_change]
+      - id: trust-the-old
+        title: Notice when version 1 was here last
+        body: |
+          In `paise_in`, compare the two fields before you use the paise. If they don't agree, take the rupees.
+        hints:
+          - "They agree when `row[\"paise\"] // 100` equals `row[\"amount\"]`."
+          - "This goes after the first `if`, because now you know that the row has both."
+        tests: [test_a_change_by_version_1_counts, test_paise_are_not_lost]
+    words:
+      - { term: Expand, meaning: "The first half of a safe change: add the new form and keep the old one working." }
+      - { term: Dual write, meaning: "Writing the same thing in two forms, so that old and new readers both find theirs." }
+    after: |
+      You released version 2, went back to version 1 and released again, and no customer noticed.
+
+      Look at the third line of the table, though. Almost every old order is still without its exact amount. Finance wants to read `paise` straight from the table, and they can't: 20,000 rows don't have it.
+
+      Your code can read those rows forever, so nothing is on fire. But the change isn't finished.
+
+  - id: sprint-2
+    title: Bring the old rows along
+    goal: Give every row the exact amount, with nobody waiting longer than 100 ms.
+    tasks:
+      - id: one-batch
+        title: Do one batch
+        body: |
+          `rewrite` is new in the editor. The rest is the code from sprint 1.
+
+          Change `rewrite` so that one call does only the next `self.BATCH` orders:
+
+          1. Get their numbers with `self.table.next(...)` and keep them in `numbers`.
+          2. At the end, return whether there were any: `bool(numbers)`.
+        hints:
+          - "`numbers = self.table.next(0, self.BATCH)` for now. The next task replaces the 0."
+          - "`bool([])` is `False`, and `bool([7, 8])` is `True`."
+        tests: [test_one_batch_at_a_time]
+      - id: bookmark
+        title: Put the bookmark in the table
+        body: |
+          1. Start after `self.table.place`.
+          2. After the loop, store the last number of the batch there. When there were no orders left, store 0.
+        hints:
+          - "The last item of a list is `numbers[-1]`. An empty list has none, so check that first."
+          - "`self.table.place = numbers[-1] if numbers else 0`"
+        tests: [test_it_goes_on, test_it_survives_a_restart, test_it_ends]
+      - id: swap-it
+        title: Swap instead of put
+        body: |
+          Use `self.table.swap(number, row, new)` in place of `put`. While it says no, read the row again and make a new one from that.
+        hints:
+          - "`while not self.table.swap(...):` repeats until it worked."
+          - "Work out the new row inside the call, so that it's fresh each time: `self.with_paise(row, self.paise_in(row))`."
+          - "The only line inside the `while` is `row = self.table.get(number)`."
+        tests: [test_a_change_in_between_is_kept]
+    words:
+      - { term: Backfill, meaning: "Going through old data to bring it into the new form." }
+      - { term: Compare and swap, meaning: "Write only if nothing has changed since you looked. Otherwise look again." }
+      - { term: Idempotent, meaning: "Safe to do twice. The second time changes nothing." }
+    after: |
+      Every row has its exact amount, and the longest any customer waited for a batch was **55 ms**. Halfway through, the server restarted, and your code went on from its bookmark.
+
+      One line in the table is still red: every row has the old field too. It looks harmless. But as long as it's there, all code has to keep the two in step, forever.
+
+  - id: sprint-3
+    title: Take the old field away
+    goal: Remove the old field from every row, without closing the way back too early.
+    carryOn: true
+    tasks:
+      - id: read-new
+        title: Read a row without the old field
+        body: |
+          In `paise_in`, handle a row that has no `"amount"`. Put this question first.
+        hints:
+          - "`if \"amount\" not in row:` and then return the paise."
+        tests: [test_a_row_without_the_old_field, test_the_other_rows_still_read]
+      - id: the-switch
+        title: Obey the switch
+        body: |
+          In `with_paise`, leave `"amount"` out when `self.table.paise_only` is on. Rows that already have one must lose it.
+        hints:
+          - "Build the new row first and keep it in `new`. Then change it if the switch is on, and return it."
+          - "`del new[\"amount\"]` takes a field out of a dict."
+        tests: [test_switch_off_writes_both, test_switch_on_writes_only_paise, test_rewrite_removes_the_old_field]
+      - id: ready
+        title: Check before you turn it on
+        body: |
+          Write `ready(self)`. It returns `True` only if both of these hold:
+
+          1. No server runs version 1. `self.table.versions` is a list such as `[2, 2, 2, 1]`.
+          2. Every row in `self.table.rows()` is finished: writing it again would change nothing.
+        hints:
+          - "`if 1 in self.table.versions:` and then `return False`."
+          - "A row is unfinished if `row != self.with_paise(row, self.paise_in(row))`."
+          - "`return True` comes after the loop, when no row was unfinished."
+        tests: [test_not_ready_with_an_old_server, test_not_ready_with_an_unfinished_row, test_ready_when_all_is_done]
+    words:
+      - { term: Contract, meaning: "The second half of a safe change: take the old form away when nobody needs it." }
+      - { term: Feature flag, meaning: "A switch in the data or settings that changes what running code does, without a release." }
+    after: |
+      The old field is gone, and all requests went right on the way. In the run, one server had been forgotten on version 1. Your `ready()` said no until it was updated, and no again until the rows it had changed were done.
+
+      That's the whole pattern: **expand, move everything over, contract**. It takes three steps where the ticket took one, and at each of them the team could stop, look, and go back.
+
+decide:
+  intro: |
+    Good engineers leave a record of why, so the next person doesn't have to guess or argue it again. Write yours in one page. A few plain sentences in each box are enough.
+
+    Use the table as evidence. It runs **your own rewrite** with five batch sizes.
+  settings:
+    - [1]
+    - [20]
+    - [100]
+    - [1000]
+    - [20000]
+  fields:
+    - { id: context, label: "What problem are you solving?", hint: "What has to change, and what must customers never notice? Two or three sentences." }
+    - { id: options, label: "Which options did you compare?", hint: "At least two batch sizes, with their numbers. Closing the app for a night is an option too." }
+    - { id: choice, label: "What did you choose?", hint: "The batch size, and the order of the steps." }
+    - { id: cost, label: "What does it cost?", hint: "What is more complicated while both fields exist? For how long?" }
+    - { id: change, label: "What would change your mind?", hint: "For example, 50 million orders, or a night when nobody orders." }
+  example: |
+    **Problem.** We store whole rupees and need exact paise. Four servers share one table, and we release one server at a time. Customers must not see an error or a wrong amount, also when we have to go back.
+
+    **Options.** Closing the app and rewriting everything at once takes only 10 seconds, but all customers wait, and we couldn't go back afterwards. Batches of 1,000 finish in 11 seconds, and somebody waits half a second. Batches of 100 take 21 seconds, and the longest wait is 55 ms.
+
+    **Choice.** Write both fields, rewrite in batches of 100, wait until `ready()` says yes, then turn on the switch and rewrite once more.
+
+    **Cost.** For about a week, every row has two amounts, and code that reads one without `paise_in` can be wrong. After the switch we can't go back to version 1, only to version 2.
+
+    **What would change our mind.** With 50 million orders, batches of 100 take 15 hours. We would try 1,000 in the quiet hours. If we had a night without customers, a short closure would be simpler.
+
+work:
+  intro: |
+    Now look at something real. Pick a service you work on, or one you use every day. If you don't know an answer, write down who would. Finding out is the useful part.
+  warning: "Only you can see these answers, but don't paste passwords, customer data or anything your company wouldn't want outside its own systems."
+  questions:
+    - { id: together, label: "How long do two versions of your code run at the same time?", hint: "Think of a release, and also of phone apps that people never update." }
+    - { id: back, label: "After your last change to the data, could you still have gone back?", hint: "Would the old code have understood the rows that the new code wrote?" }
+    - { id: leftover, label: "Which old field or table is still there, and who still uses it?", hint: "Most systems have one from a change that was never finished. How could you find out who reads it?" }
+  look:
+    - { system: PostgreSQL, setting: ALTER TABLE ... ADD COLUMN, text: "Adding a column with a fixed default doesn't rewrite the table, so it's quick even on a big one. A default that is different for each row, such as `clock_timestamp()`, rewrites all of it. Most forms lock the whole table while they run.", url: "https://www.postgresql.org/docs/current/sql-altertable.html" }
+    - { system: gh-ost for MySQL, setting: chunk-size, text: "GitHub's tool for changing big tables copies rows in batches while the app runs. This is its `BATCH`. The default is 1,000 rows.", url: "https://github.com/github/gh-ost/blob/master/doc/command-line-flags.md" }
+    - { system: Protocol Buffers, setting: reserved, text: "Messages between services have the same two questions. Adding a field is safe, because old code ignores it. After you delete one, reserve its number, so that nobody uses it again for something else.", url: "https://protobuf.dev/programming-guides/proto3/#updating" }
+
+next:
+  canDo:
+    - Say what goes wrong when two versions of the code share the same data.
+    - Plan a change to stored data in steps that can each be reversed.
+    - Rewrite a big table while customers use it, without losing their changes.
+  reading: { guide: shelf-stripe-online-migrations, why: "Stripe moved hundreds of millions of subscriptions this way. Look for the four steps, and match them with your three sprints." }
+  lesson: { guide: hld-sql-transactions, why: "The interview view of locks, and of two people changing the same row." }
