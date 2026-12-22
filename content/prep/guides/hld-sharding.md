@@ -12,8 +12,9 @@ sources:
   - { title: "Instagram Engineering, Sharding and IDs at Instagram (2012)", url: "https://instagram-engineering.com/sharding-ids-at-instagram-1cf5a71e5a5c" }
   - { title: "Amazon DynamoDB developer guide, Best practices for designing and using partition keys effectively", url: "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html" }
   - { title: "Vitess documentation, Sharding (keyspaces, vindexes, resharding)", url: "https://vitess.io/docs/reference/features/sharding/" }
+  - { title: "ClickHouse, PostgresBench (2026): pgbench read-write results for managed PostgreSQL", url: "https://clickhouse.com/blog/postgresbench" }
   - { title: "Thali growth, write rates and per-machine limits are planning assumptions for a made-up app, not measurements" }
-lastVerified: 2026-12-14
+lastVerified: 2026-12-22
 ---
 
 ## Before you start
@@ -26,9 +27,11 @@ Thali now runs in 40 cities. The planning numbers for next year's dinner peak:
 
 - **10M orders a day**, peaking at about **210 orders a second**.
 - Each order writes about 30 rows over its life (items, status changes, payment records, rider assignments): about **6,300 writes a second** at peak.
-- The orders data grows by about **2 TB a year**.
+- An order keeps about 3 KB on disk (its rows and their indexes), so the orders data grows by about 30 GB a day, or **11 TB a year**.
 
-The database team says one PostgreSQL leader on the biggest machine they will buy handles about **3,000 such writes a second** comfortably, and they want each database under about **2 TB** so a restore from backup takes under an hour.
+Which of these numbers forces a split? Not the writes, yet. In a public 2026 benchmark, managed PostgreSQL on 16 CPU cores ran roughly **5,000 to 29,000 small read-write transactions a second**, each changing four rows. So 6,300 row writes a second fits on one good machine, with less room on a sale night.
+
+The **size** forces it. The database team wants each database under about **2 TB**, so that a restore from backup takes under an hour. One year of orders is more than five times that. Index builds and routine cleanup also get slower as one database grows.
 
 Then, at Diwali, a celebrity chef opens orders for a one-night menu from one Thali restaurant. For 30 minutes, **one restaurant gets a fifth of all orders in India**.
 
@@ -252,7 +255,7 @@ Because the shard is the customer's logical shard, every API server can route an
 
 Added in this lesson:
 
-- Shard only when one leader cannot hold the writes or data; try the cheaper fixes first.
+- Shard only when one leader cannot hold the writes or data, and say which of the two it is; try the cheaper fixes first.
 - Choose the shard key from the most frequent queries; keep one business transaction on one shard.
 - Hash for even spread, range for range queries; never `hash % N` on machines; use many logical shards mapped to machines.
 - Scatter-gather is fine for rare queries; frequent ones get a second copy keyed their way.
@@ -262,7 +265,7 @@ Added in this lesson:
 
 ### What to say in two minutes
 
-"At about 6,000 writes a second and 2 TB a year, orders outgrow one leader, so I shard by `customer_id`: history, live order and the place-order transaction all stay on one shard. I hash into 1,024 logical shards mapped to a handful of physical databases, each with replicas, so adding capacity moves whole logical shards with no rehash; the map lives in a consistent store and is cached in each router. Order ids embed the logical shard, so lookups by id route directly. Restaurant dashboards use a second copy sharded by `restaurant_id`, fed asynchronously from the orders shards; rare cross-shard queries scatter-gather, and analytics go to a warehouse. Known hot keys, like a celebrity restaurant at Diwali, get caching, key splitting or their own shard."
+"Orders write about 6,000 rows a second, which one large leader can still take, but they grow about 11 TB a year. We want each database under 2 TB so we can restore it within an hour, so I shard by `customer_id`: history, live order and the place-order transaction all stay on one shard. I hash into 1,024 logical shards mapped to a handful of physical databases, each with replicas, so adding capacity moves whole logical shards with no rehash; the map lives in a consistent store and is cached in each router. Order ids embed the logical shard, so lookups by id route directly. Restaurant dashboards use a second copy sharded by `restaurant_id`, fed asynchronously from the orders shards; rare cross-shard queries scatter-gather, and analytics go to a warehouse. Known hot keys, like a celebrity restaurant at Diwali, get caching, key splitting or their own shard."
 
 ### Trade-offs to name
 

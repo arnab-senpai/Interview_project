@@ -6,6 +6,8 @@ A bus trip to town takes the same time with one passenger or with forty. Sending
 
 A sync is the bus. It takes about 5 ms whether it carries one order or a hundred, because most of that time is spent waiting for the disk, not writing.
 
+The time depends on the disk. This lesson uses 5 ms, which is slower than most SSDs, so the problem is easy to see. In a 2026 test, a consumer SSD took about 3 ms, a cloud network disk a little under 1 ms, and a server SSD with power-loss protection about 0.01 ms. Sharing a sync still helps with the first two, and matters much less with the last.
+
 ```bars
 one-or-shared
 ```

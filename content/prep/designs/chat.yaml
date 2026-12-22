@@ -3,7 +3,7 @@ id: chat
 title: Chat (one-to-one and groups)
 minutes: 45
 level: sde2-senior
-lastVerified: 2026-12-08
+lastVerified: 2026-12-22
 prompt: |
   Design a mobile chat app: one-to-one chats and group chats, delivered in real time when the recipient is online and kept for when they are not, with sent, delivered and read ticks.
 
@@ -13,6 +13,8 @@ prompt: |
 sources:
   - title: "Discord engineering blog, How Discord stores trillions of messages (2023)"
     url: https://discord.com/blog/how-discord-stores-trillions-of-messages
+  - title: "Redis docs, WAIT: a failover can still lose a write that replicas had confirmed"
+    url: https://redis.io/docs/latest/commands/wait/
   - title: "RFC 6455, The WebSocket Protocol"
     url: https://www.rfc-editor.org/rfc/rfc6455
   - title: "Alex Xu, System Design Interview: An Insider's Guide, Volume 1, chapter 12: Design a chat system"
@@ -107,7 +109,8 @@ parts:
       ## Other data
       - Chats and memberships: a relational store (chat id, type, members, each member's last delivered and read seq). Small and relational.
       - Presence and connection map: user id -> gateway server(s), in an in-memory store (Redis) with a TTL refreshed by heartbeats.
-      - Per-chat sequence counters: an atomic increment per chat (Redis `INCR`, or the chat service owning the chat's partition and counting in memory with a durable log).
+      - Per-chat sequence counters: the chat service that owns the chat counts in memory, and the message store is the record. Each insert is conditional ("only if this chat has no message with this seq"), so a number can never be used twice.
+      - Not a plain Redis `INCR`: Redis copies to its replicas after it replies, so a failover can bring back an older count. The next message then reuses a seq, and in a store where a write to an existing key overwrites, that wipes out a message already marked sent.
   - id: design
     hint: "Follow one message from sender to an online recipient, an offline recipient, and a group."
     reference: |
@@ -132,6 +135,12 @@ parts:
       ## Ordering and exactly-once display
       - Ordering: one owner per chat assigns seq in accept order; clients sort and display by seq, never by their own clocks. Two people typing at once get a consistent order for everyone.
       - Duplicates: delivery is at-least-once (retries over flaky mobile networks); the client drops a seq it already has, and the server drops a repeated client_msg_id. Together the user sees each message once.
+
+      ## The chat's owner dies
+      - Another server takes over the chat with a new, higher epoch number from a consensus store (etcd or ZooKeeper). It reads the highest stored seq with a quorum read and carries on from there.
+      - The old owner may only be paused and still think it is in charge. Its next insert either uses a seq that is taken or carries an old epoch, so the store refuses it and it steps down.
+      - A message that was stored but not acknowledged is sent again with the same client_msg_id. The new owner finds that id among the stored messages and returns the original seq.
+      - Conditional inserts cost extra round trips in Cassandra-class stores. The cheaper version takes one conditional write per takeover to block the old owner, if the store can check the epoch on every write. Say which one you chose.
 
       ## A gateway dies
       - Its 100,000 phones reconnect to other gateways within seconds (with jittered backoff, so they do not all arrive at once), re-register in the connection map, and catch up by `after_seq`. Nothing is lost because delivery always starts from the stored log.
@@ -158,5 +167,5 @@ rubric:
   - { id: data-conn, part: data, text: "Kept a connection or presence map from user to gateway with TTLs, separate from message storage." }
   - { id: hld-send, part: design, text: "Walked a message from sender through ordering, durable write and ack, before delivery." }
   - { id: hld-deliver, part: design, text: "Delivered to online users via their gateways and to offline users via push plus catch-up, including groups." }
-  - { id: dd-order, part: deep-dives, text: "Explained how ordering and duplicate suppression hold under retries (seq plus client id)." }
+  - { id: dd-order, part: deep-dives, text: "Explained how ordering and duplicate suppression hold under retries (seq plus client id), and why a seq is never reused after a failover." }
   - { id: dd-failure, part: deep-dives, text: "Handled a gateway failure or reconnect storm, multiple devices, or hot groups in depth." }

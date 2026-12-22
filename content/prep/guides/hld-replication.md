@@ -13,7 +13,7 @@ sources:
   - { title: "Giuseppe DeCandia and others, Dynamo: Amazon's highly available key-value store (SOSP 2007)", url: "https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf" }
   - { title: "Diego Ongaro and John Ousterhout, In search of an understandable consensus algorithm (Raft, USENIX ATC 2014)", url: "https://raft.github.io/raft.pdf" }
   - { title: "Thali lag, order rates and failover timings are planning assumptions for a made-up app, not measurements" }
-lastVerified: 2026-12-14
+lastVerified: 2026-12-22
 ---
 
 ## Before you start
@@ -138,7 +138,7 @@ failover-lag
 
 ## The idea, part 5: no leader at all
 
-Some stores (Cassandra, ScyllaDB, DynamoDB's original design) have **no leader**. A write goes to **n** replicas and succeeds when **w** of them confirm; a read asks **r** replicas and takes the newest value it sees. If **w + r > n**, every read set overlaps every write set, so at least one replica in any read has the latest write. Prove it by checking every possible choice of nodes:
+Some stores (Cassandra, ScyllaDB, and Dynamo, the store in Amazon's 2007 paper) have **no leader**. (The AWS service DynamoDB is a different design: each partition has a leader.) A write goes to **n** replicas and succeeds when **w** of them confirm; a read asks **r** replicas and takes the newest value it sees. If **w + r > n**, every read set overlaps every write set, so at least one replica in any read has the latest write. Prove it by checking every possible choice of nodes:
 
 ```python
 from itertools import combinations
