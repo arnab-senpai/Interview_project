@@ -466,13 +466,12 @@ weeks:
         level: core
         note: "The crawler is a distributed BFS with politeness: the graph week at system scale."
         tasks: [w11-hld-crawler]
-        problems: [minimum-height-trees, partition-equal-subset-sum]
+        problems: [minimum-height-trees, partition-equal-subset-sum, maximum-product-subarray]
       - day: 4
-        title: "Redo your weakest LLD problem"
+        title: "Machine coding round: parcel lockers"
         level: core
-        note: "Pick the lowest confidence one. Then one DP medium to keep the muscle warm."
-        tasks: [w11-lld-redo]
-        problems: [maximum-product-subarray]
+        note: "Your second full build. Before you start, read your review answers from the first one. Want a third? Twitter in memory is on the Practice tab."
+        tasks: [w11-lld-locker]
       - day: 5
         catchUp: true
         title: "Catch up"

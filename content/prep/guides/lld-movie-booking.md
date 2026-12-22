@@ -281,11 +281,65 @@ The Interview notes have the same design in Java with `ReentrantLock` per show a
 
 :::exercise Let the user cancel a hold
 A user changes their mind on the payment page. Write `release(svc, hold_id)`: their seats become available at once, the hold can't be confirmed afterwards, and an unknown or used hold raises `SeatUnavailable`.
-
+--- starter python
 ```python
 def release(svc: BookingService, hold_id: str) -> None:
     ...   # your code
 ```
+--- examples
+```python
+def _cinema():
+    """A show with seats D1 to D3, and a clock the test can move."""
+    clock = [0.0]
+    s = BookingService(lambda: clock[0], price=lambda seats: 100 * len(seats))
+    s.shows["S"] = Show("S", {f"D{n}": SeatSlot() for n in (1, 2, 3)})
+    return s, clock
+
+def test_seats_are_free_at_once():
+    """Another customer can hold the seats right after the release"""
+    s, _ = _cinema()
+    h = s.hold("S", "dev", ["D1", "D2"])
+    release(s, h.id)
+    assert s.hold("S", "esha", ["D1", "D2"]).user == "esha"
+```
+--- tests
+```python
+def _refused(why, action):
+    try:
+        action()
+    except SeatUnavailable:
+        return
+    raise AssertionError(f"this should raise SeatUnavailable: {why}")
+
+def test_a_released_hold_cannot_be_confirmed():
+    """A released hold cannot be paid for, or released again"""
+    s, _ = _cinema()
+    h = s.hold("S", "dev", ["D1"])
+    release(s, h.id)
+    _refused("confirming a released hold", lambda: s.confirm(h.id, payment_ok=True))
+    _refused("releasing it a second time", lambda: release(s, h.id))
+    _refused("an id nobody has", lambda: release(s, "H-none"))
+
+def test_someone_elses_seats_stay():
+    """An old hold that ran out must not free seats that another customer holds now"""
+    s, clock = _cinema()
+    old = s.hold("S", "dev", ["D1", "D2"])
+    clock[0] += 600
+    new = s.hold("S", "esha", ["D2", "D3"])
+    release(s, old.id)
+    _refused("D2 is held by esha", lambda: s.hold("S", "ravi", ["D2"]))
+    assert s.confirm(new.id, payment_ok=True) == 200, "esha's hold must still work"
+
+def test_booked_seats_stay_booked():
+    """Releasing a hold that was already paid for is refused, and its seats stay booked"""
+    s, _ = _cinema()
+    h = s.hold("S", "dev", ["D1"])
+    s.confirm(h.id, payment_ok=True)
+    _refused("the hold was already used", lambda: release(s, h.id))
+    assert s.shows["S"].seats["D1"].state is SeatState.BOOKED, "D1 was paid for and must stay BOOKED"
+```
+--- checks
+unchanged BookingService
 --- hint
 Pop the hold under `_holds_lock`, as `confirm` does. Then, under the show's lock, free only the seats that still carry this hold's id: if it already expired and someone else holds them, leave them alone.
 --- answer
@@ -314,7 +368,60 @@ except SeatUnavailable:
 :::
 
 :::exercise A new domain: meeting rooms
-An office books meeting rooms by the hour. A booking takes a room for one or more consecutive hours, all or nothing, and two people must never get the same room-hour. Write `RoomBook.book(room, start, hours, person)` that returns `True` or `False`, with one lock per room.
+An office books meeting rooms by the hour. A booking takes a room for one or more consecutive hours, all or nothing, and two people must never get the same room-hour. Write `RoomBook.book(room, start, hours, person)` that returns `True` or `False`, with one lock per room. A booking for 0 hours, or for a room that does not exist, returns `False`.
+--- starter python
+```python
+class RoomBook:
+    def __init__(self, rooms: list[str]) -> None:
+        ...   # your code
+
+    def book(self, room: str, start: int, hours: int, person: str) -> bool:
+        ...   # your code
+```
+--- examples
+```python
+def test_overlap_is_refused():
+    """10:00 to 12:00 is taken, so 11:00 to 13:00 is refused"""
+    b = RoomBook(["Kaveri", "Ganga"])
+    assert b.book("Kaveri", 10, 2, "asha") is True
+    assert b.book("Kaveri", 11, 2, "ravi") is False
+```
+--- tests
+```python
+def test_a_refused_booking_takes_nothing():
+    """A refused booking leaves its free hours free"""
+    b = RoomBook(["Kaveri"])
+    b.book("Kaveri", 10, 2, "asha")
+    b.book("Kaveri", 9, 2, "ravi")
+    assert b.book("Kaveri", 9, 1, "chen") is True, "9:00 is still free: ravi's refused booking must not keep it"
+
+def test_back_to_back_is_fine():
+    """A booking may start the hour another one ends"""
+    b = RoomBook(["Kaveri"])
+    b.book("Kaveri", 10, 2, "asha")
+    assert b.book("Kaveri", 12, 1, "ravi") is True, "10:00 to 12:00 ends at 12:00, so 12:00 is free"
+
+def test_rooms_do_not_share_hours():
+    """The same hour in another room is free"""
+    b = RoomBook(["Kaveri", "Ganga"])
+    b.book("Kaveri", 10, 1, "asha")
+    assert b.book("Ganga", 10, 1, "ravi") is True
+
+def test_odd_requests_are_refused():
+    """Zero hours, or a room that does not exist, returns False"""
+    b = RoomBook(["Kaveri"])
+    assert b.book("Kaveri", 10, 0, "asha") is False, "0 hours is not a booking"
+    assert b.book("Yamuna", 10, 1, "asha") is False, "there is no room called Yamuna"
+
+def test_fifty_people_one_hour():
+    """Fifty people try for the same hour, and exactly one gets it"""
+    b = RoomBook(["Kaveri"])
+    wins = [b.book("Kaveri", 9, 1, f"p{n}") for n in range(50)]
+    assert wins.count(True) == 1, f"{wins.count(True)} people got the same hour"
+```
+--- checks
+has-method RoomBook book
+max-method-lines RoomBook 14
 --- hint
 Each room is like a show, and each hour is like a seat. Check every hour in the range first, then take them all, under the room's lock.
 --- answer
@@ -326,6 +433,8 @@ class RoomBook:
 
     def book(self, room: str, start: int, hours: int, person: str) -> bool:
         wanted = range(start, start + hours)
+        if room not in self.locks or not wanted:
+            return False
         with self.locks[room]:
             if any(h in self.slots[room] for h in wanted):              # check all...
                 return False

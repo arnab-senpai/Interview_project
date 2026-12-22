@@ -68,7 +68,7 @@ def get_run(user_id: str, run_id: str) -> dict[str, Any]:
     surprise = finished or _all_pass(out["results"], "must")
     return {**out, "buildId": b.meta.id, "title": b.meta.title, "minutes": b.meta.minutes, "code": row["code"],
             "answers": json.loads(row["answers"]), "brief": b.files["brief.md"], "helpers": b.files["helpers.py"],
-            "checks": b.meta.checks, "overlapNote": b.meta.overlap_note,
+            "checks": b.meta.checks, "hangNotes": b.meta.hang_notes,
             "must": {"tests": b.files["must.py"], "features": b.features("must")},
             "hidden": {"tests": b.files["hidden.py"], "features": b.features("hidden")},
             "surprise": {"brief": b.files["surprise.md"], "tests": b.files["surprise.py"],

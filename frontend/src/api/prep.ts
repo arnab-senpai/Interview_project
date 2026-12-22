@@ -715,7 +715,8 @@ export interface MachineRun extends MachineRunSummary {
   brief: string;
   helpers: string;
   checks: string[];
-  overlapNote: string | null;
+  /** Test name to the likely reason when a run never ends there. */
+  hangNotes: Record<string, string>;
   must: MachineStage;
   hidden: MachineStage;
   /** The late change request, once the must-haves pass. */

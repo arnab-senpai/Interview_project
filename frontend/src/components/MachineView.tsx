@@ -168,8 +168,7 @@ function Workspace({ run, onBack, onRun }: { run: MachineRun; onBack: () => void
         }
       }
       if (o.kind === "timeout") {
-        const overlap = o.running && /two buyers|two people/i.test(o.running.description) ? ` ${run.overlapNote ?? ""}` : "";
-        next.stopped = `Stopped after ${o.seconds} seconds${o.running ? `, while testing: ${o.running.description}` : ""}.${overlap || " Check that every loop ends."}`;
+        next.stopped = `Stopped after ${o.seconds} seconds${o.running ? `, while testing: ${o.running.description}` : ""}. ${(o.running && run.hangNotes[o.running.name]) || "Check that every loop ends."}`;
       } else if (o.kind === "failed") next.stopped = `Python could not run here: ${o.message}. Reload the page and try again.`;
       else {
         next.stdout = next.stdout || o.result.stdout;

@@ -904,9 +904,7 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
                 errors.append(f"task {t.id}: only drill tasks may have drillUpToWeek")
     for bid, b in content.machine.items():
         errors += check_build(b)
-        if bid not in content.machine_tasks:
-            errors.append(f"machine/{bid}: no task in plan.yaml points to it")
-        elif content.tasks[content.machine_tasks[bid]][1].minutes < b.meta.minutes:
+        if bid in content.machine_tasks and content.tasks[content.machine_tasks[bid]][1].minutes < b.meta.minutes:
             errors.append(f"machine/{bid}: its task has fewer minutes than the build")
     for cid, c in content.checks.items():
         if cid not in content.check_tasks:

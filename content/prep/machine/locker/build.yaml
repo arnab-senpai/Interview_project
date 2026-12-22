@@ -1,0 +1,16 @@
+id: locker
+title: "Parcel locker station"
+summary: "The wall of lockers outside a shop, as in Amazon Locker: put a parcel in the smallest door that fits, send a code, open once, and clear what nobody collects."
+minutes: 90
+entry: LockerStation
+checks:
+  - private-state LockerStation
+  - max-method-lines LockerStation 22
+  - no-type-check
+hangNotes:
+  test_two_couriers_last_locker: "Your code may be holding a lock while it waits for send_code(). The second courier then waits for ever."
+review:
+  - { id: sizes, ask: "The company adds a size XL and a cooled door for food. Which lines in your file change?", look: "A new size should be one entry in one ordered list. Cooling is a second property of a door, so the rule \"does this parcel fit this door\" needs one home that can ask about both." }
+  - { id: search, ask: "A station has 10,000 doors. What does your code do to find a free one, and what would you keep instead?", look: "Looking through all doors is fine for 50. For many, keep the free doors per size in a queue, so taking one is a single step." }
+  - { id: message, ask: "The parcel is inside, and the message with the code never arrives. What does the customer do, and what does your code need for it?", look: "Send again with the same code, or a new code that ends the old one. That needs a way to find the parcel by its id, not only by its code." }
+  - { id: time, ask: "Look at your 90 minutes. What did you write too early, and what would you do in the first ten minutes next time?", look: "Deliver and pick up with one size by minute 30 is a good mark. Sizes next, then expiry." }

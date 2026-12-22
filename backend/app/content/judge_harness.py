@@ -28,10 +28,11 @@ import ast
 import inspect
 import io
 import sys
+import threading
 import traceback
 import types
-from collections.abc import Callable
-from contextlib import redirect_stdout
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, redirect_stdout
 
 CODE_FILE = "<your code>"
 MAX_OUTPUT = 4000
@@ -255,6 +256,30 @@ def _edited_classes(base_code: str, code: str) -> list[str]:
     return [name for name in old if name in new and new[name] != old[name]]
 
 
+@contextmanager
+def _threads_in_turn() -> Iterator[None]:
+    """Python in a browser cannot start threads, and a lesson's own code may start some to prove its locks. There each
+    thread runs to its end inside start(), one after another, so the lesson loads. A test that needs two callers to
+    overlap must make them overlap itself, for example from inside a payment callback."""
+    if sys.platform != "emscripten":
+        yield
+        return
+    patches: list[tuple[type, str, Callable]] = [
+        (threading.Thread, "start", lambda self: self.run()),
+        (threading.Thread, "join", lambda self, timeout=None: None),
+        (threading.Thread, "is_alive", lambda self: False),
+        (threading.Event, "wait", lambda self, timeout=None: self.is_set()),
+    ]
+    saved = [(cls, name, getattr(cls, name)) for cls, name, _ in patches]
+    for cls, name, fn in patches:
+        setattr(cls, name, fn)
+    try:
+        yield
+    finally:
+        for cls, name, fn in saved:
+            setattr(cls, name, fn)
+
+
 def judge(prelude: list[str] | str, code: str, examples: str = "", tests: str = "", checks: list[str] | None = None,
           change_tests: str = "", base_code: str | None = None,
           on_test: Callable[[str, dict], object] | None = None) -> dict:
@@ -265,7 +290,7 @@ def judge(prelude: list[str] | str, code: str, examples: str = "", tests: str = 
     sys.modules["exercise"] = mod  # dataclasses look their module up by name
     ns = mod.__dict__
     try:
-        with redirect_stdout(out):
+        with redirect_stdout(out), _threads_in_turn():
             try:
                 for chunk in [prelude] if isinstance(prelude, str) else prelude:
                     exec(compile(chunk, "<lesson>", "exec"), ns)  # noqa: S102 - the lesson's own code

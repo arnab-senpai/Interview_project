@@ -159,7 +159,7 @@ weeks:
     dsaTarget: 10
     mixed: true
     tasks:
-      - { id: w11-lld-redo, track: lld, kind: problem, title: "Redo 1 weak LLD problem, timed", minutes: 90, priority: 3, link: library-lld }
+      - { id: w11-lld-locker, track: lld, kind: problem, title: "Machine coding: a parcel locker station, 90 minutes and a review", minutes: 120, priority: 2, machineId: locker }
       - { id: w11-hld-ride, track: hld, kind: design, title: "Timed design: ride hailing", minutes: 60, priority: 3, designId: ride-hailing, topicId: uber-rideshare }
       - { id: w11-hld-payments, track: hld, kind: design, title: "Timed design: payment ledger", minutes: 60, priority: 3, designId: payment-ledger, topicId: payment-gateway }
       - { id: w11-hld-crawler, track: hld, kind: design, title: "Timed design: web crawler", minutes: 60, priority: 3, designId: web-crawler }

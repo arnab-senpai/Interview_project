@@ -1,0 +1,14 @@
+id: twitter
+title: "Twitter in memory"
+summary: "Posts, follows, likes and a timeline that stays quick when somebody follows hundreds of people. A common machine coding round, and a good test of picking the right data structure."
+minutes: 90
+entry: Twitter
+checks:
+  - private-state Twitter
+  - max-method-lines Twitter 20
+  - no-type-check
+review:
+  - { id: cost, ask: "Somebody follows 500 people who have 1,000 posts each. How many posts does your timeline look at to show 10? Point to the line.", look: "A good answer is close to 500 times 10, or 500 plus 10 steps of a heap. If every post is sorted each time, that is 500,000." }
+  - { id: write, ask: "Now one user has a million followers. Would you build timelines when a post is written, or when they are read? What changes in your classes?", look: "Reading time is what this file does. Building them on write makes reading quick and one famous post very slow. Most real systems mix the two: famous accounts are merged at read time." }
+  - { id: remove, ask: "Follow delete_post through your code. Which structures still know about the post afterwards?", look: "None should. If likes or a cached timeline keep the id, name the place that must clean it up." }
+  - { id: time, ask: "Look at your 90 minutes. What did you write too early, and what would you do in the first ten minutes next time?", look: "Posting and an own-posts timeline by minute 25 is a good mark. Follows, then likes, then speed." }
