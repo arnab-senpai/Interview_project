@@ -1,4 +1,4 @@
-"""Interactive lessons: a second way through a guide, with a small task after each idea .
+"""Interactive lessons: a second way through a guide, with a small task after each idea.
 
 One folder per guide in content/prep/interactive/<guide id>/:
 
