@@ -19,7 +19,12 @@ class _TooLong(BaseException):
     """A BaseException, so that an `except Exception` in the learner's code can't swallow it."""
 
 
-def _plain(value, depth=0, name=lambda v: type(v).__name__):
+def _name(obj):
+    """The class of an object, or what its property `shown` says."""
+    return str(obj.shown) if isinstance(getattr(type(obj), "shown", None), property) else type(obj).__name__
+
+
+def _plain(value, depth=0, name=_name):
     """A copy of a value that JSON can carry. `name` says how to write any other object."""
     if value is None or isinstance(value, (bool, int, str)):
         return value
