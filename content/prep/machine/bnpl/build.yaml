@@ -1,0 +1,15 @@
+id: bnpl
+title: "Shop with Buy Now Pay Later"
+summary: "A small shop in memory. People pay at once or later, up to a limit, and late payments show up. The round took 90 minutes at a large Indian online store in January 2026."
+minutes: 90
+entry: Shop
+checks:
+  - private-state Shop
+  - max-method-lines Shop 25
+  - no-type-check
+overlapNote: "Your code may be holding a lock while it waits for charge(). The second buyer then waits for ever."
+review:
+  - { id: extend, ask: "The next request is a third way to pay: three monthly instalments. Which classes in your file change, and which stay closed?", look: "A good answer names one new class and one line where it is registered. If you had to say \"another if inside buy\", that is the first thing to refactor." }
+  - { id: together, ask: "In one purchase, stock, credit and the order list all change. Point to the line where a failure would leave one of them changed and the others not.", look: "Checks come first and changes come last, in one place. Stock is taken before the payment and given back when the payment fails." }
+  - { id: crash, ask: "The payment provider takes the money, and then your server restarts before the order is saved. What does the customer see, and what would you add?", look: "Save the order as WAITING before the payment, send its id with the charge so a retry is not a second payment, and check open orders after a restart." }
+  - { id: time, ask: "Look at your 90 minutes. What did you write too early, and what would you do in the first ten minutes next time?", look: "Most people lose time on class names, printing, or a design for features nobody asked for. A running buy() by minute 35 is a good mark." }

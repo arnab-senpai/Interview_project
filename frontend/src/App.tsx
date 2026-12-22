@@ -50,6 +50,7 @@ import { MistakesView } from "./components/MistakesView";
 import { MockView } from "./components/MockView";
 import { CheckView } from "./components/CheckView";
 import { StoriesView } from "./components/StoriesView";
+import { MachineView } from "./components/MachineView";
 import { PatternDrillView } from "./components/PatternDrillView";
 import { DesignView } from "./components/DesignView";
 import { GuideView } from "./components/GuideView";
@@ -146,7 +147,7 @@ export function App() {
   useEffect(() => {
     const titles: Record<string, string> = {
       today: "Today", plan: "Plan", practice: "Practice", guide: "Reading", design: "Timed design",
-      patternDrill: "Pattern drill", mistakes: "Mistake journal", mock: "Mock interview", check: "Timed check", stories: "Story bank",
+      patternDrill: "Pattern drill", mistakes: "Mistake journal", mock: "Mock interview", check: "Timed check", stories: "Story bank", machine: "Machine coding",
       learn: "HLD", chapter: "Chapter",
       review: "Review", build: "Build", library: "Library", notes: "Notes", feedback: "Feedback",
     };
@@ -553,6 +554,8 @@ export function App() {
                 <MistakesView onBack={() => goBack({ name: "practice" })} onOpenGuide={(id) => navigate({ name: "guide", id })} />
               ) : route.name === "mock" ? (
                 <MockView key={route.id} mockId={route.id} onBack={() => goBack({ name: "practice" })} />
+              ) : route.name === "machine" ? (
+                <MachineView key={route.id} buildId={route.id} onBack={() => goBack({ name: "practice" })} />
               ) : route.name === "stories" ? (
                 <StoriesView
                   onBack={() => goBack({ name: "practice" })}

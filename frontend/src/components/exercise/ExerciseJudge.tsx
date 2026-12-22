@@ -50,7 +50,7 @@ function writeDraft(k: string, v: string | null): void {
   }
 }
 
-function TestRow({ t }: { t: JudgeResult["tests"][number] }) {
+export function TestRow({ t }: { t: JudgeResult["tests"][number] }) {
   const tag = t.group === "examples" ? "example" : t.group === "change tests" ? "new rule" : "hidden test";
   return (
     <li className={`ex-test ${t.passed ? "is-pass" : "is-fail"}`}>
@@ -184,7 +184,7 @@ export function Results({ outcome, mode, stage, total }: { outcome: JudgeOutcome
   );
 }
 
-function Output({ text }: { text: string }) {
+export function Output({ text }: { text: string }) {
   return (
     <details className="ex-output">
       <summary>Printed output</summary>
