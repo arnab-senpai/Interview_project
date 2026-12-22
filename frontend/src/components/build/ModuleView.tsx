@@ -227,7 +227,7 @@ function useRig<T>(module: BuildModule) {
       const out = await callPython<T>({ prelude: [module.kit, module.rig], code, function: fn, args: [`@${module.entry}`, ...args] }, () => setLoading(false));
       setLoading(false);
       setBusy(false);
-      if (out.kind === "timeout") setProblem(`Stopped after ${out.seconds} seconds. Look for a loop that never ends.`);
+      if (out.kind === "timeout") setProblem(`Stopped after ${out.seconds} seconds. Your code is too slow for this run, or has a loop that never ends.`);
       else if (out.kind === "failed") setProblem(`${out.message}. Reload the page and try again.`);
       else if (out.result.error) setProblem(`${out.result.error.message}${out.result.error.line ? ` (line ${out.result.error.line})` : ""}`);
       else return out.result.value;

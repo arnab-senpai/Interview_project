@@ -193,6 +193,8 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
   const [chapterNumber, setChapterNumber] = useState<number | null>(null);
   const [reviewAdded, setReviewAdded] = useState<number | null>(null);
   const mainRef = useRef<HTMLDivElement>(null);
+  /** The question to bring into view on the next step, when it is opened from the list of checks left. */
+  const jumpTo = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -267,7 +269,8 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
     const i = stepKey ? steps.findIndex((s) => s.key === stepKey) : 0;
     setStepIdx(i >= 0 ? i : 0);
   }, [steps, stepKey]);
-  const goStep = (i: number) => {
+  const goStep = (i: number, blockId?: string) => {
+    jumpTo.current = blockId ?? null;
     const next = Math.max(0, Math.min(steps.length - 1, i));
     setFinished(false);
     setStepIdx(next);
@@ -307,7 +310,10 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
       .saveBlockViews(topic.id, ids)
       .then((r) => setProgress(r.progress))
       .catch(() => undefined);
-    mainRef.current?.scrollTo({ top: 0 });
+    const target = jumpTo.current && document.getElementById(`check-${jumpTo.current}`);
+    jumpTo.current = null;
+    if (target) target.scrollIntoView({ block: "center" });
+    else mainRef.current?.scrollTo({ top: 0 });
   }, [topic, step, finished]);
 
   // Glossary: underline a term the first time this step uses it.
@@ -475,7 +481,12 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
   const checks = (progress?.layers ?? []).reduce((acc, l) => ({ n: acc.n + l.checks, ok: acc.ok + l.checksPassed }), { n: 0, ok: 0 });
   const checkBlocks = topic.blocks.filter((b) => b.checkable);
   const tried = checkBlocks.filter((b) => (progress?.blocks[b.id]?.attempts ?? 0) > 0).length;
-  const checkStepIdx = steps.findIndex((s) => s.key === "section-check");
+  // What still stands between the learner and a finished chapter: each question, on whichever page it is.
+  const openChecks = steps.flatMap((s, i) =>
+    s.blocks
+      .filter((b) => b.checkable && !["passed", "recheck"].includes(progress?.blocks[b.id]?.status ?? "new"))
+      .map((b) => ({ id: b.id, step: i, page: s.title, tried: (progress?.blocks[b.id]?.attempts ?? 0) > 0 })),
+  );
   const chapterLabel = chapterNumber ? `Chapter ${chapterNumber}` : "Chapter";
 
   return (
@@ -576,15 +587,26 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
                 {checks.n > 0 && tried === 0
                   ? "Answering the checks is the fastest way to find what didn't stick. They take a few minutes."
                   : checks.n > 0 && checks.ok < checks.n
-                  ? "The checks you missed are worth another look. Open Check yourself again, or review this chapter."
+                  ? "The chapter is finished when every check is right. These are the ones left:"
                   : "Short review sessions over the next days are what make this stick."}
               </p>
+              {openChecks.length > 0 && (
+                <ul className="chapter-open-checks" aria-label="Checks left">
+                  {openChecks.map((c) => {
+                    const samePage = openChecks.filter((x) => x.step === c.step);
+                    return (
+                      <li key={c.id}>
+                        <button className="link-btn" onClick={() => goStep(c.step, c.id)}>
+                          {c.page || `Part ${c.step + 1}`}
+                          {samePage.length > 1 && ` (${samePage.indexOf(c) + 1} of ${samePage.length})`}
+                        </button>
+                        <span>{c.tried ? "try again" : "not answered yet"}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
               <div className="chapter-done-actions">
-                {checks.n > 0 && tried < checkBlocks.length && checkStepIdx >= 0 && (
-                  <button className="btn-secondary" onClick={() => goStep(checkStepIdx)}>
-                    <CheckCircle2 size={13} /> Check yourself
-                  </button>
-                )}
                 {nextOpen && nextChapter ? (
                   <button className="btn-primary" onClick={nextOpen}>
                     Next: {nextChapter.number}. {nextChapter.title} <ArrowRight size={13} />
@@ -669,9 +691,15 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
         ) : (
           <>
             <div className="chapter-blocks">
-              {step.blocks.map((b) => (
-                <BlockRenderer key={b.id} block={b.type === "prose" && stripStep(b.title) === step.title ? { ...b, title: undefined } : b} ctx={ctx} />
-              ))}
+              {step.blocks.map((b) =>
+                b.checkable ? (
+                  <div key={b.id} id={`check-${b.id}`}>
+                    <BlockRenderer block={b} ctx={ctx} />
+                  </div>
+                ) : (
+                  <BlockRenderer key={b.id} block={b.type === "prose" && stripStep(b.title) === step.title ? { ...b, title: undefined } : b} ctx={ctx} />
+                ),
+              )}
             </div>
 
             {isDesign && (figureNote || designSteps.length > 1) && (

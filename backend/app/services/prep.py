@@ -134,24 +134,48 @@ def resume_plan(user_id: str, now: datetime | None = None) -> dict[str, Any]:
     return out
 
 
+def _unfinished(user_id: str, sched: schedule.Schedule) -> list[tuple[int, schedule.Item]]:
+    """Plan items not done yet, each with its week: tasks not ticked and problems never tried."""
+    done = set(_tasks_done(user_id)) | {a["problem_id"] for a in _attempts(user_id)}
+    return [(w.week, i) for w in sched.weeks for i in w.items if i.id not in done]
+
+
+def _calendar_week(sched: schedule.Schedule, day: date) -> int:
+    """The week ``day`` falls in, counted from the plan's first week and still counting after the plan ends
+    (week_number stops one past the last week)."""
+    return (day - sched.weeks[0].start).days // 7 + 1
+
+
+def _after_the_end(user_id: str, sched: schedule.Schedule, today: date) -> dict[str, Any]:
+    """What the plan's end leaves open, and the finish date if the learner takes more time (see replan)."""
+    content = get_prep()
+    left = _unfinished(user_id, sched)
+    if not left:
+        return {"items": 0, "problems": 0, "tasks": 0, "titles": [], "newEndDate": None}
+    tasks = [i for _, i in left if i.kind == "task"]
+    # Practice first: an undone mock or design says more than an undone reading.
+    order = {"mock": 0, "design": 1, "problem": 2, "check": 3}
+    tasks.sort(key=lambda i: order.get(content.tasks[i.id][1].kind, 4))
+    moved = _calendar_week(sched, today) - min(n for n, _ in left)
+    return {"items": len(left), "problems": len(left) - len(tasks), "tasks": len(tasks),
+            "titles": [content.tasks[i.id][1].title for i in tasks[:3]],
+            "newEndDate": (sched.end + timedelta(weeks=moved)).isoformat()}
+
+
 def replan(user_id: str, now: datetime | None = None) -> dict[str, Any]:
     """Catch up by moving the plan: the earliest week with unfinished work becomes this week, and the finish moves
-    later by the same number of weeks. Finished work is kept. Returns the plan and how many weeks it moved."""
+    later by the same number of weeks. It also reopens a plan whose last week has passed. Finished work is kept.
+    Returns the plan and how many weeks it moved."""
     plan = get_plan(user_id, now)
     assert plan is not None
     sched = schedule.for_plan(plan)
     today = user_today(user_id, now)
     current = week_number(plan, today)
-    if current < 1 or current > sched.n_weeks:
+    if current < 1:
         return {"plan": plan, "movedWeeks": 0, "week": current}
-    done = _tasks_done(user_id)
-    tried = {a["problem_id"] for a in _attempts(user_id)}
-    first = current
-    for n in range(1, current):
-        w = sched.week(n)
-        if any(t not in done for t in w.tasks) or any(p not in tried for p in w.problems):
-            first = n
-            break
+    current = _calendar_week(sched, today)
+    open_weeks = [n for n, _ in _unfinished(user_id, sched) if n < current]
+    first = min(open_weeks, default=current)
     moved = current - first
     if moved:
         start = date.fromisoformat(plan["startDate"]) + timedelta(weeks=moved)
@@ -434,6 +458,17 @@ def set_task(user_id: str, task_id: str, done: bool, confidence: Confidence | No
     return {"taskId": task_id, "done": done, "confidence": confidence if done else None}
 
 
+def tick_chapter(user_id: str, topic_id: str, now: datetime | None = None) -> str | None:
+    """Finishing a chapter ticks the plan task that asked for it: the first study task on that chapter, so a
+    revision task late in the plan stays open. Returns the task ticked, or None when there is nothing to tick."""
+    content = get_prep()
+    task = next((t for w in content.plan.weeks for t in w.tasks if t.topic_id == topic_id and t.kind == "study"), None)
+    if not task or task.id in _tasks_done(user_id):
+        return None
+    set_task(user_id, task.id, True, None, None, now)
+    return task.id
+
+
 # ---------- views ----------
 
 def _problem_status(content: PrepContent, attempts: list[dict[str, Any]], resolves: dict[str, dict[str, Any]],
@@ -592,7 +627,8 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None, 
         return {**base, "state": "not_started", "startsOn": plan["startDate"], "cards": [], "isBuffer": False}
     sched = schedule.for_plan(plan)
     if wk > sched.n_weeks:
-        return {**base, "state": "finished", "cards": [], "isBuffer": False}
+        return {**base, "state": "finished", "cards": [], "isBuffer": False,
+                "unfinished": _after_the_end(user_id, sched, today)}
 
     attempts = _attempts(user_id)
     resolves = _resolves(user_id)

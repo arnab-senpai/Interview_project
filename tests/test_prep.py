@@ -551,6 +551,49 @@ def test_replan_moves_the_first_unfinished_week_to_this_week(client: TestClient)
     assert again["movedWeeks"] == 0
 
 
+def test_the_end_of_the_plan_says_what_is_open_and_offers_more_time(client: TestClient) -> None:
+    h, uid = _signup(client, "late")
+    start = _this_monday() - timedelta(weeks=5)
+    client.put("/api/prep/plan", headers=h, json={"startDate": start.isoformat(), "timelineWeeks": 4})
+    today = client.get("/api/prep/today", headers=h).json()
+    assert today["state"] == "finished"
+    left = today["unfinished"]
+    sched = schedule.for_plan(prep.get_plan(uid))
+    assert left["items"] == len(sched.kept) == left["problems"] + left["tasks"]
+    assert len(left["titles"]) == 3
+    moved = client.post("/api/prep/plan/replan", headers=h).json()
+    assert moved["movedWeeks"] == 5  # nothing was done, so week 1 becomes this week
+    assert schedule.for_plan(prep.get_plan(uid)).end.isoformat() == left["newEndDate"]
+    assert client.get("/api/prep/today", headers=h).json()["state"] != "finished"
+
+
+def test_a_finished_plan_with_nothing_open_stays_finished(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    h, _ = _signup(client, "done_on_time")
+    client.put("/api/prep/plan", headers=h, json={"startDate": (_this_monday() - timedelta(weeks=5)).isoformat(), "timelineWeeks": 4})
+    monkeypatch.setattr(prep, "_unfinished", lambda *_: [])
+    left = client.get("/api/prep/today", headers=h).json()["unfinished"]
+    assert left["items"] == 0 and left["newEndDate"] is None
+    assert client.post("/api/prep/plan/replan", headers=h).json()["movedWeeks"] == 0
+
+
+def test_finishing_a_chapter_ticks_its_study_task_only(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.app.routers import topics
+    from backend.app.services.content_store import get_content
+
+    monkeypatch.setattr(topics, "grade", lambda *_: {"passed": True, "score": 1.0})
+    h, uid = _signup(client, "chapter_ticks")
+    topic = get_content().topics["numbers-that-matter"].public
+    checks = [b for b in topic["blocks"] if b.get("checkable")]
+    for b in checks:
+        assert "w1-hld-numbers" not in prep._tasks_done(uid), "ticked before the last check"
+        res = client.post("/api/attempts", headers=h, json={"topicId": topic["id"], "blockId": b["id"],
+                                                           "gradingVersion": b.get("gradingVersion", 1), "response": {}})
+        assert res.status_code == 200, res.text
+    done = prep._tasks_done(uid)
+    assert "w1-hld-numbers" in done
+    assert "w12-hld-sheets" not in done  # the revision task on the same chapter is still to do
+
+
 def _sched(weeks: int, weekday: int = 120, weekend: int = 150, levels: dict | None = None,
            start: date = date(2027, 1, 4)) -> schedule.Schedule:
     return schedule.build(prep.get_prep(), start, weeks, weekday, weekend, levels or {})

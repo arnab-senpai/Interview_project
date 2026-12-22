@@ -443,7 +443,7 @@ weeks:
       - day: 7
         title: "Two hards, interview conditions; checkpoint 3"
         level: stretch
-        note: "45 minutes each, talking out loud. Getting halfway with a clear explanation is a pass in many real loops. Then checkpoint 3: an unseen DP medium in 30 minutes, plus Dijkstra and a memoised DP from memory."
+        note: "45 minutes each, talking out loud. Aim to finish the code: many loops count an unfinished solution against you, however well you explain it. Stuck after 15 minutes? Code the slower version that works, then improve it. Then checkpoint 3: an unseen DP medium in 30 minutes, plus Dijkstra and a memoised DP from memory."
         tasks: [w10-cp3]
         problems: [trapping-rain-water, merge-k-sorted-lists]
 

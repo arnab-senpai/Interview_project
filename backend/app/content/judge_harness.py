@@ -30,6 +30,7 @@ import io
 import sys
 import traceback
 import types
+from collections.abc import Callable
 from contextlib import redirect_stdout
 
 CODE_FILE = "<your code>"
@@ -104,8 +105,10 @@ def _error_text(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {msg}" if msg else type(exc).__name__
 
 
-def _run_group(ns: dict, source: str, filename: str, visible: bool) -> tuple[list[dict], dict | None]:
-    """Defines a group's test functions in the namespace and runs each one."""
+def _run_group(ns: dict, source: str, filename: str, visible: bool,
+               on_test: Callable[[str, dict], object] | None = None) -> tuple[list[dict], dict | None]:
+    """Defines a group's test functions in the namespace and runs each one. ``on_test`` hears "start" and "end"
+    for each, so a page that has to stop a slow run still knows which tests had passed."""
     if not source.strip():
         return [], None
     try:
@@ -116,7 +119,10 @@ def _run_group(ns: dict, source: str, filename: str, visible: bool) -> tuple[lis
     results = []
     for name, _ in names:
         fn = ns.get(name)
-        item = {"name": name, "description": _describe(fn, name), "visible": visible, "passed": False, "message": ""}
+        item = {"name": name, "description": _describe(fn, name), "visible": visible, "passed": False, "message": "",
+                "group": filename.strip("<>")}
+        if on_test:
+            on_test("start", item)
         try:
             fn()
             item["passed"] = True
@@ -135,6 +141,8 @@ def _run_group(ns: dict, source: str, filename: str, visible: bool) -> tuple[lis
             if line:
                 item["line"] = line
         results.append(item)
+        if on_test:
+            on_test("end", item)
     return results, None
 
 
@@ -248,7 +256,8 @@ def _edited_classes(base_code: str, code: str) -> list[str]:
 
 
 def judge(prelude: list[str] | str, code: str, examples: str = "", tests: str = "", checks: list[str] | None = None,
-          change_tests: str = "", base_code: str | None = None) -> dict:
+          change_tests: str = "", base_code: str | None = None,
+          on_test: Callable[[str, dict], object] | None = None) -> dict:
     """Runs everything and reports. ``tests`` and ``checks`` are skipped for a plain Run (pass ""/None)."""
     out = io.StringIO()
     result: dict = {"ok": False, "error": None, "tests": [], "findings": [], "stdout": ""}
@@ -275,12 +284,10 @@ def judge(prelude: list[str] | str, code: str, examples: str = "", tests: str = 
                 return result
             for source, filename, visible in ((examples, "<examples>", True), (tests, "<tests>", False),
                                               (change_tests, "<change tests>", False)):
-                items, err = _run_group(ns, source, filename, visible)
+                items, err = _run_group(ns, source, filename, visible, on_test)
                 if err:
                     result["error"] = err
                     return result
-                for item in items:
-                    item["group"] = filename.strip("<>")
                 result["tests"].extend(items)
         tree = ast.parse(code)
         for line in checks or []:
