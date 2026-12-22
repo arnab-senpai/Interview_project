@@ -1,0 +1,167 @@
+# Pictures for the lessons. A lesson places one with a ```scene or ```bars block.
+# `lanes` are rows of small cards; a step without them keeps the ones before.
+# `code` goes under the picture, and `lit` names the lines a step is about by a piece of their text.
+scenes:
+  - id: rule-goes-out
+    title: A small rule, and a long quarter of an hour
+    cast:
+      - { id: dev, kind: person, name: Farah, sub: writes the rule }
+      - { id: servers, kind: server, name: Our 40 servers, sub: all of them }
+      - { id: phone, kind: phone, name: Meera's phone, keeps: true }
+    steps:
+      - say: "Farah improves the rule for addresses. All tests pass, and a colleague has read it."
+        clock: 1:30 pm
+        screen: { dev: "Tests passed", servers: "Fine", phone: "Order now" }
+        focus: [dev]
+      - say: "She presses one button. A second later, the rule is on all 40 servers."
+        clock: 1:31 pm
+        screen: { dev: "Sent to 40", servers: "New rule" }
+        focus: [dev, servers]
+      - say: "For some addresses, the rule takes minutes. One after the other, all servers are at 100% CPU."
+        clock: 1:32 pm
+        screen: { servers: "100% CPU", phone: "No answer" }
+        focus: [servers, phone]
+      - say: "Farah knows at once what to do. But the old rule has to go back to 40 servers that hardly react."
+        clock: 1:36 pm
+        screen: { dev: "Put it back!", servers: "100% CPU", phone: "Try later" }
+        focus: [dev, servers]
+
+  - id: all-locks
+    title: Forty new locks in one afternoon
+    steps:
+      - say: "In the afternoon, Hugo's team changes all 40 locks. The old ones go to the scrapyard."
+        lanes:
+          - { title: Old locks, sub: in the doors, items: [] }
+          - { title: New locks, sub: in the doors, items: [{ lines: [room 1], state: hot }, { lines: [room 2], state: hot }, { lines: [room 3], state: hot }, { lines: [and 37 more], state: hot }] }
+          - { title: Guests, sub: can't get in, items: [] }
+      - say: "At 10 pm, the locks go to sleep to save the battery. It's a wrong setting, and it's the same in all of them."
+        lanes:
+          - { title: Old locks, sub: in the doors, items: [] }
+          - { title: New locks, sub: in the doors, items: [{ lines: [room 1], state: wrong }, { lines: [room 2], state: wrong }, { lines: [room 3], state: wrong }, { lines: [and 37 more], state: wrong }] }
+          - { title: Guests, sub: can't get in, items: [{ lines: [Ada] }] }
+      - say: "By 11 pm, guests from all 40 rooms stand in the hall. Hugo has no old lock left, and the shop opens at 9."
+        lanes:
+          - { title: Old locks, sub: at the scrapyard, items: [{ lines: [all 40], state: bad }] }
+          - { title: New locks, sub: in the doors, items: [{ lines: [all 40], state: wrong }] }
+          - { title: Guests, sub: can't get in, items: [{ lines: [Ada] }, { lines: [Ben] }, { lines: [Chloe] }, { lines: [and 37 more], state: wrong }] }
+
+  - id: one-rule
+    title: One loop, forty servers
+    code: |
+      for server in fleet.names:
+          fleet.install(server, "new rule")
+    steps:
+      - say: "All 40 servers have the old rule, and they are fine."
+        lanes:
+          - { title: Servers, items: [{ lines: [no. 1, old rule], state: good }, { lines: [no. 2, old rule], state: good }, { lines: [no. 3, old rule], state: good }, { lines: [37 more, old rule], state: good }] }
+          - { title: Failed, sub: of all requests, items: [{ lines: ["0.5%"] }] }
+      - say: "The loop runs through in a second. There's no moment in which only some of them have the new rule."
+        lit: ["for server in fleet.names:"]
+        lanes:
+          - { title: Servers, items: [{ lines: [no. 1, new rule], state: hot }, { lines: [no. 2, new rule], state: hot }, { lines: [no. 3, new rule], state: hot }, { lines: [37 more, new rule], state: hot }] }
+          - { title: Failed, sub: of all requests, items: [{ lines: ["0.5%"] }] }
+      - say: "A minute later, all of them have the same problem. There's no healthy server left that could take over."
+        lit: ["fleet.install("]
+        lanes:
+          - { title: Servers, items: [{ lines: [no. 1, 100% CPU], state: wrong }, { lines: [no. 2, 100% CPU], state: wrong }, { lines: [no. 3, 100% CPU], state: wrong }, { lines: [37 more, 100% CPU], state: wrong }] }
+          - { title: Failed, sub: of all requests, items: [{ lines: ["90%"], state: wrong }] }
+
+  - id: one-room
+    title: One door, then three, then all
+    steps:
+      - say: "On Monday, only room 1 gets the new lock. Hugo waits for the evening, and nothing happens. Good."
+        lanes:
+          - { title: New lock, items: [{ lines: [room 1], state: hot }] }
+          - { title: Old lock, items: [{ lines: [room 2], state: good }, { lines: [room 3], state: good }, { lines: [room 4], state: good }, { lines: [and 36 more], state: good }] }
+      - say: "On Tuesday, two more rooms get one. If something goes wrong now, it's three guests, and not forty."
+        lanes:
+          - { title: New lock, items: [{ lines: [room 1], state: good }, { lines: [room 2], state: hot }, { lines: [room 3], state: hot }] }
+          - { title: Old lock, items: [{ lines: [room 4], state: good }, { lines: [and 36 more], state: good }] }
+      - say: "By Thursday, twelve locks have worked for days. Now he dares to change all the others."
+        lanes:
+          - { title: New lock, items: [{ lines: [room 1], state: good }, { lines: [room 2], state: good }, { lines: [room 3], state: good }, { lines: [and 37 more], state: hot }] }
+          - { title: Old lock, items: [] }
+
+  - id: look-at-the-canary
+    title: The same evening, seen in two ways
+    steps:
+      - say: "40 guests write a card. One of them couldn't open the door. Together, 39 of 40 were happy. That sounds great."
+        lanes:
+          - { title: All rooms, sub: together, items: [{ lines: [39 happy], state: good }, { lines: [1 unhappy] }] }
+      - say: "Now Hugo sorts the cards. All the happy guests have an old lock."
+        lanes:
+          - { title: Old lock, sub: 39 rooms, items: [{ lines: [39 happy], state: good }] }
+          - { title: New lock, sub: 1 room, items: [] }
+      - say: "And of the guests with a new lock, not a single one was happy. It's the same card as before, and now it's an alarm."
+        lanes:
+          - { title: Old lock, sub: 39 rooms, items: [{ lines: [39 happy], state: good }] }
+          - { title: New lock, sub: 1 room, items: [{ lines: [1 unhappy], state: wrong }] }
+
+  - id: put-it-back
+    title: The old lock is in the cellar
+    code: |
+      for room in new_rooms:
+          doors[room] = old_lock
+    steps:
+      - say: "This time, Hugo has kept the old lock in the cellar, with a label: room 1."
+        lanes:
+          - { title: Room 1, items: [{ lines: [new lock], state: hot }] }
+          - { title: Cellar, items: [{ lines: [old lock, room 1], state: good }] }
+      - say: "At 10 pm, Ada can't get in. Hugo doesn't ask why. He gets the old lock."
+        lit: ["for room in new_rooms:"]
+        lanes:
+          - { title: Room 1, items: [{ lines: [new lock], state: wrong }] }
+          - { title: Cellar, items: [{ lines: [old lock, room 1], state: hot }] }
+      - say: "Five minutes later, Ada is in her room. The new lock lies on Hugo's desk, and he has all day tomorrow to look at it."
+        lit: ["doors[room] = old_lock"]
+        lanes:
+          - { title: Room 1, items: [{ lines: [old lock], state: good }] }
+          - { title: Hugo's desk, items: [{ lines: [new lock]}] }
+
+  - id: stormy-night
+    title: Is it the lock, or the storm?
+    steps:
+      - say: "The guest in room 1 has the new lock, and slept badly. If you only look at this room, it's the lock."
+        lanes:
+          - { title: New lock, items: [{ lines: [room 1, slept badly], state: wrong }] }
+          - { title: Old lock, items: [] }
+      - say: "Then Hugo asks the others. They slept badly, too. There was a storm, and the windows rattled all night."
+        lanes:
+          - { title: New lock, items: [{ lines: [room 1, slept badly], state: risk }] }
+          - { title: Old lock, items: [{ lines: [room 2, slept badly], state: risk }, { lines: [room 3, slept badly], state: risk }, { lines: [room 4, slept badly], state: risk }] }
+      - say: "On another night, only room 1 complains, and all others slept well. Now it's worth looking at the lock."
+        lanes:
+          - { title: New lock, items: [{ lines: [room 1, slept badly], state: wrong }] }
+          - { title: Old lock, items: [{ lines: [room 2, slept well], state: good }, { lines: [room 3, slept well], state: good }, { lines: [room 4, slept well], state: good }] }
+
+  - id: one-guest
+    title: Three guests, or thirty
+    steps:
+      - say: "Three guests used the new lock, and one had trouble. That's 33%. It could be the lock, or a wet card."
+        lanes:
+          - { title: Had trouble, items: [{ lines: ["1"], state: risk }] }
+          - { title: No trouble, items: [{ lines: ["2"] }] }
+          - { title: Verdict, items: [{ lines: ["don't know yet"], state: hot }] }
+      - say: "Hugo waits. After 30 guests, it's still only one. That happens with every lock."
+        lanes:
+          - { title: Had trouble, items: [{ lines: ["1"] }] }
+          - { title: No trouble, items: [{ lines: ["29"] }] }
+          - { title: Verdict, items: [{ lines: [good], state: good }] }
+      - say: "If it had been 9 of 30, he would be sure as well. In both cases, the waiting was worth it."
+        lanes:
+          - { title: Had trouble, items: [{ lines: ["9"], state: wrong }] }
+          - { title: No trouble, items: [{ lines: ["21"] }] }
+          - { title: Verdict, items: [{ lines: [bad], state: wrong }] }
+
+bars:
+  - id: how-many
+    title: Customers who meet a bad change, if all servers get the same number of customers
+    unit: of 100
+    rows:
+      - label: On all 40 servers
+        parts: [{ text: " ", size: 100 }]
+      - label: On 4 servers
+        parts: [{ text: " ", size: 10 }]
+      - label: On 1 server
+        parts: [{ text: " ", size: 2.5 }]
+    note: "It's the same mistake in all three rows. Only the number of servers is different."

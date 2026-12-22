@@ -436,6 +436,31 @@ def test_no_retries_fail_on_a_quiet_evening_and_many_double_the_load() -> None:
     assert [r[1:3] for r in rows] == [["0.8%", "1.00"], ["0.0%", "1.13"], ["0.0%", "1.95"]]
 
 
+def _changes(code: str, sprint: int = 3) -> dict:
+    return _rig(MODULES["safe-change"], code, "break_it", sprint)
+
+
+def test_safe_change_gets_one_goal_at_a_time() -> None:
+    # one server first, no bad change everywhere, little harm, no false alarms, still quick
+    m = MODULES["safe-change"]
+    assert _goals(_changes(m.ticket.code, 1)) == [False, False, False, True, True]
+    assert [_goals(_changes(s.answer, n)) for n, s in enumerate(m.sprints, 1)] == [
+        [True, False, False, True, True], [True, True, True, False, True], [True] * 5]
+
+
+@pytest.mark.parametrize(("sprint", "old", "new", "title"), [
+    (2, "self.fleet.install(server, self.old)", "pass", "requests failed"),
+    (3, "2 * old.rate + 0.01", "0.02", "good changes were stopped"),
+    (3, "if new.requests < self.ENOUGH", "if False", "good changes were stopped"),
+    (3, "WAIT = 10", "WAIT = 2", "on 40 servers within ten minutes"),
+])
+def test_each_part_of_the_rollout_is_needed(sprint: int, old: str, new: str, title: str) -> None:
+    code = MODULES["safe-change"].sprints[sprint - 1].answer
+    assert old in code
+    report = _changes(code.replace(old, new), sprint)
+    assert not report["done"] and title in report["title"], report["title"]
+
+
 def test_call_reports_errors_in_the_learners_code() -> None:
     assert call([], "x = (", "f")["error"]["kind"] == "syntax"
     assert "no OrderStore" in call(["def f(x): return x"], "y = 1", "f", ["@OrderStore"])["error"]["message"]
