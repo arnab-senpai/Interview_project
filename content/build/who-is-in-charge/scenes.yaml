@@ -1,0 +1,208 @@
+# Pictures for the lessons. A lesson places one with a ```scene or ```bars block.
+# `lanes` are rows of small cards; a step without them keeps the ones before.
+# `code` goes under the picture, and `lit` names the lines a step is about by a piece of their text.
+scenes:
+  - id: paid-twice
+    title: The night of the double payment
+    cast:
+      - { id: a, kind: server, name: Worker A, sub: pays the riders }
+      - { id: b, kind: server, name: Worker B, sub: stands by }
+      - { id: book, kind: ledger, name: The payout book, sub: goes to the bank at 3 am }
+      - { id: phone, kind: phone, name: Farah's phone, sub: a rider }
+    steps:
+      - say: "At 2 am, worker A pays the riders for the day, one after the other."
+        clock: 2:00 am
+        screen: { a: "I'm in charge", b: "A is in charge" }
+        focus: [a]
+      - say: "Then worker A stops in the middle of its work. Its machine is so short of memory that nothing moves for 20 seconds."
+        clock: 2:03 am
+        screen: { a: "...", b: "Where is A?" }
+        focus: [a]
+      - say: "Worker B hears nothing from A, and takes over. It pays Farah, who is next on the list."
+        clock: 2:03 am
+        screen: { a: "...", b: "I'm in charge" }
+        put: { "Farah 740": [book] }
+        focus: [b, book]
+      - say: "Worker A wakes up. It doesn't know that it was away, and goes on where it stopped: with Farah."
+        clock: 2:04 am
+        screen: { a: "I'm in charge", b: "I'm in charge", phone: "2 x 740 rupees" }
+        put: { "Farah 740 again": [book] }
+        focus: [a, book, phone]
+
+  - id: one-pill
+    title: Momo gets one pill a day
+    steps:
+      - say: "Lata has the job this week. She gives Momo the pill, and tells the other two each day that all is well."
+        lanes:
+          - { title: Lata, sub: looks after Momo, items: [{ lines: ["\"All is well\""], state: good }] }
+          - { title: Ben, items: [{ lines: [Lata does it] }] }
+          - { title: Noor, items: [{ lines: [Lata does it] }] }
+          - { title: Momo, sub: today, items: [{ lines: [1 pill] }] }
+      - say: "One day, Ben hears nothing. He calls her, and she doesn't answer. Is she ill? Has she left?"
+        lanes:
+          - { title: Lata, sub: her phone is broken, items: [{ lines: ["\"All is well\""], state: gone }] }
+          - { title: Ben, items: [{ lines: ["Where is Lata?"], state: hot }] }
+          - { title: Noor, items: [{ lines: [Lata does it] }] }
+          - { title: Momo, sub: today, items: [] }
+      - say: "Momo needs her pill. So Ben goes over and gives it to her."
+        lanes:
+          - { title: Lata, sub: her phone is broken, items: [{ lines: [I do it] }] }
+          - { title: Ben, items: [{ lines: [I do it now], state: hot }] }
+          - { title: Noor, items: [{ lines: [Lata does it] }] }
+          - { title: Momo, sub: today, items: [{ lines: [1 pill from Ben], state: hot }] }
+      - say: "An hour later, Lata comes as always. Only her phone was broken. Momo gets a second pill."
+        lanes:
+          - { title: Lata, sub: her phone is broken, items: [{ lines: [I do it], state: hot }] }
+          - { title: Ben, items: [{ lines: [I do it now] }] }
+          - { title: Noor, items: [{ lines: [Lata does it] }] }
+          - { title: Momo, sub: today, items: [{ lines: [1 pill from Ben] }, { lines: [1 pill from Lata], state: wrong }] }
+
+  - id: silence
+    title: Worker B hears nothing from worker A
+    steps:
+      - say: "Perhaps worker A is dead. Then somebody has to take over, and quickly."
+        lanes:
+          - { title: Worker A, sub: what is really going on, items: [{ lines: [dead], state: bad }] }
+          - { title: Worker B, sub: what it can see, items: [{ lines: [no answer], state: risk }] }
+      - say: "Perhaps the cable is loose. Worker A is well, and it's still paying riders."
+        lanes:
+          - { title: Worker A, sub: what is really going on, items: [{ lines: [pays riders], state: hot }] }
+          - { title: Worker B, sub: what it can see, items: [{ lines: [no answer], state: risk }] }
+      - say: "Perhaps it's frozen. It's not paying anybody now, but in ten seconds it will go on."
+        lanes:
+          - { title: Worker A, sub: what is really going on, items: [{ lines: [frozen], state: gone }, { lines: [goes on soon], state: risk }] }
+          - { title: Worker B, sub: what it can see, items: [{ lines: [no answer], state: risk }] }
+      - say: "Worker B always sees the same thing. Whatever it does has to be right in all three cases."
+        lanes:
+          - { title: Worker A, sub: what is really going on, items: [{ lines: ["dead?"] }, { lines: ["cut off?"] }, { lines: ["frozen?"] }] }
+          - { title: Worker B, sub: what it can see, items: [{ lines: [no answer], state: risk }] }
+
+  - id: two-of-three
+    title: Two of three have to agree
+    code: |
+      votes = 0
+      for neighbour in ["Lata", "Ben", "Noor"]:
+          if agrees(neighbour):
+              votes += 1
+      if votes >= 2:
+          look_after_momo()
+    steps:
+      - say: "Ben is in a valley without a signal. He can't reach anybody. In the old days, he would have gone to Momo now."
+        lit: ["if agrees(neighbour)"]
+        lanes:
+          - { title: Lata, sub: looks after Momo, items: [{ lines: [I do it] }] }
+          - { title: Ben, sub: no signal, items: [{ lines: ["Ben: yes"], state: hot }] }
+          - { title: Noor, items: [{ lines: [Lata does it] }] }
+      - say: "But one vote of three isn't enough. So Ben does nothing, and that's right: Lata and Noor are fine."
+        lit: ["if votes >= 2"]
+        lanes:
+          - { title: Lata, sub: looks after Momo, items: [{ lines: [I do it], state: good }] }
+          - { title: Ben, sub: no signal, items: [{ lines: ["1 vote, not enough"], state: risk }] }
+          - { title: Noor, items: [{ lines: [Lata does it] }] }
+      - say: "Another week, Lata is really away. Ben and Noor can talk to each other. That's two votes, so Ben may do it."
+        lit: ["look_after_momo()"]
+        lanes:
+          - { title: Lata, sub: away, items: [{ lines: [no answer], state: gone }] }
+          - { title: Ben, sub: looks after Momo, items: [{ lines: ["Ben: yes"], state: good }, { lines: ["Noor: yes"], state: good }] }
+          - { title: Noor, items: [{ lines: [Ben does it] }] }
+
+  - id: until-sunday
+    title: Until Sunday, and not longer
+    steps:
+      - say: "Lata gets the job until Sunday. Ben and Noor promise: until Sunday, we give it to nobody else."
+        lanes:
+          - { title: Lata, sub: Monday, items: [{ lines: [I do it, until Sunday], state: hot }] }
+          - { title: Ben, sub: Monday, items: [{ lines: [Lata, until Sunday] }] }
+          - { title: Noor, sub: Monday, items: [{ lines: [Lata, until Sunday] }] }
+      - say: "Lata's phone breaks. She can't ask for another week. Ben would like to take over, but Noor has promised."
+        lanes:
+          - { title: Lata, sub: "Wednesday, no phone", items: [{ lines: [I do it, until Sunday] }] }
+          - { title: Ben, sub: Wednesday, items: [{ lines: ["Shall I do it?"], state: hot }] }
+          - { title: Noor, sub: Wednesday, items: [{ lines: ["No, Lata has it", until Sunday], state: risk }] }
+      - say: "On Sunday, Lata stops by herself. She hasn't heard from the others, so she knows that somebody else may start now."
+        lanes:
+          - { title: Lata, sub: "Sunday, no phone", items: [{ lines: [I stop], state: good }] }
+          - { title: Ben, sub: Sunday, items: [{ lines: ["Shall I do it?"] }] }
+          - { title: Noor, sub: Sunday, items: [{ lines: [promise is over] }] }
+      - say: "Only now does Ben get his second vote. There was no day with two of them."
+        lanes:
+          - { title: Lata, sub: "Sunday, no phone", items: [{ lines: [I stop] }] }
+          - { title: Ben, sub: Sunday, items: [{ lines: [I do it, until next Sunday], state: good }] }
+          - { title: Noor, sub: Sunday, items: [{ lines: [Ben, until next Sunday], state: hot }] }
+
+  - id: frozen-hand
+    title: Between the check and the payment
+    code: |
+      if worker.in_charge(now):
+          rider = todo.pop(0)
+          worker.pay(book, rider)
+    steps:
+      - say: "Worker A checks its lease. There are 3 seconds left, so it may pay. It takes Farah from its list."
+        lit: ["if worker.in_charge", "rider = todo.pop"]
+        lanes:
+          - { title: Worker A, sub: lease has 3 s left, items: [{ lines: [next is Farah], state: hot }] }
+          - { title: Worker B, items: [] }
+          - { title: Payout book, items: [{ lines: [Omar, by A] }] }
+      - say: "Exactly here, the machine freezes. The lease runs out, and nobody on worker A notices."
+        lanes:
+          - { title: Worker A, sub: frozen, items: [{ lines: [next is Farah], state: gone }] }
+          - { title: Worker B, sub: stands for leader, items: [] }
+          - { title: Payout book, items: [{ lines: [Omar, by A] }] }
+      - say: "Worker B is elected, properly and by the rules. It pays Farah."
+        lanes:
+          - { title: Worker A, sub: frozen, items: [{ lines: [next is Farah], state: gone }] }
+          - { title: Worker B, sub: the leader, items: [{ lines: [pays Farah], state: hot }] }
+          - { title: Payout book, items: [{ lines: [Omar, by A] }, { lines: [Farah, by B], state: hot }] }
+      - say: "Worker A wakes up. For its program, no time has passed. The next line is the payment."
+        lit: ["worker.pay(book, rider)"]
+        lanes:
+          - { title: Worker A, sub: lease ended long ago, items: [{ lines: [pays Farah], state: wrong }] }
+          - { title: Worker B, sub: the leader, items: [{ lines: [pays the next one] }] }
+          - { title: Payout book, items: [{ lines: [Omar, by A] }, { lines: [Farah, by B] }, { lines: [Farah, by A], state: wrong }] }
+
+  - id: number-on-the-door
+    title: A lock that knows the newest number
+    steps:
+      - say: "The Mehtas buy a lock for their door. Everybody types in the number of their turn. Lata has number 1, and it lets her in."
+        lanes:
+          - { title: Lata, sub: number 1, items: [{ lines: [gives a pill], state: good }] }
+          - { title: Ben, items: [] }
+          - { title: The door, sub: highest number so far, items: [{ lines: ["1"], state: hot }] }
+      - say: "On Tuesday, Lata sits down in her kitchen with the pill in her hand, and falls asleep. She sleeps until Monday."
+        lanes:
+          - { title: Lata, sub: number 1, items: [{ lines: [asleep, pill in her hand], state: gone }] }
+          - { title: Ben, items: [] }
+          - { title: The door, sub: highest number so far, items: [{ lines: ["1"] }] }
+      - say: "Ben has been elected with number 2. The door lets him in, and remembers the 2."
+        lanes:
+          - { title: Lata, sub: number 1, items: [{ lines: [asleep, pill in her hand], state: gone }] }
+          - { title: Ben, sub: number 2, items: [{ lines: [gives a pill], state: good }] }
+          - { title: The door, sub: highest number so far, items: [{ lines: ["2"], state: hot }] }
+      - say: "Lata wakes up and hurries over, sure that it's still Tuesday. She types 1. The door stays shut, and Momo is safe."
+        lanes:
+          - { title: Lata, sub: number 1, items: [{ lines: ["\"Why doesn't it open?\""], state: risk }] }
+          - { title: Ben, sub: number 2, items: [{ lines: [gives a pill] }] }
+          - { title: The door, sub: highest number so far, items: [{ lines: ["2, so 1 is refused"], state: good }] }
+
+bars:
+  - id: how-long-to-wait
+    title: How long nobody is paid when a worker really dies
+    unit: s
+    rows:
+      - label: Take over after 3 seconds of silence
+        parts: [{ text: " ", size: 3 }]
+      - label: Take over after 30 seconds
+        parts: [{ text: " ", size: 30 }]
+      - label: Take over after 5 minutes
+        parts: [{ text: "and a loose cable can still last longer", size: 300 }]
+    note: "Waiting longer makes a false alarm rarer. It never makes it impossible."
+
+  - id: who-stops-first
+    title: One lease, seen from both sides
+    unit: s
+    rows:
+      - label: The leader may work, counted from its question
+        parts: [{ text: "5 s", size: 5 }]
+      - label: The voter promises, counted from its answer
+        parts: [{ text: "the question travels", size: 0.8 }, { text: "5 s", size: 5 }]
+    note: "The question takes 0.8 seconds here, so that you can see it. The leader is always done first."
