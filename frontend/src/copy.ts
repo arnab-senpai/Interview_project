@@ -37,6 +37,7 @@ export const LIBRARY_TABS = {
   dsa: "DSA patterns",
   lld: "LLD",
   hld: "HLD",
+  cs: "CS basics",
   designs: "Designs",
 } as const;
 

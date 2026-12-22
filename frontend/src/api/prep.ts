@@ -384,7 +384,7 @@ export interface ShelfRead {
 export interface PrepGuide {
   id: string;
   title: string;
-  track: "dsa" | "lld" | "hld" | "behavioral" | "shelf";
+  track: "dsa" | "lld" | "hld" | "behavioral" | "cs" | "shelf";
   kind: "primer" | "chapter" | "problem" | "template" | "reading";
   /** Only on Engineer's shelf entries (track shelf, kind reading). */
   read?: ShelfRead | null;

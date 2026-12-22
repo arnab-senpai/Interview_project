@@ -93,6 +93,8 @@ class Task(_Strict):
     cold_for: Literal["dsa", "lld", "hld"] | None = Field(default=None, alias="coldFor")
     # The opposite: a first lesson that only a learner who is new to this track gets.
     new_to: Literal["dsa", "lld", "hld"] | None = Field(default=None, alias="newTo")
+    # The target levels whose plans have this task; empty means all of them. Its page stays in the Library for everyone.
+    only_levels: list[str] = Field(default=[], alias="onlyLevels")
     topic_id: str | None = Field(default=None, alias="topicId")
     guide_id: str | None = Field(default=None, alias="guideId")
     design_id: str | None = Field(default=None, alias="designId")
@@ -266,7 +268,7 @@ class GuideMeta(_Strict):
 
     id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
     title: str
-    track: Literal["dsa", "lld", "hld", "behavioral", "shelf"]
+    track: Literal["dsa", "lld", "hld", "behavioral", "cs", "shelf"]
     kind: Literal["primer", "chapter", "problem", "template", "reading"]
     minutes: int = Field(ge=5, le=240)
     summary: str
@@ -913,6 +915,7 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
                 errors.append(f"task {t.id}: repairId {t.repair_id} has no folder in content/prep/repair")
             if t.drill_up_to_week and t.kind != "drill":
                 errors.append(f"task {t.id}: only drill tasks may have drillUpToWeek")
+            errors += [f"task {t.id}: onlyLevels names unknown level {x}" for x in t.only_levels if x not in content.levels]
     for bid, b in content.machine.items():
         errors += check_build(b)
         if bid in content.machine_tasks and content.tasks[content.machine_tasks[bid]][1].minutes < b.meta.minutes:
@@ -1021,7 +1024,9 @@ def check_days(content: PrepContent) -> list[str]:
         for d in days:
             tasks = [content.tasks[t][1] for t in d.tasks if t in content.tasks]
             # Nobody gets both: a cold test is for people who know the track, a first lesson for people who do not.
-            load = max(sum(t.minutes for t in tasks if not t.new_to), sum(t.minutes for t in tasks if not t.cold_for)) \
+            load = max(sum(t.minutes for t in tasks if not getattr(t, never) and t.id not in lv.not_asked
+                           and lv.id in (t.only_levels or [lv.id]))
+                       for lv in content.levels.values() for never in ("new_to", "cold_for")) \
                 + DAY_PROBLEM_MINUTES * len(d.problems)
             if load > DAY_LOAD_LIMIT[d.day >= 6]:
                 errors.append(f"days.yaml week {n} day {d.day}: {load} minutes of new work is too much for one day")

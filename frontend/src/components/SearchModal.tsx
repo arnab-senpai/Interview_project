@@ -16,7 +16,11 @@ const KIND_LABEL: Record<SearchHit["kind"], string> = {
   design: "Timed design",
 };
 
+<<<<<<< Updated upstream
 const TRACK_NAME: Record<string, string> = { dsa: "DSA", lld: "LLD", hld: "HLD", behavioral: "Behavioural", shelf: "Outside reading" };
+=======
+const TRACK_NAME: Record<string, string> = { dsa: "DSA", lld: "LLD", hld: "HLD", behavioral: "Behavioural", cs: "Computer science", shelf: "Engineer's shelf" };
+>>>>>>> Stashed changes
 
 interface SearchModalProps {
   open: boolean;

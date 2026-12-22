@@ -20,8 +20,13 @@ import { useCallback, useEffect, useState } from "react";
  *   /learn/:topicId[/:stepKey]     a chapter, optionally at one step
  *   /welcome, /check/*, /drill/*   the retired guided flow: they open Plan or Practice
  *   /review[/all]                  due cards, or every card and quiz (?topic= filters to one chapter)
+<<<<<<< Updated upstream
  *   /library[/:tab]                dsa | lld | designs (hld and the old topics shelf go to /learn)
  *   /library/shelf                 every outside reading with our briefs (no tab; Build modules and chapters link to single ones)
+=======
+ *   /library[/:tab]                dsa | lld | cs | designs | shelf, plus the lab extra (hld and the old topics shelf go to /learn)
+ *   /library/shelf                 the Engineer's shelf: outside papers, articles and postmortems with our briefs
+>>>>>>> Stashed changes
  *   /library/ddia                  the six DDIA chapter summaries that used to be the Reading list (/library/reading opens the shelf)
  *   /library/designs/:id           one guided design (case study)
  *   /library/lab/:drillId          one incident drill (no tab; Build modules link to them)
@@ -30,7 +35,7 @@ import { useCallback, useEffect, useState } from "react";
  *   /build/:moduleId[/:step]       one module, at its ticket, a sprint, the decision or the work questions
  *   /notes, /feedback
  */
-export type LibraryTab = "dsa" | "lld" | "designs" | "shelf" | "ddia" | "lab" | "playground";
+export type LibraryTab = "dsa" | "lld" | "cs" | "designs" | "shelf" | "ddia" | "lab" | "playground";
 
 export type Route =
   | { name: "today" }
@@ -53,7 +58,7 @@ export type Route =
   | { name: "notes" }
   | { name: "feedback" };
 
-const LIBRARY_TABS: LibraryTab[] = ["dsa", "lld", "designs", "shelf", "ddia", "lab", "playground"];
+const LIBRARY_TABS: LibraryTab[] = ["dsa", "lld", "cs", "designs", "shelf", "ddia", "lab", "playground"];
 
 export function parseRoute(pathname: string, search = ""): Route {
   const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);

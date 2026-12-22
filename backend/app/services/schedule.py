@@ -237,10 +237,11 @@ def _condensed_items(content: PrepContent, order: list[Item]) -> list[tuple[int,
     return out
 
 
-def _meant_for(content: PrepContent, task_id: str, levels: dict[str, str]) -> bool:
-    """A first lesson for people new to a track is in nobody else's plan, and not listed as left out either."""
-    new_to = content.tasks[task_id][1].new_to
-    return new_to is None or levels.get(new_to) == "new"
+def _meant_for(content: PrepContent, task_id: str, levels: dict[str, str], level: str) -> bool:
+    """A first lesson for people new to a track, or a lesson for one target level, is in nobody else's plan, and not
+    listed as left out either."""
+    t = content.tasks[task_id][1]
+    return (t.new_to is None or levels.get(t.new_to) == "new") and level in (t.only_levels or [level])
 
 
 def _skippable(content: PrepContent, item: Item, levels: dict[str, str]) -> bool:
@@ -445,7 +446,7 @@ def _label(content: PrepContent, weeks: list[Week]) -> None:
                 ids = {i.id for i in d.items}
                 for key in dict.fromkeys((i.source_week, i.source_day) for i in d.items):
                     src = sources.get(key)
-                    own = {t for t in src.tasks if t not in content.tasks or content.tasks[t][1].new_to is None} if src else set()
+                    own = {t for t in src.tasks if t not in content.tasks or not (content.tasks[t][1].new_to or content.tasks[t][1].only_levels)} if src else set()
                     if src and src.note and not _WEEK_REF.search(src.note) and {*own, *src.problems} <= ids:
                         d.note = src.note
                         break
@@ -548,7 +549,7 @@ def build(content: PrepContent, start: date, weeks: int, weekday_minutes: int, w
     lv = target_level(content, level)
     cal = calendar(start, weeks, weekday_minutes, weekend_minutes)
     budget = float(sum(d.minutes for w in cal for d in w.days))
-    all_items = [i for i in spine(content, lv.id) if i.kind == "problem" or _meant_for(content, i.id, levels)]
+    all_items = [i for i in spine(content, lv.id) if i.kind == "problem" or _meant_for(content, i.id, levels, lv.id)]
     skipped = [i for i in all_items if _skippable(content, i, levels)]
     skip_ids = {i.id for i in skipped}
     # A test before any teaching is no use to someone new to the track.

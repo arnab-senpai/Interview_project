@@ -135,7 +135,7 @@ interview date.
   are laid on the days in proportion to each day's time; Fridays and the last day carry no new work. Mocks get their
   own days, never two on one, the last finished a week before the end; one longer than a day is split into rounds. The
   first problem of a pattern carries the minutes of its lesson. Day titles come from the day's items. A track marked
-  comfortable skips its `basics: true` tasks and easy non-essential problems; a track marked new gets no `coldFor` test and gets the `newTo` lessons, which nobody else sees.
+  comfortable skips its `basics: true` tasks and easy non-essential problems; a track marked new gets no `coldFor` test and gets the `newTo` lessons, which nobody else sees; a task with `onlyLevels` is only in the plans of those target levels.
 - The target level (`levels` in `plan.yaml`: SDE-1, SDE-2, Senior or Staff) sets the must list every plan keeps, what
   joins last and what is not asked at that level.
 - `POST /api/prep/plan/preview` says what a timeline holds and leaves out before anything is saved.
