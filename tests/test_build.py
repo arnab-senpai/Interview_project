@@ -404,6 +404,38 @@ def test_each_part_of_the_report_is_needed(sprint: int, old: str, new: str, titl
     assert not report["done"] and title in report["title"], report["title"]
 
 
+def _evenings(code: str, sprint: int = 3) -> dict:
+    return _rig(MODULES["overload"], code, "break_it", sprint)
+
+
+def test_overload_gets_one_goal_at_a_time() -> None:
+    # few calls, back in time, useful work, checkouts in the rush, menus in the rush
+    m = MODULES["overload"]
+    ticket = _evenings(m.ticket.code, 1)
+    assert _goals(ticket) == [False] * 5 and "never recovers" in ticket["title"]
+    assert [_goals(_evenings(s.answer, n)) for n, s in enumerate(m.sprints, 1)] == [
+        [True, False, False, False, False], [True, True, True, False, False], [True] * 5]
+
+
+@pytest.mark.parametrize(("sprint", "old", "new", "title"), [
+    (1, " or self.tokens < 1", "", "never recovers"),
+    (2, "len(line) < self.LIMIT", "True", "for customers who have left"),
+    (3, '"menu": 5', '"menu": 20', "of the checkouts fail"),
+    (3, "return self.menus.get(request.about)", "return None", "of the menus don't open"),
+])
+def test_each_part_against_overload_is_needed(sprint: int, old: str, new: str, title: str) -> None:
+    code = MODULES["overload"].sprints[sprint - 1].answer
+    assert old in code
+    report = _evenings(code.replace(old, new), sprint)
+    assert not report["done"] and title in report["title"], report["title"]
+
+
+def test_no_retries_fail_on_a_quiet_evening_and_many_double_the_load() -> None:
+    m = MODULES["overload"]
+    rows = _rig(m, m.sprints[2].answer, "settings", m.decide.settings)["rows"]
+    assert [r[1:3] for r in rows] == [["0.8%", "1.00"], ["0.0%", "1.13"], ["0.0%", "1.95"]]
+
+
 def test_call_reports_errors_in_the_learners_code() -> None:
     assert call([], "x = (", "f")["error"]["kind"] == "syntax"
     assert "no OrderStore" in call(["def f(x): return x"], "y = 1", "f", ["@OrderStore"])["error"]["message"]

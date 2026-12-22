@@ -496,15 +496,18 @@ def validate_build() -> list[str]:
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
     from backend.app.content.build import load_build
+    from backend.app.content.lab import load_lab
     from backend.app.content.prep import load_prep
 
     try:
         build = load_build()
     except Exception as exc:
         return [f"build: {exc}"]
-    guides = load_prep().guides
+    guides, drills = load_prep().guides, load_lab()
     return [f"build {m.id}: unknown guide {link.guide}" for m in build.modules.values()
-            for link in (m.next.reading, m.next.lesson) if link.guide not in guides]
+            for link in (m.next.reading, m.next.lesson) if link.guide not in guides] + [
+            f"build {m.id}: unknown drill {link.drill}" for m in build.modules.values()
+            for link in m.next.drills if link.drill not in drills]
 
 
 def validate_interactive() -> list[str]:

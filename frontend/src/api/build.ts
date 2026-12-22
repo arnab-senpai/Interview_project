@@ -134,7 +134,7 @@ export interface BuildModule {
     questions: TextFieldSpec[];
     look: Array<{ system: string; setting: string; text: string; url: string }>;
   };
-  next: { canDo: string[]; reading: { guide: string; why: string }; lesson: { guide: string; why: string } };
+  next: { canDo: string[]; reading: { guide: string; why: string }; lesson: { guide: string; why: string }; drills: Array<{ drill: string; title: string; why: string }> };
   kit: string;
   rig: string;
 }
