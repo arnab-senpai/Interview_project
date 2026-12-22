@@ -1,0 +1,193 @@
+# Interactive version of the sagas guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-sagas
+minutes: 50
+skip: "Already know compensations, the pivot step and orchestration? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: undo-it
+    kind: code
+    title: Take it back, step by step
+    goal: Cancel an order that has already gone through three services.
+    tasks:
+      - id: forward
+        title: Until somebody says no
+        body: |
+          Finish `run(order)`:
+
+          1. Call `step.do(order)` for one step after the other.
+          2. If a step raises `No`, stop there and return `"cancelled"`.
+          3. If all went well, return `"confirmed"`.
+        hints:
+          - "`try:` around `step.do(order)`, and `except No:` with a `return` in it."
+        tests: [test_all_say_yes, test_a_no_ends_it]
+      - id: backward
+        title: The last one first
+        body: |
+          Remember which steps are done. After a `No`, call `self.undo(step, order)` for each of them, **the last one first**.
+
+          The step that said no did nothing, so there's nothing to undo.
+        hints:
+          - "`done = []` before the loop, and `done.append(step)` after a `do` that worked."
+          - "`for earlier in reversed(done):`"
+        tests: [test_the_kitchen_is_closed, test_last_one_first]
+      - id: try-again
+        title: And if undoing fails?
+        body: |
+          The payment company doesn't always answer. Then `step.undo` raises a `ConnectionError`. Giving up isn't allowed, because it's somebody's money.
+
+          Finish `undo(step, order)`: try up to **three** times. If it still doesn't work, put `step.name` into `self.stuck`, where a person will look at it. The other steps must be undone all the same.
+        hints:
+          - "`for _ in range(3):`, with `try:` and `except ConnectionError:` in it. If it worked, `return`."
+          - "Whatever comes after the loop only runs if all three tries failed."
+        tests: [test_undo_is_tried_again, test_a_person_has_to_look]
+    watch:
+      picture: { kind: calls, caller: checkout }
+      cases:
+        - label: The kitchen is closed
+          run: |
+            saga = Saga([Menu(), Payments(), Restaurant(open=False)])
+            saga.run("o1")
+        - label: And payments doesn't answer at first
+          run: |
+            saga = Saga([Menu(), Payments(busy=1), Restaurant(open=False)])
+            saga.run("o1")
+    words:
+      - { term: Saga, meaning: "Several small transactions in a row, and for each one an action that takes it back." }
+      - { term: Compensation, meaning: "The action that takes back a step, such as cancelling a booking or refunding money." }
+      - { term: Two-phase commit, meaning: "All databases promise first and then finish together. Until the slowest one has answered, all of them wait with their rows locked." }
+    after: |
+      Look at what you **didn't** need: the services know nothing about each other. Only the saga knows the way.
+
+      Two things are missing for real life:
+
+      - **It must survive a restart.** After each step, write down in the database how far you've got. A new server then goes on from there.
+      - **Undoing twice must do no harm.** If the answer gets lost, you'll try again although it had worked. So "let go of the money for order o1" must be safe to repeat. You know that from the payments lesson.
+
+      There's also a way without a boss: each service listens to the events of the one before. For two steps that's nice and simple. For six, nobody can say any more what happens after a "no".
+
+  - id: the-right-order
+    kind: settings
+    title: Which step comes when?
+    goal: Put the steps in an order in which going back is cheap.
+    settings:
+      controls:
+        - id: money
+          label: At checkout, the money is
+          options: [[take, "taken at once"], [hold, "only held, and taken when the food is ready"]]
+          start: take
+        - id: when
+          label: That happens
+          options: [[after, "after the restaurant has said yes"], [before, "before the restaurant is asked"]]
+          start: after
+        - id: limit
+          label: If the restaurant doesn't answer
+          options: [[never, "wait"], [short, "cancel after 20 seconds"], [long, "cancel after 3 minutes"]]
+          start: never
+      goals:
+        - { result: unpaid, atMost: 0, text: "none" }
+        - { result: back, atMost: 10, text: "at most 10 min" }
+        - { result: late, atMost: 3, text: "at most 3%" }
+      done: "First what may fail and is easy to take back, then the point of no return."
+      field: "Marketing wants a coupon to count as used when an order is placed. Where does this step go, and how do you take it back?"
+      example: |
+        Early, before the money is held. It costs nothing to take back, and the amount depends on it. To take it back, I mark the coupon as free again, for this order number, so that doing it twice changes nothing. It must be before the restaurant says yes, because everything after that can only go forward.
+
+  - id: three-minutes
+    kind: code
+    title: Two people at the same door
+    goal: Let either the restaurant win or the clock, and never both.
+    tasks:
+      - id: accept
+        title: The tap
+        body: |
+          `accept` reads first and writes afterwards. In between, the clock can cancel the order.
+
+          Make **one** `UPDATE` of it that changes the state only if it's still `waiting`. Return `True` if it changed a row.
+        hints:
+          - "`UPDATE orders SET state = 'accepted' WHERE id = ? AND state = 'waiting'`"
+          - "`changed.rowcount` is 1 if you won, and 0 if somebody was faster."
+        tests: [test_accepted_in_time, test_the_tap_comes_too_late]
+      - id: time-out
+        title: The clock
+        body: |
+          The same for `time_out`: it may cancel only an order that's still `waiting`. And only **if it won** does it call `undo(order_id)`. Return `True` or `False`, like `accept`.
+        hints:
+          - "The same `UPDATE`, with `'cancelled'`."
+          - "`if changed.rowcount == 1:` and only in there `undo(order_id)`."
+        tests: [test_nobody_answered, test_the_restaurant_was_faster, test_the_clock_rings_twice]
+    after: |
+      Two programs on two machines agreed on who was first, **without talking to each other**. The row decided.
+
+      Where does the clock live? Not in a server's memory, because it would be gone after a restart. Write the time into the order's row: "cancel at 20:03". A small job looks for orders whose time has come. Or you take a finished tool for such workflows, for example Temporal.
+
+      And show the customer the truth in the meantime: "Waiting for the restaurant". An order in a saga is neither done nor cancelled for a while, and everyone who looks can see that.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "An order needs the menu service, the payment company and the restaurant. If the restaurant says no, everything has to be as before. How do you do that?"
+      minutes: 2
+      points:
+        - "I said why one transaction isn't possible here."
+        - "I named the steps, and for each one how it's taken back."
+        - "I said that they're undone from the last to the first."
+        - "I said which step is the point of no return, and what comes before it."
+        - "I said what happens if undoing fails, or happens twice."
+        - "I said where it's written down how far an order has got."
+        - "I dealt with a restaurant that doesn't answer."
+      example: |
+        Three services with three databases, and one of them belongs to the payment company. So one transaction for all isn't possible. I'd do it as a saga: small steps, and for each one an action that takes it back.
+
+        First the menu reserves the dish. To undo that, it's released. Then the money is held, not taken. To undo that, we let it go. Then we ask the restaurant. If it says no, we undo the steps from the last to the first: let go of the money, release the dish.
+
+        The restaurant's yes is the point of no return, because then they cook. So everything that can fail comes before it. After it we only go forward: we look for a rider until we have one.
+
+        A small service runs this and writes down after each step how far the order has got. If it's restarted, it goes on from there. Undoing is tried again until it works, and it's safe to repeat. After many tries a person gets a message.
+
+        If the restaurant doesn't answer within three minutes, we cancel. The tap and the clock can come at the same moment. So both do the same single update, "only if the order is still waiting", and only one of them can win.
+
+examples:
+  - id: trip
+    title: Three days in Goa
+    picture: { kind: calls, caller: friend }
+    code: |
+      class Flight:
+          def book(self):
+              return True
+
+          def cancel(self):
+              return "cancelled"
+
+      class Hotel:
+          def book(self):
+              return True
+
+          def cancel(self):
+              return "cancelled"
+
+      class Car:
+          def book(self):
+              return False
+
+      class Trip:
+          def __init__(self, flight, hotel, car):
+              self.flight = flight
+              self.hotel = hotel
+              self.car = car
+
+          def plan(self):
+              self.flight.book()
+              self.hotel.book()
+              if not self.car.book():
+                  self.hotel.cancel()
+                  self.flight.cancel()
+                  return "no trip"
+              return "off we go"
+    run: |
+      trip = Trip(Flight(), Hotel(), Car())
+      trip.plan()
+    says:
+      "return False": "No car left. The flight and the hotel are already booked, each in a different system."
+      "return \"no trip\"": "The hotel first and then the flight: the last booking is taken back first. Now everything is as before."

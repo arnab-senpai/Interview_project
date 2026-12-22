@@ -1,0 +1,156 @@
+# Interactive version of the distributed locks guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-distributed-locks
+minutes: 40
+skip: "Already know leases, fencing tokens and when a unique row is better than a lock? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: the-late-worker
+    kind: code
+    title: The worker that woke up late
+    goal: Make sure that a frozen machine can't do any harm when it wakes up.
+    tasks:
+      - id: take-it
+        title: Mine, for 30 seconds
+        body: |
+          Finish `take(who, now, seconds)`. The lock belongs to `self.owner` for as long as `now < self.until`.
+
+          1. If somebody **else** has it, return `None`.
+          2. Otherwise `who` is the owner, until `now + seconds`. Return a number, any number for now.
+
+          The owner may take it again before the time is up, to keep it longer.
+        hints:
+          - "`taken = now < self.until`"
+          - "`if taken and self.owner != who: return None`"
+        tests: [test_only_one_has_it, test_the_owner_can_stay]
+      - id: numbers
+        title: Every new owner gets a new number
+        body: |
+          Now the number. When the lock was free, add 1 to `self.number`. If the owner only stays longer, the number stays the same. Return it.
+        hints:
+          - "Only `if not taken:` is it a new start. That's also so if the same machine comes back too late."
+        tests: [test_every_owner_has_a_higher_number, test_staying_keeps_the_number, test_own_lock_but_too_late]
+      - id: the-door
+        title: The door checks the card
+        body: |
+          Finish `pay(number, rider)` in `Payouts`. Remember the highest number that has ever paid, in `self.newest`. If a **lower** one comes, pay nothing and return `False`.
+        hints:
+          - "`if number < self.newest: return False`"
+          - "Otherwise `self.newest = number`, and then pay."
+        tests: [test_tuesday, test_the_owner_pays_many]
+    watch:
+      picture: { kind: calls, caller: machines }
+      cases:
+        - label: Tuesday night
+          run: |
+            lock = Lock()
+            payouts = Payouts()
+            a = lock.take("A", 0, 30)
+            payouts.pay(a, "ravi")
+            b = lock.take("B", 31, 30)
+            payouts.pay(b, "meena")
+            payouts.pay(a, "meena")
+    words:
+      - { term: Lease, meaning: "A lock that ends by itself after some time. Without an end, a dead machine would keep it forever." }
+      - { term: Fencing token, meaning: "The real name of our number. It only ever goes up, and whoever comes with an old one is refused." }
+    after: |
+      The lock alone couldn't do it, whatever time you set. It took a second place that checks: the one where the harm would happen.
+
+      You've met this idea before. When a new leader takes over a database, the old one is locked out in the same way, with a higher number.
+
+      Where does such a lock live? For real numbers you take etcd or ZooKeeper. They keep them on several machines that vote, and never forget one. A key in Redis is simpler and faster, but it can get lost when Redis changes over to its copy. That's fine if two workers at once only waste some time.
+
+  - id: no-lock-at-all
+    kind: settings
+    title: Do you need a lock at all?
+    goal: Pay every rider exactly once, even on the worst nights.
+    settings:
+      controls:
+        - id: lock
+          label: The lock
+          options: [[none, "none, all machines just start"], [short, "for 30 seconds, and the owner keeps renewing it"], [long, "for 10 minutes"]]
+          start: short
+        - id: guard
+          label: Before a rider is paid
+          options: [[nothing, "nothing is checked"], [number, "the lock's number is checked"], [row, "a row is written that can exist only once for each rider and day"]]
+          start: nothing
+        - id: unfinished
+          label: Payments that were begun and not finished
+          options: [[leave, "stay as they are"], [new, "are sent to the bank again, as a new transfer"], [same, "are sent again with the same transfer number"]]
+          start: leave
+      predict:
+        question: "What if the lock lasts 10 minutes instead of 30 seconds? Then nobody freezes for that long."
+        options:
+          - text: "Then the problem is solved"
+            why: "It's rarer, but there's no longest possible pause. And if a machine really dies, everybody waits for 10 minutes."
+          - text: "It gets rarer, and crashes get worse"
+            correct: true
+            why: "The time of a lock is always a compromise. That's why it can't be the only thing that protects you."
+      goals:
+        - { result: twice, atMost: 0, text: "nobody" }
+        - { result: never, atMost: 0, text: "nobody" }
+        - { result: wait, atMost: 60, text: "at most 60 s" }
+      done: "Whichever way you chose: it's the check at the data that makes it right, and not the lock."
+      field: "There's more than one solution. Which one would you build, and what would the lock still be good for?"
+      example: |
+        I'd take the row that can exist only once, without a lock. It's one line in the database we already have, and it says exactly what we want: each rider once a day. A small job looks for rows that were begun more than five minutes ago, and sends them to the bank again with the same number, so the bank knows them. A lock would only save work, because then not all three machines go through the whole list. That's nice to have, and a simple one is enough for it.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "A nightly job pays our riders. It runs on three machines and takes a lock in Redis for 30 seconds. Last night some riders were paid twice. How can that be, and what do you change?"
+      minutes: 2
+      points:
+        - "I explained how a machine can lose its lock without noticing."
+        - "I said why a longer time doesn't solve it."
+        - "I said that the place where the money is paid has to check."
+        - "I offered a way without a lock, such as one row for each rider and day."
+        - "I thought of the machine that dies between the row and the bank."
+        - "I gave the bank a number, so that repeating is harmless."
+        - "I said what a lock is still good for."
+      example: |
+        A lock with a time limit can end while its owner is frozen, for example during a long memory clean-up. Then a second machine takes it and pays. When the first one wakes up, it doesn't know that time has passed, and pays the same people again.
+
+        A longer limit makes that rarer, but not impossible, and after a real crash everyone waits longer. Checking the lock before each payment doesn't help either, because the machine can freeze right after the check.
+
+        So the check has to be where the money is paid. I'd use a table with one row for each rider and day, and the database allows each pair only once. A machine writes the row and then calls the bank. If the row is already there, it goes on to the next rider. That works with three machines at the same time, even without a lock.
+
+        If a machine dies between the row and the bank, the row stays open. A small job finds open rows after a few minutes and sends them again. Each payment has a fixed number that the bank recognises, so it isn't paid twice, even if only the answer got lost.
+
+        I might keep the lock so that three machines don't do the same work. But then it's only there to save time. If I really had to rely on it, I'd use etcd, and each new owner would get a higher number that's checked with every write.
+
+examples:
+  - id: hotel
+    title: Two guests, one room
+    picture: { kind: calls, caller: guests }
+    code: |
+      class Desk:
+          def __init__(self):
+              self.cards = 0
+
+          def check_in(self):
+              self.cards = self.cards + 1
+              return self.cards
+
+      class Door:
+          def __init__(self):
+              self.newest = 0
+
+          def open(self, card):
+              if card < self.newest:
+                  return "stays closed"
+              self.newest = card
+              return "opens"
+    run: |
+      desk = Desk()
+      door = Door()
+      old = desk.check_in()
+      door.open(old)
+      new = desk.check_in()
+      door.open(new)
+      door.open(old)
+    says:
+      "return self.cards": "Every new guest gets a card with a higher number."
+      "return \"opens\"": "The door remembers the highest number it has seen."
+      "return \"stays closed\"": "The first guest forgot that they'd checked out. Nobody has to find them and take away the card."
