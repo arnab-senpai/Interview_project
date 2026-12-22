@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { BellRing, ChevronLeft, ChevronRight, RotateCcw, Zap } from "lucide-react";
 import type { TimelineStep } from "../../api/build";
+import { LitCode } from "./LitCode";
 
 /**
  * One short run of the learner's own store, step by step. Each order sits in the lane that says what a power
@@ -33,7 +34,7 @@ function describe(s: TimelineStep): { what: string; detail?: string } {
   }
 }
 
-export function RunTimeline({ steps, title }: { steps: TimelineStep[]; title: string }) {
+export function RunTimeline({ steps, title, code }: { steps: TimelineStep[]; title: string; code: string }) {
   const [at, setAt] = useState(0);
   const [cut, setCut] = useState(false);
   useEffect(() => {
@@ -61,6 +62,7 @@ export function RunTimeline({ steps, title }: { steps: TimelineStep[]; title: st
         {d.what}
         {d.detail?.trim() && <code>{d.detail.trim()}</code>}
       </p>
+      <LitCode code={code} lit={step.line ? [step.line] : []} label="The code that is running" />
       <div className="bt-lanes">
         {LANES.map((lane) => (
           <div key={lane.id} className="bt-lane" data-lane={lane.id}>

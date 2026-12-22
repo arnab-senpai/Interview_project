@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, CircleCheck, CircleX, Copy, ExternalLink, Lightbulb, LoaderCircle, Play, RotateCcw, ShieldAlert, Ticket, Zap } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { ArrowLeft, ArrowRight, BookOpen, CircleCheck, CircleX, Copy, ExternalLink, Lightbulb, LoaderCircle, Play, RotateCcw, ShieldAlert, SquarePen, Ticket, Zap } from "lucide-react";
 import { toast } from "sonner";
 import {
   buildApi,
@@ -10,6 +10,7 @@ import {
   type Sprint,
   type StepData,
   type StepId,
+  type Task,
   type TextFieldSpec,
   type Word,
 } from "../../api/build";
@@ -17,7 +18,7 @@ import { renderInline, renderMarkdown } from "../../utils/markdown";
 import CodeBlock from "../CodeBlock";
 import CodeEditor from "../exercise/CodeEditor";
 import { Results } from "../exercise/ExerciseJudge";
-import { RUN_SECONDS, callPython, judge, pythonLoaded, type JudgeOutcome } from "../exercise/judgeClient";
+import { callPython, judge, pythonLoaded, type JudgeOutcome } from "../exercise/judgeClient";
 import { FailureReport, SpeedReport, meetsTargets, ms } from "./FailureReport";
 import { RunTimeline } from "./RunTimeline";
 import { CompareBars, StoryScene } from "./StoryScene";
@@ -34,7 +35,7 @@ const STEP_LABEL: Record<StepId, string> = {
 
 const md = (text: string) => renderMarkdown(text, { code: (code, lang, key) => <CodeBlock key={key} code={code} lang={lang} /> });
 
-/** A lesson: Markdown whose ```scene, ```bars and ```ticket blocks place the module's pictures and the ticket's code. */
+/** A lesson: Markdown whose ```scene, ```bars and ```task blocks place the pictures and the small things to build. */
 function Lesson({ module, text }: { module: BuildModule; text: string }) {
   const body = useMemo(
     () =>
@@ -45,12 +46,107 @@ function Lesson({ module, text }: { module: BuildModule; text: string }) {
           if (scene) return <StoryScene key={key} spec={scene} />;
           const bars = lang === "bars" && module.pictures.bars.find((b) => b.id === id);
           if (bars) return <CompareBars key={key} spec={bars} />;
-          return <CodeBlock key={key} code={lang === "ticket" ? module.ticket.code.trim() : code} lang={lang === "ticket" ? "python" : lang} />;
+          if (lang === "task") return <TaskCard key={key} id={id} />;
+          return <CodeBlock key={key} code={code} lang={lang} />;
         },
       }),
     [module, text],
   );
   return <div className="build-prose build-lesson">{body}</div>;
+}
+
+type TaskState = "done" | "failed" | "open";
+
+/** What the task cards inside a sprint's lesson need to know. The lesson itself is only rendered once. */
+const Tasks = createContext<{ tasks: Task[]; state: Record<string, TaskState>; onBuild: (() => void) | null }>({ tasks: [], state: {}, onBuild: null });
+
+function TaskCard({ id }: { id: string }) {
+  const { tasks, state, onBuild } = useContext(Tasks);
+  const [hints, setHints] = useState(0);
+  const task = tasks.find((t) => t.id === id);
+  if (!task) return null;
+  const done = state[id] === "done";
+  return (
+    <section className="build-task" data-state={state[id]} aria-label={`Your turn: ${task.title}`}>
+      <span className="build-kicker">
+        {done ? <CircleCheck size={14} aria-hidden /> : <SquarePen size={14} aria-hidden />} Your turn · step {tasks.indexOf(task) + 1} of {tasks.length}
+        {done && ", done"}
+      </span>
+      <h4>{task.title}</h4>
+      <div className="build-prose">{md(task.body)}</div>
+      <div className="build-hints">
+        {task.hints.slice(0, hints).map((h) => (
+          <p key={h}>
+            <Lightbulb size={14} aria-hidden /> <span>{renderInline(h)}</span>
+          </p>
+        ))}
+        {hints < task.hints.length && (
+          <button className="link-btn" onClick={() => setHints(hints + 1)}>
+            {hints ? "Another hint" : "Give me a hint"}
+          </button>
+        )}
+      </div>
+      {onBuild && (
+        <button className="btn-secondary ex-btn build-to-code" onClick={onBuild}>
+          Open my code <ArrowRight size={14} aria-hidden />
+        </button>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The lesson and the thing it talks about, in one window, each scrolling on its own.
+ * Where there's no room for both, a switch at the top shows one at a time; both keep their place.
+ */
+function SideBySide({ label, view, onView, left, right, leftRef }: { label: string; view: Side; onView: (v: Side) => void; left: ReactNode; right: ReactNode; leftRef?: RefObject<HTMLDivElement> }) {
+  return (
+    <div className="build-split" data-view={view}>
+      <div className="build-switch" role="group" aria-label="Show">
+        <button aria-pressed={view === "lesson"} onClick={() => onView("lesson")}>
+          Lesson
+        </button>
+        <button aria-pressed={view === "work"} onClick={() => onView("work")}>
+          {label}
+        </button>
+      </div>
+      <div className="build-text" ref={leftRef}>
+        {left}
+      </div>
+      <div className="build-work">{right}</div>
+    </div>
+  );
+}
+type Side = "lesson" | "work";
+
+/** One line per task under the editor. Only the first open one explains itself, so there is one thing to fix. */
+function TaskResults({ tasks, state, outcome }: { tasks: Task[]; state: Record<string, TaskState>; outcome: JudgeOutcome }) {
+  if (outcome.kind !== "result" || outcome.result.error) return <Results outcome={outcome} mode="submit" stage="base" total={0} />;
+  const open = tasks.find((t) => state[t.id] !== "done");
+  const failed = open && outcome.result.tests.find((t) => !t.passed && open.tests.includes(t.name));
+  return (
+    <section className="build-checks" role="status">
+      <ol>
+        {tasks.map((t) => (
+          <li key={t.id} data-state={state[t.id] === "done" ? "done" : t === open ? "now" : "later"}>
+            {state[t.id] === "done" ? <CircleCheck size={16} aria-label="Done:" /> : <span className="lab-radio" aria-hidden />}
+            <div>
+              <strong>{t.title}</strong>
+              {t === open && failed && (
+                <>
+                  <p>Checked: {failed.description}</p>
+                  <p className="build-checks-why">
+                    {failed.message}
+                    {failed.line ? ` (line ${failed.line})` : ""}
+                  </p>
+                </>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
 }
 
 function Words({ words }: { words: Word[] }) {
@@ -293,6 +389,7 @@ function LearnStep({ module, data, done, save, onNext }: StepProps) {
   const [report, setReport] = useState<BreakReport | null>(null);
   const rig = useRig<BreakReport>(module);
   const { run } = rig;
+  const [view, setView] = useState<Side>("lesson");
   const code = module.ticket.code;
   useEffect(() => {
     let live = true;
@@ -303,7 +400,24 @@ function LearnStep({ module, data, done, save, onNext }: StepProps) {
   }, [run, code]);
   const pick = data.pick;
   return (
-    <div className="build-read">
+    <SideBySide
+      label="Run it"
+      view={view}
+      onView={setView}
+      right={
+        <>
+          <div className="ex-toolbar">
+            <span className="ex-toolbar-label">
+              Run it <span className="ex-tag">Python</span>
+            </span>
+          </div>
+          {rig.loading && <LoadingPython />}
+          {rig.problem && <Problem text={rig.problem} />}
+          {report && <RunTimeline steps={report.timeline} title="The code from that night" code={code} />}
+        </>
+      }
+      left={
+        <>
       <span className="build-kicker">
         <BookOpen size={13} aria-hidden /> Lesson
       </span>
@@ -312,9 +426,9 @@ function LearnStep({ module, data, done, save, onNext }: StepProps) {
       <Lesson module={module} text={l.body} />
       <h3>Watch it run</h3>
       <div className="build-prose">{md(l.runIntro)}</div>
-      {rig.loading && <LoadingPython />}
-      {rig.problem && <Problem text={rig.problem} />}
-      {report && <RunTimeline steps={report.timeline} title="The code from that night" />}
+      <button className="btn-secondary ex-btn build-to-code" onClick={() => setView("work")}>
+        Open the running code <ArrowRight size={14} aria-hidden />
+      </button>
       <h3>Does it make sense?</h3>
       <p className="build-p">This isn't scored. Pick an answer to read why, and try as many as you like.</p>
       <p className="lab-q">{l.check.question}</p>
@@ -348,7 +462,9 @@ function LearnStep({ module, data, done, save, onNext }: StepProps) {
           onNext();
         }}
       />
-    </div>
+        </>
+      }
+    />
   );
 }
 
@@ -360,16 +476,11 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
   const [tests, setTests] = useState<JudgeOutcome | null>(null);
   const [checked, setChecked] = useState<string | null>(null); // the code the tests passed on
   const [report, setReport] = useState<BreakReport | null>(null);
+  const [ran, setRan] = useState(""); // the code behind the report
   const [checking, setChecking] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [hints, setHints] = useState(0);
-  // The lesson comes first; someone who already has code here goes straight back to it.
-  const [building, setBuilding] = useState(done || data.code != null);
-  const top = useRef<HTMLDivElement>(null);
-  const show = (b: boolean) => {
-    setBuilding(b);
-    top.current?.closest(".build-pane")?.scrollTo({ top: 0 });
-  };
+  const [view, setView] = useState<Side>("lesson");
+  const lesson = useRef<HTMLDivElement>(null);
   const rig = useRig<BreakReport>(module);
   const results = useRef<HTMLDivElement>(null);
   const latest = useRef(data);
@@ -400,10 +511,30 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
     setChecked(outcome.kind === "result" && outcome.result.ok ? code : null);
   };
 
+  const state = useMemo(() => {
+    const passed = new Set(tests?.kind === "result" ? tests.result.tests.filter((t) => t.passed).map((t) => t.name) : []);
+    const ran = tests?.kind === "result" && !tests.result.error;
+    return Object.fromEntries(sprint.tasks.map((t): [string, TaskState] => [t.id, t.tests.every((n) => passed.has(n)) ? "done" : ran ? "failed" : "open"]));
+  }, [tests, sprint]);
+
+  // Someone who comes back with code sees which steps it already passes, and lands on the first open one.
+  const returning = useRef(data.code != null);
+  useEffect(() => {
+    if (returning.current) void check();
+    // Once, when the sprint opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!returning.current || tests?.kind !== "result") return;
+    returning.current = false;
+    if (lesson.current?.scrollTop === 0) lesson.current.querySelector('.build-task:not([data-state="done"])')?.scrollIntoView({ block: "center" });
+  }, [tests]);
+
   const cut = async () => {
     const r = await rig.run(code, "break_it", [sprint.expect !== "loses"]);
     if (!r) return;
     setReport(r);
+    setRan(code);
     const good =
       sprint.expect === "loses" ? r.failures.confirmed > 0 : r.failures.survived && (sprint.expect === "survives" || (!!r.speed && meetsTargets(r.speed, module.targets)));
     if (good) save({ ...latest.current, code, passedCode: code }, true);
@@ -411,69 +542,40 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
   };
 
   const ready = checked === code;
-  const errorLine = tests?.kind === "result" ? tests.result.error?.line ?? tests.result.tests.find((x) => !x.passed && x.line)?.line ?? null : null;
+  const openTask = sprint.tasks.find((t) => state[t.id] !== "done");
+  const openTests = openTask?.tests ?? [];
+  const errorLine = tests?.kind === "result" ? tests.result.error?.line ?? tests.result.tests.find((x) => !x.passed && x.line && openTests.includes(x.name))?.line ?? null : null;
   const f = report?.failures;
   const good = !!f && (sprint.expect === "loses" ? f.confirmed > 0 : f.survived && (sprint.expect === "survives" || (!!report?.speed && meetsTargets(report.speed, module.targets))));
   const nextLabel = sprint.id === "sprint-3" ? "Write down the decision" : `Go to sprint ${Number(sprint.id.slice(-1)) + 1}`;
-  const tabs = (
-    <div className="build-tabs" ref={top} role="group" aria-label="Parts of this sprint">
-      <button aria-pressed={!building} onClick={() => show(false)}>
-        1. Understand
-      </button>
-      <button aria-pressed={building} onClick={() => show(true)}>
-        2. Build
-      </button>
-    </div>
-  );
-  if (!building) {
-    return (
-      <div className="build-read">
-        {tabs}
-        <span className="build-kicker">Sprint {sprint.id.slice(-1)} of 3</span>
-        <h2>{sprint.title}</h2>
-        <p className="build-goal">{sprint.goal}</p>
+  const shared = useMemo(() => ({ tasks: sprint.tasks, state, onBuild: () => setView("work") }), [sprint, state]);
+  const left = (
+    <>
+      <span className="build-kicker">Sprint {sprint.id.slice(-1)} of 3</span>
+      <h2>{sprint.title}</h2>
+      <p className="build-goal">{sprint.goal}</p>
+      <Tasks.Provider value={shared}>
         <Lesson module={module} text={sprint.learn} />
-        <Words words={sprint.words} />
-        <NextButton label="Now build it" onClick={() => show(true)} />
-      </div>
-    );
-  }
-  return (
-    <div className="build-sprint">
-      <div className="build-text">
-        {tabs}
-        <span className="build-kicker">Sprint {sprint.id.slice(-1)} of 3</span>
-        <h2>{sprint.title}</h2>
-        <p className="build-goal">{sprint.goal}</p>
-        <div className="build-prose">{md(sprint.task)}</div>
-        <div className="build-hints">
-          {sprint.hints.slice(0, hints).map((h) => (
-            <p key={h}>
-              <Lightbulb size={14} aria-hidden /> <span>{renderInline(h)}</span>
-            </p>
-          ))}
-          {hints < sprint.hints.length && (
-            <button className="link-btn" onClick={() => setHints(hints + 1)}>
-              {hints ? "Another hint" : "Give me a hint"}
-            </button>
-          )}
-          <details
-            className="ex-examples"
-            onToggle={(e) => {
-              if (e.currentTarget.open && !latest.current.sawAnswer) save({ ...latest.current, sawAnswer: true });
-            }}
-          >
-            <summary>Show one good answer</summary>
-            <p className="build-meta">Reading it is fine. Then close it and write your own.</p>
-            <CodeBlock code={sprint.answer.trim()} lang="python" />
-          </details>
-        </div>
-        <details className="ex-examples">
-          <summary>What Disk and checksum do</summary>
-          <CodeBlock code={module.kit.trim()} lang="python" />
-        </details>
-      </div>
-      <div className="build-work">
+      </Tasks.Provider>
+      <Words words={sprint.words} />
+      <details
+        className="ex-examples"
+        onToggle={(e) => {
+          if (e.currentTarget.open && !latest.current.sawAnswer) save({ ...latest.current, sawAnswer: true });
+        }}
+      >
+        <summary>Show one good answer</summary>
+        <p className="build-meta">Reading it is fine. Then close it and write your own.</p>
+        <CodeBlock code={sprint.answer.trim()} lang="python" />
+      </details>
+      <details className="ex-examples">
+        <summary>What Disk and checksum do</summary>
+        <CodeBlock code={module.kit.trim()} lang="python" />
+      </details>
+    </>
+  );
+  const right = (
+    <>
         <div className="ex-toolbar">
           <span className="ex-toolbar-label">
             Your code <span className="ex-tag">Python</span>
@@ -497,24 +599,24 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
         <CodeEditor value={code} onChange={change} onRun={check} onSubmit={() => (ready ? cut() : check())} errorLine={errorLine} label={`Your code for ${sprint.title}`} />
         <div className="build-run">
           <button className={ready ? "btn-secondary ex-btn" : "btn-primary ex-btn"} onClick={check} disabled={checking || rig.busy}>
-            {checking ? <LoaderCircle size={14} className="ex-spin" aria-hidden /> : <Play size={14} aria-hidden />} 1. Check it works
+            {checking ? <LoaderCircle size={14} className="ex-spin" aria-hidden /> : <Play size={14} aria-hidden />} Check my code
           </button>
           <button className={ready ? "btn-primary ex-btn" : "btn-secondary ex-btn"} onClick={cut} disabled={!ready || checking || rig.busy}>
-            {rig.busy ? <LoaderCircle size={14} className="ex-spin" aria-hidden /> : <Zap size={14} aria-hidden />} 2. Cut the power 1,000 times
+            {rig.busy ? <LoaderCircle size={14} className="ex-spin" aria-hidden /> : <Zap size={14} aria-hidden />} Cut the power 1,000 times
           </button>
           <span className="ex-keys">
-            {ready ? "The checks pass. Now break it." : "The power cuts unlock when the checks pass."} Runs in this browser, up to {RUN_SECONDS} seconds.
+            {ready ? "Every step works. Now break it." : openTask ? `Check after each step. The power cuts unlock after all ${sprint.tasks.length}.` : "The code changed. Check it again."}
           </span>
         </div>
         {(loading || rig.loading) && <LoadingPython />}
         {rig.problem && <Problem text={rig.problem} />}
-        {tests && !report && !rig.problem && <Results outcome={tests} mode="submit" stage="base" total={tests.kind === "result" ? tests.result.tests.length : 0} />}
+        {tests && !report && !rig.problem && <TaskResults tasks={sprint.tasks} state={state} outcome={tests} />}
         <div ref={results} className="build-results">
           {report && (
             <>
               <FailureReport f={report.failures} />
               {report.speed && report.failures.confirmed > 0 && <SpeedReport s={report.speed} t={module.targets} />}
-              <RunTimeline steps={report.timeline} title="Your code, step by step" />
+              <RunTimeline steps={report.timeline} title="Your code, step by step" code={ran} />
             </>
           )}
           {good && (
@@ -529,9 +631,9 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
           )}
           {(good || done) && <NextButton label={nextLabel} onClick={onNext} />}
         </div>
-      </div>
-    </div>
+    </>
   );
+  return <SideBySide label="Your code" view={view} onView={setView} left={left} right={right} leftRef={lesson} />;
 }
 
 function Fields({ fields, text, onChange }: { fields: TextFieldSpec[]; text: Record<string, string>; onChange: (t: Record<string, string>) => void }) {

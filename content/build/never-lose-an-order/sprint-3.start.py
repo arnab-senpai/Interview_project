@@ -20,15 +20,15 @@ class OrderStore:
         self.orders[order_id] = amount
         record = f"{order_id},{amount}"
         self.disk.append(f"{record},{checksum(record)}\n")
-        # 1. This order is now waiting.
+        # 2. This order is now waiting.
         #    Flush when BATCH orders are waiting.
 
     def tick(self, waited_ms):
         # Called when no new order is at the door.
         # waited_ms: how long the first waiting order has waited.
-        # 2. If that is MAX_WAIT_MS or more, don't wait for a full group.
+        # 3. If that is MAX_WAIT_MS or more, don't wait for a full group.
         ...
 
     def flush(self):
-        # 3. One sync, then confirm everyone who was waiting.
+        # 2. One sync, then confirm everyone who was waiting.
         ...
