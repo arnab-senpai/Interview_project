@@ -148,3 +148,11 @@ rubric:
   - { id: hld-retry, part: design, text: "Handled provider failures: backoff with jitter, permanent-error handling, dead letters, failover for critical." }
   - { id: dd-dedup, part: deep-dives, text: "Explained duplicate prevention end to end, including the crash-after-send case." }
   - { id: dd-isolation, part: deep-dives, text: "Kept campaigns from delaying critical traffic or enforced provider limits with shared rate limiting, with monitoring of queue age." }
+# Asked after the write-up is scored: the interviewer pushes on a choice. strong = what a good answer says.
+followUps:
+  - ask: "Marketing sends the wrong message to 20 million people, and 3 million have gone out. How do you stop it?"
+    strong: "A campaign has a state that workers check before each page of recipients and before each send, so cancelling takes effect in seconds. What has been sent cannot be recalled. A strong answer adds a small test batch and a second person's approval before a large send."
+  - ask: "The SMS provider accepts messages and delivers them an hour late. How do you notice, and what do you do for security codes?"
+    strong: "Measure the time from accepted to delivered from the provider's receipts, and alert on the slow tail, not only on errors. Send codes through a second provider when the first is slow. A code that has expired is not worth sending."
+  - ask: "A user turned off marketing messages one minute before the campaign reached them. Do they get it?"
+    strong: "They should not. Check the preference when sending, not when the campaign is expanded. It costs a lookup for each send, usually from a cache, and the cache time is the longest delay the user can see."

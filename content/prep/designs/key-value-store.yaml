@@ -155,3 +155,11 @@ rubric:
   - { id: hld-failures, part: design, text: "Handled membership and a down replica (gossip, sloppy quorum, hinted handoff) and said what it weakens." }
   - { id: dd-repair, part: deep-dives, text: "Explained how replicas converge: read repair and Merkle-tree anti-entropy." }
   - { id: dd-other, part: deep-dives, text: "Covered one more in depth: conflict resolution choice, adding nodes, hot keys, or tombstones and durability." }
+# Asked after the write-up is scored: the interviewer pushes on a choice. strong = what a good answer says.
+followUps:
+  - ask: "With three copies, you write to two and read from two. A client writes a value and reads an old one a moment later. How can that happen?"
+    strong: "The write reached one copy and failed on the rest, so the client got an error, and that copy is still visible to some reads. Or a sloppy quorum put the write on a stand-in machine. Overlapping quorums alone do not promise that everything behaves like one copy."
+  - ask: "Your colleague says to use compare-and-set for everything, since it never loses a write. What do you give up?"
+    strong: "A write needs agreement for each key, so it takes extra round trips, and the smaller side of a network split cannot write. The question asks to stay writable when a zone is down. Three zones with a majority still manage that, so it may be a fair trade, and a strong answer says so."
+  - ask: "How would you find out in production that two copies of the same data disagree?"
+    strong: "Count the read repairs and the ranges that differ in background comparison, and alert when either rises. Write test keys and read them back from each copy. Waiting for users to report it is not a plan."

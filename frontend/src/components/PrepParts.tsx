@@ -64,7 +64,7 @@ function AttemptForm({ problem, tags, onSaved }: { problem: PrepProblem; tags: M
     try {
       const r = await prepApi.logAttempt(problem.id, { minutes, result, mistake: mistake || null, note: note || null });
       toast.success(problem.title, {
-        description: (r.retired ? "Retired: clean re-solves in a row, after a real gap." : `Logged. Back for a re-solve on ${day(r.nextDueOn)}.`)
+        description: (problem.patternTitle || !r.patternTitle ? "" : `The pattern was ${r.patternTitle}. `) + (r.retired ? "Retired: clean re-solves in a row, after a real gap." : `Logged. Back for a re-solve on ${day(r.nextDueOn)}.`)
           + (r.insightCard ? " Your key insight is now a review card." : ""),
       });
       onSaved();
@@ -147,7 +147,7 @@ export function LogAttemptButton({ p, tags, onLogged, label = "Log" }: { p: Prep
             <div>
               <Dialog.Title className="sc-dialog-title">Log {p.title}</Dialog.Title>
               <Dialog.Description className="sc-dialog-sub">
-                {p.patternTitle} · {p.difficulty}. Be honest: the re-solve date depends on it.
+                {p.patternTitle ? `${p.patternTitle} · ` : ""}{p.difficulty}. {p.patternTitle ? "" : "Name the pattern to yourself first; it shows after you save. "}Be honest: the re-solve date depends on it.
               </Dialog.Description>
             </div>
             <Dialog.Close className="icon-btn" aria-label="Close">
@@ -186,7 +186,7 @@ export function ProblemRow({ p, tags, onLogged, note }: { p: PrepProblem; tags: 
         <a href={p.url} target="_blank" rel="noreferrer" className="prep-problem-title">
           {p.title} <ExternalLink size={12} aria-hidden />
         </a>
-        <span className="prep-problem-meta">{note ?? p.patternTitle}</span>
+        <span className="prep-problem-meta">{note ?? p.patternTitle ?? "Name the pattern first"}</span>
         {status && (
           <span className="prep-problem-status" data-due={Boolean(p.due)}>
             {status}
@@ -253,6 +253,10 @@ export function TaskRow({ t, onChanged, actions }: { t: PrepTask & { why?: strin
           </button>
         ) : t.mockId ? (
           <button className="btn-primary prep-log-btn" onClick={() => onNavigate({ name: "mock", id: t.mockId! })}>
+            {t.done ? "Open" : "Start"}
+          </button>
+        ) : t.checkId ? (
+          <button className="btn-primary prep-log-btn" onClick={() => onNavigate({ name: "check", id: t.checkId! })}>
             {t.done ? "Open" : "Start"}
           </button>
         ) : t.designId ? (

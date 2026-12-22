@@ -1,0 +1,18 @@
+# Every DSA round uses this guide: its problem is picked when the mock starts, so nothing here names a problem.
+id: dsa
+strong:
+  - "Repeats the question in their own words and asks about input size, duplicates, empty input and negative numbers before proposing anything."
+  - "Says a simple version that works and its cost first, then improves it. Names the time and space of both."
+  - "Traces the finished code on a small example line by line, and finds their own mistakes before you point at them."
+hints:
+  - "After 5 minutes without a direction: ask what the simplest slow solution would be, and which part of its work is repeated."
+  - "After 12 minutes: ask which structure would make that repeated step fast. Offer two to choose from, one of them wrong."
+  - "Stuck in code: ask them to run it out loud on an input of size one or two. Do not name the wrong line."
+  - "At 35 minutes: ask them to stop adding features and finish what works."
+followUps:
+  - ask: "The input is now a stream that does not fit in memory. What still works?"
+    strong: "Says which part needs all the data at once and which needs only a running value or a window. Gives the memory it would need, or says plainly that an exact answer needs more than one pass."
+  - ask: "What input makes this as slow as it can be?"
+    strong: "Builds a real worst case, such as a skewed tree, all equal values or a window that never shrinks, and shows that the stated cost still holds."
+  - ask: "How would you test this if it went into a shared library?"
+    strong: "Lists the empty case, one item, duplicates, the largest size and a comparison with the slow version on random small inputs."

@@ -168,3 +168,11 @@ rubric:
   - { id: hld-codes, part: design, text: "Gave a code scheme that guarantees uniqueness without a per-request bottleneck (leased ID blocks) and cannot be predicted from earlier codes (a keyed scramble, or random), and compared it with random or hash codes." }
   - { id: dd-hot, part: deep-dives, text: "Handled a hot link: CDN or edge caching and stampede protection on cache misses, with the trade-off on counts or expiry." }
   - { id: dd-failure, part: deep-dives, text: "Covered at least one failure or growth case (allocator down, replica lag after create, partitioning, expiry cleanup) with what is given up." }
+# Asked after the write-up is scored: the interviewer pushes on a choice. strong = what a good answer says.
+followUps:
+  - ask: "Marketing wants exact click counts, and you chose to let the CDN cache redirects. What do you tell them?"
+    strong: "The CDN's own logs can be counted, a few minutes late. For exact and immediate counts, turn caching off for those links and accept more load and a slower redirect. A strong answer asks how the number will be used before choosing."
+  - ask: "Two users shorten the same long URL. Do they get the same code?"
+    strong: "Usually no. Each has their own expiry, owner and click count. Sharing saves some storage, but needs a lookup by URL on every create, and a deletion by one user would break the other's link."
+  - ask: "Someone uses your links to spread a phishing page. What happens after the report?"
+    strong: "Mark the code as blocked, so the redirect shows a warning page, and clear it from both caches. Check other links to the same site and by the same account. Says how long cached redirects can still work, which is the cache time chosen earlier."

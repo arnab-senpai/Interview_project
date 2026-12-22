@@ -1,0 +1,66 @@
+id: mock-3-hld
+strong:
+  - "Hears both promises, at least once and not twice at the same time, and says that a crash makes them pull against each other."
+  - "Looks at the burst on the hour, not only the daily average."
+  - "Separates deciding that a run is due from doing the work."
+hints:
+  - "If they keep jobs in one server's memory: ask what happens at 09:00 when that server restarts at 08:59."
+  - "If they use a lock without an expiry: ask who releases it after a worker dies."
+  - "If they say exactly once: ask what a worker does when it finished the job and crashed before saying so."
+followUps:
+  - ask: "A worker pauses for two minutes, its lease ends, and another worker starts the same run. Then the first one wakes up. What now?"
+    strong: "Each lease has a number that goes up. The store refuses the old number when the first worker reports. Outside systems need the same number or an idempotency key, because the scheduler cannot stop a call that is already on its way."
+  - ask: "The whole system was down for three hours. What do you do with an hourly job?"
+    strong: "Asks the owner in advance: run once now, run all the missed ones, or skip. Has a default, one catch-up run, and spreads the catch-up so that it is not a second outage."
+  - ask: "One customer schedules a million jobs for midnight. Who suffers?"
+    strong: "Nobody else, because each customer has a limit on running jobs and a fair turn in the queue. Offers a time window so that jobs can be spread out."
+sample:
+  parts:
+    requirements: |
+      ## In scope
+      - Create, pause and delete a job: once at a time, or on a cron schedule with a time zone.
+      - Run it by calling the customer's HTTP address, with a time limit and retries. Show the history of runs.
+
+      ## Out of scope
+      - Jobs that depend on other jobs, and running customer code ourselves.
+
+      ## Goals
+      - Every due run starts at least once. 99% start within 10 seconds of their time, on the hour too.
+      - Two copies of a run do not overlap in normal operation. After a crash or a long pause a repeat is possible, so I tell customers to make their handler safe to repeat, and I send a run id with every call.
+    estimates: |
+      - 10 million runs a day is about 116 a second on average.
+      - The burst decides the size: an hour holds about 420,000 runs. If half of them are set for minute zero, that is 210,000 at once. To start them in 10 seconds I need 21,000 a second.
+      - A call takes about 1 second, so that burst needs about 21,000 calls in flight. With 500 on each worker machine, that is about 42 machines.
+      - Run history: 10 million x 500 bytes is 5 GB a day. Keep 30 days, 150 GB.
+
+      What this forces: prepare due runs before their minute comes, and let customers accept a small spread.
+    api: |
+      - `POST /jobs` with `{ url, runAt | cron, timeZone, timeoutSeconds, maxAttempts, ifMissed }`. An idempotency key stops a double create.
+      - `PATCH /jobs/{id}` to pause or change, `DELETE /jobs/{id}`.
+      - `GET /jobs/{id}/runs?before=...`
+      - Our call to the customer carries `Run-Id` and `Attempt`. A 2xx reply means done.
+    data: |
+      - `jobs`: id, owner_id, shard, url, cron, time_zone, next_run_at, state. Index on (shard, next_run_at).
+      - `runs`: (job_id, scheduled_for) unique, status, attempt, lease_until, lease_number, started_at, ended_at. The unique key is what stops two schedulers from creating the same run twice.
+      - A SQL database, split by shard when it needs to grow. The work is many small transactions, which SQL does well.
+    design: |
+      ## Deciding what is due
+      Scheduler processes each own some shards. Every few seconds one reads jobs due in the next minute. In one transaction it inserts the run and moves `next_run_at` forward. The run goes on a delay queue that releases it at its time.
+
+      ## Doing the work
+      A worker takes a run and sets a lease of 60 seconds with the next lease number, only if the run is not finished and has no live lease. It makes the call, renews the lease while it waits, and records the result with its lease number.
+
+      ## Watching
+      A sweeper finds runs whose lease has ended or that nobody picked up, and puts them back on the queue. After the last attempt the run is marked failed and the owner is told.
+    deep-dives: |
+      ## At least once, and not at the same time
+      The lease keeps two workers apart while both are healthy. If a worker dies, the lease ends and somebody else repeats the run: that is the "at least once". If a worker only pauses, it may still be calling while the second one starts. The lease number lets our store refuse its result, but it cannot undo the call. That is why the run id goes to the customer.
+
+      ## The burst on the hour
+      Runs are created up to a minute early, so at 09:00 the only work left is calling. A limit per customer keeps one large owner from filling every slot. Jobs that allow it get a random delay within a window.
+
+      ## A scheduler dies
+      Its shards are taken over within seconds, through leases in a store such as etcd. If two schedulers own a shard for a moment, the unique key on (job_id, scheduled_for) makes the second insert fail harmlessly.
+
+      ## Time zones
+      Store the cron text and the zone, and work out the next time after each run. When clocks go forward, a 02:30 job has no 02:30 that day: run it at the next valid time. When they go back, run it once.

@@ -1,0 +1,104 @@
+id: mock-4-lld
+strong:
+  - "Asks what a read inside a transaction sees, and what commit means when transactions are nested."
+  - "Stores only the changes in each transaction, not a copy of the whole store."
+  - "Remembers that a delete is also a change, and needs its own mark."
+hints:
+  - "If they copy the whole dictionary on begin: ask what that costs with a million keys and one change."
+  - "If a deleted key comes back: ask how the inner layer tells the outer one that the key is gone."
+  - "If expiry needs a background thread at once: ask whether a reader could notice by itself."
+followUps:
+  - ask: "A key's time ends while a transaction that read it is still open. What should a second read return?"
+    strong: "Says there are two fair answers: nothing, because time passes for everybody, or the same value, because a transaction should see one picture. Picks one and says what the other would need, which is a fixed time per transaction."
+  - ask: "A million keys expire and nobody reads them again. What happens to the memory?"
+    strong: "Checking on read alone never frees them. Adds a heap ordered by expiry time and removes the due ones on each write, or samples a few keys regularly."
+  - ask: "Two threads now use the store, each with its own transaction. What breaks?"
+    strong: "The single stack of layers. Each thread needs its own stack, and commit needs a lock and a check that the keys it read have not changed."
+sample:
+  overview: |
+    The store is a stack of layers. The bottom layer is the committed data. Each `begin` puts an empty layer on top.
+
+    - A write or a delete goes to the top layer.
+    - A read looks from the top down and stops at the first layer that mentions the key.
+    - `rollback` throws the top layer away. `commit` merges it into the layer below.
+
+    A delete stores a mark in place of a value. Without it, a read would fall through to the old value underneath.
+  code: |
+    import time
+
+
+    class NoTransaction(Exception):
+        pass
+
+
+    DELETED = object()
+
+
+    class Store:
+        def __init__(self, now=time.monotonic):
+            self._now = now
+            self._layers = [{}]  # key -> (value, expires_at) or DELETED
+
+        def set(self, key, value, ttl=None):
+            if ttl is not None and ttl <= 0:
+                raise ValueError("ttl must be positive")
+            expires_at = None if ttl is None else self._now() + ttl
+            self._layers[-1][key] = (value, expires_at)
+
+        def get(self, key, default=None):
+            for layer in reversed(self._layers):
+                if key in layer:
+                    return self._live_value(layer[key], default)
+            return default
+
+        def delete(self, key):
+            """Returns whether there was something to delete."""
+            missing = object()
+            existed = self.get(key, missing) is not missing
+            if len(self._layers) == 1:
+                self._layers[0].pop(key, None)
+            else:
+                self._layers[-1][key] = DELETED
+            return existed
+
+        def begin(self):
+            self._layers.append({})
+
+        def rollback(self):
+            self._pop_layer()
+
+        def commit(self):
+            """Merge into the transaction around this one, or into the data when there is none."""
+            changes = self._pop_layer()
+            below = self._layers[-1]
+            at_the_bottom = len(self._layers) == 1
+            for key, entry in changes.items():
+                if entry is DELETED and at_the_bottom:
+                    below.pop(key, None)  # nothing is underneath, so no mark is needed
+                else:
+                    below[key] = entry
+
+        def remove_expired(self):
+            """Free memory held by keys nobody reads any more. Call it now and then."""
+            data, now = self._layers[0], self._now()
+            gone = [k for k, (_, expires_at) in data.items() if expires_at is not None and expires_at <= now]
+            for k in gone:
+                del data[k]
+            return len(gone)
+
+        def _live_value(self, entry, default):
+            if entry is DELETED:
+                return default
+            value, expires_at = entry
+            return default if expires_at is not None and expires_at <= self._now() else value
+
+        def _pop_layer(self):
+            if len(self._layers) == 1:
+                raise NoTransaction("call begin first")
+            return self._layers.pop()
+  notes: |
+    - **Cost:** begin is constant, rollback is constant, and commit grows with the changes, not with the store. A read looks at one dictionary for each open transaction.
+    - **An expired key in a layer hides older values below it.** That is right: the newest write decided when the key ends.
+    - **The time to live counts from `set`,** also inside a transaction. Counting from commit would be a fair choice too, and I would ask.
+    - **`None` is a value here.** `get` takes a default, so a caller can tell a stored `None` from a missing key.
+    - **Left out and said so:** threads, saving to disk and a size limit.

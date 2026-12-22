@@ -448,8 +448,9 @@ def test_mock_run_self_and_peer_scores_set_task_confidence(client: TestClient) -
     # The pool is the patterns the plan has reached by the mock's own day (week 6, so some week-6 patterns count).
     plan = prep.get_plan(uid)
     reached = prep.patterns_met(plan, prep.item_date(plan, "w6-mock1"), at_least=prep.MIN_DRILL_PATTERNS)
-    assert dsa["problem"]["patternId"] in reached
-    assert content.dsa.patterns[[p.id for p in content.dsa.patterns].index(dsa["problem"]["patternId"])].week <= 6
+    assert dsa["problem"]["patternId"] is None  # hidden until the round is scored
+    pattern = content.problems[dsa["problem"]["id"]][0]
+    assert pattern.id in reached and pattern.week <= 6
     assert len(dsa["rubric"]) == 4 and run["shareToken"] and run["score"]["confidence"] is None
 
     dims = {d["id"]: 3 for d in dsa["rubric"]}

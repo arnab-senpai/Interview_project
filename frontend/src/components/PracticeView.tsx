@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence } from "framer-motion";
-import { ArrowRight, BookOpen, Dumbbell, Mic, NotebookPen, RefreshCw } from "lucide-react";
+import { ArrowRight, BookOpen, Dumbbell, Mic, NotebookPen, RefreshCw, Timer } from "lucide-react";
 import type { Route } from "../router";
 import { api } from "../api/client";
-import { prepApi, type DrillStats, type MockSummary, type PrepDsa } from "../api/prep";
+import { prepApi, type CheckOverview, type DrillStats, type MockSummary, type PrepDsa } from "../api/prep";
 import { ProblemRow, day } from "./PrepParts";
 import { SurveySheet } from "./SurveySheet";
 
@@ -18,6 +18,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({ onNavigate, onOpenGu
   const [reviewDue, setReviewDue] = useState<number | null>(null);
   const [drills, setDrills] = useState<DrillStats | null>(null);
   const [mocks, setMocks] = useState<MockSummary[]>([]);
+  const [checks, setChecks] = useState<CheckOverview[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -29,6 +30,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({ onNavigate, onOpenGu
     api.getReviewQueue(1).then((q) => setReviewDue(Math.min(q.due, Math.max(0, q.dailyCap - q.reviewedToday))), () => setReviewDue(0));
     prepApi.drillStats().then(setDrills, () => setDrills(null));
     prepApi.mocks().then((m) => setMocks(m.mocks), () => setMocks([]));
+    prepApi.checks().then((c) => setChecks(c.checks), () => setChecks([]));
   }, []);
 
   useEffect(() => {
@@ -143,6 +145,31 @@ export const PracticeView: React.FC<PracticeViewProps> = ({ onNavigate, onOpenGu
           </button>
         </section>
       </div>
+
+      <section className="card today-block" aria-labelledby="practice-checks">
+        <header className="today-block-head">
+          <Timer size={15} aria-hidden className="today-block-icon" />
+          <h2 id="practice-checks">Timed checks</h2>
+        </header>
+        <ul className="practice-mocks">
+          {checks.map((c) => {
+            const last = c.runs[0];
+            return (
+              <li key={c.id}>
+                <div>
+                  <div className="practice-mock-title">{c.title}</div>
+                  <div className="prep-java-why">
+                    {c.minutes} min{last ? ` · ${last.finished ? `${last.confidence} on ${day(last.startedOn)}` : `started ${day(last.startedOn)}, not finished`}` : ""}
+                  </div>
+                </div>
+                <button className="btn-secondary prep-log-btn" onClick={() => onNavigate({ name: "check", id: c.id })}>
+                  {c.runs.length ? "Open" : "Start"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
       <section className="card today-block" aria-labelledby="practice-mocks">
         <header className="today-block-head">

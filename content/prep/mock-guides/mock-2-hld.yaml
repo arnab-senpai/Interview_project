@@ -1,0 +1,66 @@
+id: mock-2-hld
+strong:
+  - "Separates the three reads: the top 100, my rank, and my neighbours. Each has a different cost."
+  - "Asks how fresh and how exact a rank must be for a player in place 30 million."
+  - "Keeps the match results somewhere durable, and treats the leaderboard as something that can be rebuilt."
+hints:
+  - "If they count rows in SQL for a rank: ask how many rows that query reads for a player in the middle."
+  - "If they pick a sorted set at once: ask how much memory 50 million entries take, and what happens when that machine dies."
+  - "If they forget the season: ask what a player sees one minute after midnight on the first of the month."
+followUps:
+  - ask: "One sorted set no longer fits on one machine. How do you still give a rank?"
+    strong: "Splits by score range and keeps a count per range. A rank is the players in all higher ranges plus the place inside the player's own range. Names the cost: ranges fill unevenly and have to be split again."
+  - ask: "A match result is delivered twice. What stops the score from being added twice?"
+    strong: "Every match has an id. The result is stored once with the id as a unique key, and only a new row changes the score. Setting the score to a stored total is safer than adding to it."
+  - ask: "Players say that somebody is cheating. What does your design let you do?"
+    strong: "Results are kept, so a suspicious player can be hidden from the board first, reviewed, and then removed, with the total worked out again from the remaining matches."
+sample:
+  parts:
+    requirements: |
+      ## In scope
+      - Add a match result. Show the global top 100. Show my rank with five players above and below me.
+      - A new season each month. Last season stays readable.
+
+      ## Out of scope
+      - Friends boards, boards per country and prizes.
+
+      ## Goals
+      - A player sees their own new score within a second or two. Others may see it a few seconds later.
+      - The top 100 is exact. A rank far down the board may be a few seconds old.
+      - No match result is lost, even if the board itself is.
+    estimates: |
+      - 50 million players, assume 10 matches a day each: 500 million updates a day, about 5,800 a second, about 20,000 at peak.
+      - Reads: assume each player opens the board 5 times a day: about 3,000 a second, about 10,000 at peak.
+      - Memory: 50 million entries at roughly 100 bytes each is about 5 GB. I would measure this, because the overhead depends on the store.
+      - Results: 500 million x 100 bytes is 50 GB a day.
+
+      What this forces: a sorted structure in memory for ranks, and a cheap, partitioned log for results. One large machine can hold the board, but it needs a replica and a plan to split.
+    api: |
+      - Internal: `POST /matches/{matchId}/result` with `{ playerId, points, endedAt }`, from the game servers only. Clients do not send scores.
+      - `GET /seasons/current/top?limit=100`
+      - `GET /seasons/current/players/{id}` returns `{ score, rank, above: [...], below: [...] }`
+      - `GET /seasons/{seasonId}/players/{id}` for an old season.
+    data: |
+      - `match_results`: (match_id, player_id) unique, season_id, points, ended_at. Partitioned by player_id.
+      - `season_scores`: (season_id, player_id) primary key, total. This is the stored truth for a score.
+      - Board: one Redis sorted set per season, `board:{season}`, with the player id as member and the total as score. An update, a rank and a slice of neighbours each cost about log N.
+      - Equal scores: put the time the score was reached into the low part of the number, so the earlier player ranks higher.
+    design: |
+      ## Write path
+      Game server, results queue partitioned by player, score worker. In one database transaction the worker inserts the match row and, only if it is new, adds the points to `season_scores`. Then it writes the new total to the sorted set.
+
+      ## Read path
+      - Top 100: each API server keeps it in memory for one second. That turns 10,000 reads a second into a few.
+      - My rank: ask the sorted set for my place, then for the slice from five above to five below. Load names from the profile cache.
+
+      ## New season
+      The season id comes from when the match ended, in UTC. A new month means a new key, so nothing has to be cleared at midnight. The old set is copied to storage a day later, for late results, and then removed from memory.
+    deep-dives: |
+      ## The board is lost
+      A replica takes over. It may have missed the last updates, so the workers replay a few minutes of the queue. Writing totals, not additions, makes that replay safe. If both copies are lost, rebuild from `season_scores`: 50 million rows, a matter of minutes.
+
+      ## Growing past one machine
+      Split by score range and keep a count per range. My rank is the players in higher ranges plus my place in my own range. The top 100 comes from the highest range only. Moving a player between ranges touches two machines, so a reader can miss them for a moment. I accept that.
+
+      ## Cheaper ranks
+      Exact ranks for the top 100,000 and "top 34%" for everyone else would need far less memory. I would offer that to the product team before I split machines.

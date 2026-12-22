@@ -148,3 +148,11 @@ rubric:
   - { id: hld-atomic, part: design, text: "Made the check atomic (Lua script or equivalent) and explained the race it prevents." }
   - { id: dd-failure, part: deep-dives, text: "Handled the store being down or slow: timeout, fail open or closed by endpoint, circuit breaker, alerting." }
   - { id: dd-scale, part: deep-dives, text: "Covered one scale issue in depth (local pre-check, hot tenants, clock skew, or multi-region) with the accuracy given up." }
+# Asked after the write-up is scored: the interviewer pushes on a choice. strong = what a good answer says.
+followUps:
+  - ask: "A customer says you blocked them at 80 requests, and their limit is 100 a minute. How do you check?"
+    strong: "Log the rule, the key and the count for a sample of rejected requests, and return the limit and what remains in response headers. Likely causes: another service uses the same key, a tighter rule on one endpoint, or bursts against a bucket smaller than the minute limit."
+  - ask: "You fail open when Redis is down. An attacker notices. What now?"
+    strong: "Each server keeps a rough local limit as a fallback, about the normal limit divided by the number of servers. It is not exact, but it is never unlimited. Login and payment endpoints fail closed."
+  - ask: "Why not do this in each server's memory and skip Redis altogether?"
+    strong: "With 50 servers, a limit of 100 becomes up to 5,000, or 2 per server if you divide it. Dividing works only when requests spread evenly. It is a good first step for protecting servers, and a poor one for a limit that customers pay for."

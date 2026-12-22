@@ -48,6 +48,7 @@ import { SearchModal } from "./components/SearchModal";
 import { LandingView } from "./components/LandingView";
 import { MistakesView } from "./components/MistakesView";
 import { MockView } from "./components/MockView";
+import { CheckView } from "./components/CheckView";
 import { PatternDrillView } from "./components/PatternDrillView";
 import { DesignView } from "./components/DesignView";
 import { GuideView } from "./components/GuideView";
@@ -144,7 +145,7 @@ export function App() {
   useEffect(() => {
     const titles: Record<string, string> = {
       today: "Today", plan: "Plan", practice: "Practice", guide: "Reading", design: "Timed design",
-      patternDrill: "Pattern drill", mistakes: "Mistake journal", mock: "Mock interview",
+      patternDrill: "Pattern drill", mistakes: "Mistake journal", mock: "Mock interview", check: "Timed check",
       learn: "HLD", chapter: "Chapter",
       review: "Review", build: "Build", library: "Library", notes: "Notes", feedback: "Feedback",
     };
@@ -551,8 +552,16 @@ export function App() {
                 <MistakesView onBack={() => goBack({ name: "practice" })} onOpenGuide={(id) => navigate({ name: "guide", id })} />
               ) : route.name === "mock" ? (
                 <MockView key={route.id} mockId={route.id} onBack={() => goBack({ name: "practice" })} />
+              ) : route.name === "check" ? (
+                <CheckView
+                  key={route.id}
+                  checkId={route.id}
+                  onBack={() => goBack({ name: "practice" })}
+                  onOpenGuide={(id) => navigate({ name: "guide", id })}
+                  onOpenDesign={(id) => navigate({ name: "design", id })}
+                />
               ) : route.name === "design" ? (
-                <DesignView key={route.id} designId={route.id} onBack={() => goBack({ name: "today" })} onOpenGuide={(id) => navigate({ name: "guide", id })} />
+                <DesignView key={route.id} designId={route.id} onBack={() => goBack({ name: "today" })} onOpenCheck={(id) => navigate({ name: "check", id })} onOpenGuide={(id) => navigate({ name: "guide", id })} />
               ) : route.name === "guide" ? (
                 <GuideView
                   key={route.id}

@@ -38,8 +38,8 @@ weeks:
     focus: Arrays, hashing and two pointers; OOP from basics; how a design round works
     dsaTarget: 8
     tasks:
-      - { id: w1-baseline-code, track: practice, kind: check, title: "Baseline: one timed medium, 30 minutes, no hints", minutes: 30, priority: 2, coldFor: dsa, link: practice }
-      - { id: w1-baseline-design, track: practice, kind: check, title: "Baseline: design a URL shortener cold, 30 minutes", minutes: 30, priority: 2, coldFor: hld, link: practice }
+      - { id: w1-baseline-code, track: practice, kind: check, title: "Baseline: one timed medium, 30 minutes, no hints", minutes: 30, priority: 2, coldFor: dsa, checkId: baseline-code }
+      - { id: w1-baseline-design, track: practice, kind: check, title: "Baseline: design a URL shortener cold, 30 minutes", minutes: 30, priority: 2, coldFor: hld, checkId: baseline-design }
       - { id: w1-lld-oop, track: lld, kind: study, title: "OOP pillars: encapsulation, abstraction, inheritance, polymorphism", minutes: 60, priority: 1, basics: true, guideId: lld-oop-pillars }
       - { id: w1-lld-interfaces, track: lld, kind: study, title: "Interfaces and composition over inheritance (abc.ABC, Protocol, dataclass)", minutes: 45, priority: 1, basics: true, guideId: lld-interfaces-composition }
       - { id: w1-lld-uml, track: lld, kind: study, title: "UML class diagrams: classes, associations, multiplicity", minutes: 45, priority: 2, basics: true, guideId: lld-uml-class-diagrams }
@@ -57,7 +57,7 @@ weeks:
       - { id: w2-hld-dns-cdn, track: hld, kind: study, title: "Layer 1: DNS and CDN", minutes: 60, priority: 2, basics: true, guideId: hld-dns-cdn }
       - { id: w2-hld-transport, track: hld, kind: study, title: "Layer 1: HTTP, long polling, SSE and WebSockets", minutes: 60, priority: 2, basics: true, guideId: hld-realtime-transport }
       - { id: w2-dsa-python, track: practice, kind: study, title: "Python for interviews: the toolbox, costs and traps", minutes: 30, priority: 1, basics: true, guideId: dsa-python-for-interviews }
-      - { id: w2-cp0, track: practice, kind: check, title: "Checkpoint 0: three easy problems in 45 minutes, no hints", minutes: 45, priority: 2, link: practice }
+      - { id: w2-cp0, track: practice, kind: check, title: "Checkpoint 0: three easy problems in 45 minutes, no hints", minutes: 45, priority: 2, checkId: checkpoint-0 }
   - week: 3
     phase: Foundations
     focus: Prefix sums, binary search and linked lists; recursion; creational patterns; the entry layer
@@ -93,7 +93,7 @@ weeks:
       - { id: w5-hld-storage, track: hld, kind: study, title: "Layer 5: storage engines and indexes", minutes: 45, priority: 3, guideId: hld-storage-engines }
       - { id: w5-hld-replication, track: hld, kind: study, title: "Layer 5: replication", minutes: 60, priority: 1, guideId: hld-replication }
       - { id: w5-hld-ratelimiter, track: hld, kind: design, title: "Timed design: rate limiter, 45 minutes", minutes: 60, priority: 1, designId: rate-limiter, topicId: distributed-rate-limiter }
-      - { id: w5-cp1, track: practice, kind: check, title: "Checkpoint 1: two unseen mediums from the patterns so far in 50 minutes, out loud", minutes: 50, priority: 1, link: practice }
+      - { id: w5-cp1, track: practice, kind: check, title: "Checkpoint 1: two unseen mediums from the patterns so far in 50 minutes, out loud", minutes: 50, priority: 1, checkId: checkpoint-1 }
   - week: 6
     phase: Core
     focus: Backtracking and tries; LLD problems; partitioning and consistency
@@ -115,7 +115,7 @@ weeks:
       - { id: w7-hld-outbox, track: hld, kind: study, title: "Layer 6: outbox and change data capture", minutes: 45, priority: 3, guideId: hld-outbox-cdc }
       - { id: w7-hld-kv, track: hld, kind: design, title: "Timed design: key-value store, 45 minutes", minutes: 60, priority: 2, designId: key-value-store, topicId: consistent-hashing }
       - { id: w7-hld-feed, track: hld, kind: design, title: "Timed design: news feed, 45 minutes", minutes: 60, priority: 1, designId: news-feed, topicId: news-feed }
-      - { id: w7-cp2, track: practice, kind: check, title: "Checkpoint 2: one unseen tree or graph medium in 25 minutes; BFS, topological sort and union-find from memory", minutes: 45, priority: 2, link: practice }
+      - { id: w7-cp2, track: practice, kind: check, title: "Checkpoint 2: one unseen tree or graph medium in 25 minutes; BFS, topological sort and union-find from memory", minutes: 45, priority: 2, checkId: checkpoint-2 }
   - week: 8
     phase: Depth
     focus: Shortest paths and 1-D DP; reliability; scaling patterns
@@ -149,7 +149,7 @@ weeks:
       - { id: w10-hld-video, track: hld, kind: design, title: "Timed design: video streaming", minutes: 60, priority: 3, designId: video-streaming, topicId: video-streaming }
       - { id: w10-hld-dropbox, track: hld, kind: design, title: "Timed design: file sync (Dropbox)", minutes: 60, priority: 3, designId: file-sync }
       - { id: w10-hld-tickets, track: hld, kind: design, title: "Timed design: ticket booking under a flash sale", minutes: 60, priority: 3, designId: ticket-booking, topicId: ticketmaster-flash-sale }
-      - { id: w10-cp3, track: practice, kind: check, title: "Checkpoint 3: one unseen DP medium in 30 minutes; Dijkstra and a memoised DP from memory", minutes: 45, priority: 2, link: practice }
+      - { id: w10-cp3, track: practice, kind: check, title: "Checkpoint 3: one unseen DP medium in 30 minutes; Dijkstra and a memoised DP from memory", minutes: 45, priority: 2, checkId: checkpoint-3 }
   - week: 11
     phase: Interview mode
     focus: Mixed timed sets; case studies; full loop with a colleague

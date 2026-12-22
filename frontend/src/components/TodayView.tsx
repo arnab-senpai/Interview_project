@@ -130,7 +130,7 @@ function ContinueCard({
     const p = newProblems[0];
     kicker = "Practise";
     title = `Solve ${p.title}`;
-    sub = `${p.patternTitle} · ${p.difficulty}. Set a 25 minute timer.`;
+    sub = `${p.patternTitle ? `${p.patternTitle} · ` : ""}${p.difficulty}. ${p.patternTitle ? "" : "Name the pattern before you code. "}Set a 25 minute timer.`;
     primary = (
       <a className="btn-primary today-cta" href={p.url} target="_blank" rel="noreferrer">
         Open on LeetCode <ArrowRight size={14} aria-hidden />

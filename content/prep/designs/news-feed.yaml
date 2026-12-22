@@ -139,3 +139,11 @@ rubric:
   - { id: hld-hybrid, part: design, text: "Handled celebrities with fan-out on read and merged both sources on the read path." }
   - { id: dd-edge, part: deep-dives, text: "Covered returning inactive users, deletes or unfollows, or rebuilding a lost cache." }
   - { id: dd-tune, part: deep-dives, text: "Explained how the celebrity threshold is chosen or how ranking plugs in on top of candidates." }
+# Asked after the write-up is scored: the interviewer pushes on a choice. strong = what a good answer says.
+followUps:
+  - ask: "A user posts, refreshes at once and does not see their own post. Why, and how do you fix it?"
+    strong: "Their own timeline entry is still in the queue, or the read came from a replica that is behind. Add the user's own latest posts at read time from the primary, or let the app show the post locally until the server returns it."
+  - ask: "An account goes from 10,000 to 5 million followers in a day. What happens to its posts?"
+    strong: "It crosses the threshold and moves from pushing to pulling. During the change a post may be in both paths, so the merge drops duplicates by post id. Says who changes the mark, and that old entries can simply age out."
+  - ask: "Storage for timelines costs too much. What do you cut first?"
+    strong: "Timelines of people who have not opened the app for some days, since they can be rebuilt. Then the length of each timeline. Gives the effect of each cut on the first load, not only the saving."

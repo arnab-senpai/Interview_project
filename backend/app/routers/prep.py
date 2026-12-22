@@ -12,9 +12,9 @@ from pydantic import BaseModel, Field
 
 from backend.app.content.exercises import parse_exercises
 from backend.app.content.interactive import Lesson, get_interactive, scene_ids
-from backend.app.content.prep import get_prep
+from backend.app.content.prep import Check, get_prep
 from backend.app.db.database import record_daily_activity, user_today
-from backend.app.services import pace, prep, shelf
+from backend.app.services import checks, pace, prep, shelf
 from backend.app.services.auth import require_user
 from backend.app.services.lesson_steps import StepIn, load_steps, save_step
 
@@ -388,7 +388,11 @@ def get_design(design_id: str, user: dict = Depends(require_user)) -> dict:
         raise HTTPException(status_code=404, detail="Unknown design")
     task_id = content.design_tasks.get(design_id)
     return {**d.json(with_reference=False), "task": content.task_json(task_id) if task_id else None,
-            "writeups": prep.writeups(user["id"], design_id)}
+            "writeups": prep.writeups(user["id"], design_id),
+            # The cold answer from day 1, to compare with.
+            "baselines": [{**r, "checkId": c.id} for c in content.checks.values()
+                          if any(i.design_id == design_id for i in c.items)
+                          for r in checks.runs(user["id"], c.id) if r["finished"]]}
 
 
 @router.post("/designs/{design_id}/writeups", status_code=201)
@@ -544,6 +548,82 @@ def get_mock_run(run_id: str, user: dict = Depends(require_user)) -> dict:
 def put_mock_round(run_id: str, round_id: str, payload: RoundScoreIn, user: dict = Depends(require_user)) -> dict:
     try:
         out = prep.score_mock_round(user["id"], run_id, round_id, payload.scores, payload.note)
+    except prep.DrillError as e:
+        _raise(e)
+        raise
+    record_daily_activity(user["id"], "plan")
+    return out
+
+
+class AnswerIn(BaseModel):
+    text: str | None = None
+    parts: dict[str, str] | None = None
+    seconds: int = Field(default=0, ge=0, le=86400)
+
+
+@router.put("/mock-runs/{run_id}/rounds/{round_id}/answer")
+def put_mock_answer(run_id: str, round_id: str, payload: AnswerIn, user: dict = Depends(require_user)) -> dict:
+    try:
+        prep.save_mock_answer(user["id"], run_id, round_id, payload.model_dump())
+    except prep.DrillError as e:
+        _raise(e)
+    return {"saved": True}
+
+
+class CheckAnswersIn(BaseModel):
+    answers: dict[str, AnswerIn]
+
+
+class CheckFinishIn(BaseModel):
+    results: dict[str, str]
+    seconds: int = Field(ge=0, le=86400)
+
+
+def _check(check_id: str) -> Check:
+    c = get_prep().checks.get(check_id)
+    if not c:
+        raise HTTPException(status_code=404, detail="Unknown check")
+    return c
+
+
+@router.get("/checks")
+def list_checks(user: dict = Depends(require_user)) -> dict:
+    """Every baseline and checkpoint, with this learner's runs, for the Practice tab."""
+    return {"checks": [checks.overview(user["id"], c) for c in get_prep().checks.values()]}
+
+
+@router.get("/checks/{check_id}")
+def get_check(check_id: str, user: dict = Depends(require_user)) -> dict:
+    return checks.overview(user["id"], _check(check_id))
+
+
+@router.post("/checks/{check_id}/runs", status_code=201)
+def post_check_run(check_id: str, user: dict = Depends(require_user)) -> dict:
+    return checks.start(user["id"], _check(check_id))
+
+
+@router.get("/check-runs/{run_id}")
+def get_check_run(run_id: str, user: dict = Depends(require_user)) -> dict:
+    try:
+        return checks.get_run(user["id"], run_id)
+    except prep.DrillError as e:
+        _raise(e)
+        raise
+
+
+@router.put("/check-runs/{run_id}/answers")
+def put_check_answers(run_id: str, payload: CheckAnswersIn, user: dict = Depends(require_user)) -> dict:
+    try:
+        checks.save_answers(user["id"], run_id, {k: a.model_dump() for k, a in payload.answers.items()})
+    except prep.DrillError as e:
+        _raise(e)
+    return {"saved": True}
+
+
+@router.post("/check-runs/{run_id}/finish")
+def finish_check(run_id: str, payload: CheckFinishIn, user: dict = Depends(require_user)) -> dict:
+    try:
+        out = checks.finish(user["id"], run_id, payload.results, payload.seconds)
     except prep.DrillError as e:
         _raise(e)
         raise

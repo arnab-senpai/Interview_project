@@ -168,3 +168,11 @@ rubric:
   - { id: hld-partition, part: design, text: "Partitioned location and matching by city with failover for the in-memory index." }
   - { id: dd-claim, part: deep-dives, text: "Prevented double assignment with a rule stored in the database (one active trip per driver, checked in the accept transaction), using a short claim only to avoid duplicate offers." }
   - { id: dd-other, part: deep-dives, text: "Covered hot spots, the location write load, or failures mid-trip and payment retries in depth." }
+# Asked after the write-up is scored: the interviewer pushes on a choice. strong = what a good answer says.
+followUps:
+  - ask: "A driver in a tunnel looks closest, but their position is 40 seconds old. What does your matching do?"
+    strong: "Each position has a time. Skip drivers whose last report is older than two or three intervals, or rank them lower. A strong answer adds that travel time by road matters more than distance in a straight line."
+  - ask: "The service for one city goes down at 6 pm. What still works, and what do you bring back first?"
+    strong: "Trips under way continue, because they live in the trip database. New matching stops in that city only. The position index is empty after a restart and fills itself within one reporting interval, so matching can return in seconds."
+  - ask: "Matching each rider at once is fast. Why might you wait five seconds on purpose?"
+    strong: "With several riders and drivers in hand, you can choose pairs with the lowest total pickup time. The cost is a short wait and more complex code. It helps in busy areas and does nothing in quiet ones, so make it depend on demand."

@@ -1,0 +1,70 @@
+id: mock-4-hld
+strong:
+  - "Counts rooms by type and night, not by room number, and gives the room its number at check-in."
+  - "Does the numbers and sees that bookings are few. The hard part is being correct, not being large."
+  - "Handles a stay of several nights as all or nothing."
+hints:
+  - "If they lock a room row: ask how a three-night stay finds one room that is free on all three nights."
+  - "If they hold rooms in a cache only: ask what happens to the holds when the cache restarts."
+  - "If payment comes after confirming: ask what a guest sees when the card is declined."
+followUps:
+  - ask: "Two guests want the last room for overlapping dates and lock the nights in a different order. What happens?"
+    strong: "They can wait for each other, a deadlock. Always update nights in date order, keep the transaction short, and retry once if the database stops one of them."
+  - ask: "The hotel wants to sell 5% more rooms than it has, because guests cancel. What changes?"
+    strong: "One number: the limit per night becomes rooms plus the allowance. The rule in the update stays the same. Mentions who handles a guest who arrives to a full hotel."
+  - ask: "The payment succeeded, but the hold had ended a second earlier. What does the guest get?"
+    strong: "The confirm step tries to take the nights again in one transaction. If they are gone, it refunds and says so. Better, it authorises the card first and only takes the money after the room is confirmed."
+sample:
+  parts:
+    requirements: |
+      ## In scope
+      - Search hotels in a city for given dates and guests. Hold a room for 10 minutes while the guest pays. Confirm, or release the hold. Cancel.
+
+      ## Out of scope
+      - Reviews, loyalty points, and choosing a room number. The front desk gives the number at check-in.
+
+      ## Goals
+      - The same room is not sold twice for a night. This one is strict.
+      - Search answers in under 300 ms and may be a minute old. The hold step checks the truth.
+      - A guest is not charged for a room they did not get.
+    estimates: |
+      - 5,000 hotels x 100 rooms is 500,000 rooms. At 70% full and 2.5 nights a stay, about 140,000 bookings a day, about 2 a second, perhaps 20 at peak.
+      - Search: assume 200 searches for each booking, so about 320 a second, perhaps 3,000 at peak.
+      - Night rows: 5,000 hotels x 10 room types x 500 days ahead is 25 million rows.
+
+      What this forces: bookings fit in one SQL database with room to spare, so I can use plain transactions. Search needs its own copy of the data.
+    api: |
+      - `GET /search?city=&from=&to=&guests=` returns hotels with room types, prices and "likely available".
+      - `POST /holds` with `{ hotelId, roomTypeId, from, to, rooms }` and an idempotency key. 201 with `{ holdId, expiresAt, price }`, or 409 when a night is full.
+      - `POST /holds/{id}/confirm` with a payment token.
+      - `DELETE /holds/{id}` and `POST /bookings/{id}/cancel`.
+    data: |
+      - `room_nights`: (hotel_id, room_type_id, night) primary key, total, taken. A check says `taken <= total`.
+      - `bookings`: id, hotel_id, room_type_id, from, to, rooms, status (held, confirmed, cancelled, expired), hold_until, price, guest_id.
+      - `payments`: booking_id, provider_ref, status.
+
+      A stay from the 3rd to the 6th uses the nights of the 3rd, 4th and 5th. The night of departure is free for the next guest.
+    design: |
+      ## Hold
+      One transaction. For each night, in date order: `UPDATE room_nights SET taken = taken + 1 WHERE ... AND taken < total`. If any update changes no row, roll everything back and answer 409. Then insert the booking as `held` with `hold_until`.
+
+      ## Confirm
+      Authorise the card. Then, in one transaction, set the booking to `confirmed` where it is still `held` and `hold_until` has not passed. If that changed a row, take the money. If not, void the authorisation.
+
+      ## Release
+      A job looks for holds past their time, sets them to `expired`, and subtracts from each night in the same transaction. The status check means a hold is given back only once.
+
+      ## Search
+      Changes flow from the database to a search index by city, with a small map of free nights per room type. It is a hint. The hold decides.
+    deep-dives: |
+      ## Why counting beats locking a room
+      With a row per real room, two guests search for one room that is free on every night, and small gaps are left all over the calendar. Counting per type and night needs one short update per night, and the hotel can move guests between equal rooms.
+
+      ## Payment that times out
+      Leave the booking held and ask the provider again with the same idempotency key. Extend the hold once while the answer is unknown, so the room is not sold in between.
+
+      ## A busy hotel
+      One hotel during a festival means many updates to the same few rows. At 20 bookings a second that is fine. If it became a problem, I would queue holds per hotel before I split the counter, because a queue keeps the rule simple.
+
+      ## Growing
+      Split by hotel_id. A booking touches one hotel, so it stays on one shard. Search is already separate.

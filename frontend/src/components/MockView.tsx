@@ -1,6 +1,8 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Clock, Copy, Users } from "lucide-react";
-import { prepApi, type MockOverview, type MockRun } from "../api/prep";
+import { prepApi, type MockOverview, type MockRound, type MockRun, type WrittenAnswer } from "../api/prep";
+import { AnswerPad, SaveNote, useAutosave } from "./AnswerPad";
+import { FollowUps, SampleAnswer } from "./FollowUps";
 import { KIND_LABEL, RoundBrief, RoundClock, RubricScorer, levelText } from "./MockParts";
 
 interface MockViewProps {
@@ -63,8 +65,9 @@ export const MockView: React.FC<MockViewProps> = ({ mockId, onBack }) => {
           <section className="writeup-rules">
             <h2>How this works</h2>
             <ul>
-              <li>Starting picks a medium LeetCode problem you have not attempted for each DSA round, and makes a share link.</li>
+              <li>Starting picks a medium LeetCode problem you have not attempted for each DSA round, without naming its pattern, and makes a share link.</li>
               <li>Run each round on its clock, ideally with a colleague as the interviewer. Send them the link: they see the questions and the rubric and can score you without an account.</li>
+              <li>Write your answer under each question: code for the coding and class design rounds, six parts for a system design. It is saved as you type.</li>
               <li>Score yourself on every round too. When a colleague scores you, their scores are the ones that count toward readiness.</li>
             </ul>
             <button className="btn-primary" onClick={() => void start()}>Start this mock</button>
@@ -75,7 +78,7 @@ export const MockView: React.FC<MockViewProps> = ({ mockId, onBack }) => {
               <div className="mock-share-head">
                 <Users size={15} aria-hidden /> Interviewer link
               </div>
-              <p>Send this to the colleague running your mock. Anyone with the link can see the questions and add scores, so share it only with them.</p>
+              <p>Send this to the colleague running your mock. Anyone with the link can see the questions and what you wrote, and add scores, so share it only with them.</p>
               <div className="mock-share-row">
                 <input readOnly value={shareUrl} onFocus={(e) => e.currentTarget.select()} aria-label="Interviewer link" />
                 <button
@@ -100,7 +103,7 @@ export const MockView: React.FC<MockViewProps> = ({ mockId, onBack }) => {
                   <span className="writeup-min">{r.minutes} min</span>
                 </div>
                 <RoundBrief r={r} />
-                <RoundClock minutes={r.minutes} />
+                <RoundWork key={run.id} runId={run.id!} r={r} />
                 {r.peer && (
                   <div className="mock-peer">
                     <div className="writeup-col-head">{run.reviewer ?? "Interviewer"} scored</div>
@@ -123,6 +126,18 @@ export const MockView: React.FC<MockViewProps> = ({ mockId, onBack }) => {
                     setRun(await prepApi.scoreRound(run.id!, r.id, s));
                   }}
                 />
+                {r.guide ? (
+                  <>
+                    <FollowUps
+                      items={r.guide.followUps}
+                      title="The interviewer pushes back"
+                      intro="Answer each one out loud in about two minutes, then open the answer. In a real round these questions often decide the score."
+                    />
+                    <SampleAnswer guide={r.guide} parts={r.parts} />
+                  </>
+                ) : (
+                  <p className="today-note">{r.kind === "dsa" ? "Follow-up questions and the pattern's name" : "Follow-up questions and a sample answer"} open here once you have scored the round.</p>
+                )}
               </section>
             ))}
             {overview.runs.length > 0 && (
@@ -152,3 +167,32 @@ export const MockView: React.FC<MockViewProps> = ({ mockId, onBack }) => {
     </div>
   );
 };
+
+/** One round's clock and answer, saved together. */
+function RoundWork({ runId, r }: { runId: string; r: MockRound }) {
+  const [answer, setAnswer] = useState<WrittenAnswer>(r.answer ?? { seconds: 0 });
+  const latest = useRef(answer);
+  const { state, push } = useAutosave((v: WrittenAnswer) => prepApi.saveMockAnswer(runId, r.id, v));
+  const change = (v: WrittenAnswer) => {
+    latest.current = v;
+    setAnswer(v);
+    push(v);
+  };
+  return (
+    <>
+      <RoundClock minutes={r.minutes} used={r.answer?.seconds ?? 0} onUsed={(seconds) => change({ ...latest.current, seconds })} />
+      <div className="answer-head">
+        <span className="writeup-col-head">{r.kind === "dsa" ? "Your code (submit it on LeetCode too)" : r.kind === "lld" ? "Your classes and code" : "Your design"}</span>
+        <SaveNote state={state} />
+      </div>
+      <AnswerPad
+        id={`${runId}-${r.id}`}
+        parts={r.parts}
+        value={answer}
+        // The clock may have moved on since this box was drawn, so its latest time wins.
+        onChange={(v) => change({ ...v, seconds: latest.current.seconds })}
+        label={`Your answer to the ${KIND_LABEL[r.kind]}`}
+      />
+    </>
+  );
+}

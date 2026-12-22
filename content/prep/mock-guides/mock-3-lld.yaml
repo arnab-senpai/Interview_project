@@ -1,0 +1,160 @@
+id: mock-3-lld
+strong:
+  - "Splits two questions: how a piece moves, and whether that move leaves your own king in check."
+  - "Finds checkmate without a special rule: the player to move is in check and has no legal move."
+  - "Says early which rules are left out, such as castling, and where they would go."
+hints:
+  - "If every piece has its own copy of the board loop: ask what rook, bishop and queen have in common."
+  - "If check is hard: ask them to stand on the king's square and ask which enemy pieces reach it."
+  - "If replay is hard: ask what the smallest list is that would let you rebuild the game."
+followUps:
+  - ask: "Add castling. What has to be remembered that you do not store today?"
+    strong: "Whether the king and that rook have moved, which the move history already tells. The king may not pass through an attacked square, and one move now shifts two pieces."
+  - ask: "A player loses their connection for a minute. What does the clock do?"
+    strong: "It keeps running on the server, because the server owns time. The client's clock is only a picture. Whether to allow a grace period is a product decision."
+  - ask: "How would you test the move rules?"
+    strong: "Set up small boards: a pinned piece, a check that can be blocked, a known checkmate in two moves. Then count all move sequences to a fixed depth and compare with published counts."
+sample:
+  overview: |
+    - `Board` knows where pieces are and how each kind of piece reaches a square. It does not know whose turn it is.
+    - `Game` knows the turn, the clocks, the history and the result. It is the only way to change a board.
+    - Pieces are two letters, such as `wK`. They have no state of their own, so a class for each one would add little.
+
+    A move is legal when the piece can reach the square, and your own king is not in check afterwards. I try the move on a copy of the board to find out.
+  code: |
+    import time
+
+    DIAGONAL = [(1, 1), (1, -1), (-1, 1), (-1, -1)]
+    STRAIGHT = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+    KNIGHT = [(1, 2), (2, 1), (-1, 2), (-2, 1), (1, -2), (2, -1), (-1, -2), (-2, -1)]
+    # piece kind: (directions, how many steps it may take)
+    MOVES = {"R": (STRAIGHT, 7), "B": (DIAGONAL, 7), "Q": (STRAIGHT + DIAGONAL, 7),
+             "K": (STRAIGHT + DIAGONAL, 1), "N": (KNIGHT, 1)}
+
+
+    class IllegalMove(Exception):
+        pass
+
+
+    def square(name):
+        """'e2' becomes (4, 1): file, then rank."""
+        if len(name) != 2 or name[0] not in "abcdefgh" or name[1] not in "12345678":
+            raise IllegalMove(f"{name} is not a square")
+        return "abcdefgh".index(name[0]), int(name[1]) - 1
+
+
+    def other(color):
+        return "b" if color == "w" else "w"
+
+
+    class Board:
+        def __init__(self, pieces):
+            self.pieces = dict(pieces)  # (file, rank) -> "wK"
+
+        @classmethod
+        def start(cls):
+            pieces = {}
+            for file, kind in enumerate("RNBQKBNR"):
+                pieces[file, 0], pieces[file, 7] = "w" + kind, "b" + kind
+                pieces[file, 1], pieces[file, 6] = "wP", "bP"
+            return cls(pieces)
+
+        def reach(self, at):
+            """Squares the piece can move to, before asking about its own king."""
+            color, kind = self.pieces[at]
+            if kind == "P":
+                yield from self._pawn_steps(at, color)
+                targets = self._pawn_captures(at, color)
+                yield from (t for t in targets if self.pieces.get(t, color)[0] != color)
+                return
+            directions, steps = MOVES[kind]
+            for df, dr in directions:
+                for n in range(1, steps + 1):
+                    to = at[0] + df * n, at[1] + dr * n
+                    if not (0 <= to[0] < 8 and 0 <= to[1] < 8):
+                        break
+                    if to in self.pieces:
+                        if self.pieces[to][0] != color:
+                            yield to
+                        break
+                    yield to
+
+        def _pawn_steps(self, at, color):
+            forward, first_rank = (1, 1) if color == "w" else (-1, 6)
+            one, two = (at[0], at[1] + forward), (at[0], at[1] + 2 * forward)
+            if one not in self.pieces and 0 <= one[1] < 8:
+                yield one
+                if at[1] == first_rank and two not in self.pieces:
+                    yield two
+
+        def _pawn_captures(self, at, color):
+            rank = at[1] + (1 if color == "w" else -1)
+            return [(f, rank) for f in (at[0] - 1, at[0] + 1) if 0 <= f < 8]
+
+        def in_check(self, color):
+            king = next(at for at, p in self.pieces.items() if p == color + "K")
+            return any(king in self.reach(at) for at, p in self.pieces.items() if p[0] != color)
+
+        def after(self, start, end, promote_to="Q"):
+            """A new board with the move made. This one stays as it was."""
+            pieces = dict(self.pieces)
+            piece = pieces.pop(start)
+            if piece[1] == "P" and end[1] in (0, 7):
+                piece = piece[0] + promote_to
+            pieces[end] = piece
+            return Board(pieces)
+
+        def is_legal(self, start, end):
+            color = self.pieces[start][0]
+            return end in self.reach(start) and not self.after(start, end).in_check(color)
+
+        def has_legal_move(self, color):
+            return any(self.is_legal(at, to) for at, p in self.pieces.items() if p[0] == color
+                       for to in self.reach(at))
+
+
+    class Game:
+        def __init__(self, seconds=600, now=time.monotonic):
+            self.board = Board.start()
+            self.turn = "w"
+            self.history = []  # (from, to, promote_to), enough to play the game again
+            self.result = None  # "w", "b" or "draw"
+            self._left = {"w": seconds, "b": seconds}
+            self._now = now
+            self._turn_began = now()
+
+        def time_left(self, color):
+            running = self._now() - self._turn_began if color == self.turn and not self.result else 0
+            return max(0, self._left[color] - running)
+
+        def move(self, start, end, promote_to="Q"):
+            if self.result:
+                raise IllegalMove("the game is over")
+            if self.time_left(self.turn) == 0:
+                self.result = other(self.turn)
+                return self.result
+            a, b = square(start), square(end)
+            if self.board.pieces.get(a, "--")[0] != self.turn:
+                raise IllegalMove("move one of your own pieces")
+            if promote_to not in "QRBN" or not self.board.is_legal(a, b):
+                raise IllegalMove(f"{start} to {end} is not allowed")
+            self._left[self.turn] = self.time_left(self.turn)
+            self.board = self.board.after(a, b, promote_to)
+            self.history.append((start, end, promote_to))
+            self.turn, self._turn_began = other(self.turn), self._now()
+            if not self.board.has_legal_move(self.turn):
+                self.result = other(self.turn) if self.board.in_check(self.turn) else "draw"
+            return self.result
+
+        def board_after(self, n):
+            """The board after the first n moves, for replay."""
+            board = Board.start()
+            for start, end, promote_to in self.history[:n]:
+                board = board.after(square(start), square(end), promote_to)
+            return board
+  notes: |
+    - **Trying a move on a copy** is slower than undoing it, and much harder to get wrong. A board has at most 32 pieces, so it does not matter for two people playing.
+    - **The history is the game.** Any earlier board can be rebuilt from it, so there is nothing else to save.
+    - **The clock is passed in.** A test can move time forward by an hour without waiting.
+    - **Time is checked when a move arrives.** A real server also sets a timer, so that a player who walks away loses without anyone moving.
+    - **Left out and said so:** castling, en passant, draws by repetition and the fifty-move rule. Castling and en passant fit in `reach` and `after`. Repetition fits in `Game`.

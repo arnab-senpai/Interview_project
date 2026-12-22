@@ -3,6 +3,9 @@
 # your plan has reached by the mock's day (problemsUpToWeek is the fallback without a plan). The learner scores every round on the rubric for its kind; a colleague can
 # score the same rubric from a share link without an account.
 #
+# checks (at the end) are the baselines and checkpoints: one clock over all the items. A problem is picked when the
+# check starts, one the learner has not attempted and, when there is one, that their plan does not use elsewhere.
+#
 # The four levels follow the usual hiring scale: 1 strong no, 2 no, 3 yes, 4 strong yes.
 schemaVersion: 1
 rubrics:
@@ -52,3 +55,51 @@ mocks:
       - { id: dsa, kind: dsa, minutes: 45, problemsUpToWeek: 9, prompt: "Solve the problem picked below in Python, talking it through as you would with an interviewer." }
       - { id: lld, kind: lld, minutes: 60, prompt: "Design an in-memory key-value store in Python with get, set, delete, a time-to-live per key, and nested transactions (begin, commit, rollback)." }
       - { id: hld, kind: hld, minutes: 45, prompt: "Design a hotel reservation system for a chain of 5,000 hotels: search by city and dates, hold a room while the guest pays, confirm or release the hold, and never sell the same room twice for a night." }
+checks:
+  - id: baseline-code
+    title: "Baseline: one timed medium"
+    summary: "One medium problem you have not seen, 30 minutes, no hints. It is meant to feel hard: the point is a starting line to compare with in a few weeks."
+    minutes: 30
+    after: "Keep this result. Checkpoint 1 asks the same thing again, and the difference is what your study gave you."
+    items:
+      - { id: problem, kind: problem, minutes: 30, difficulty: medium, patterns: [arrays-hashing, two-pointers, sliding-window, stack] }
+  - id: baseline-design
+    title: "Baseline: design a URL shortener"
+    summary: "One system design with no preparation, 30 minutes. Write what you can in each part and leave the rest empty."
+    minutes: 30
+    after: "Your answer is saved here. The reference answer stays closed for now, because you meet this question again as a timed design. Compare the two then."
+    items:
+      - { id: design, kind: design, minutes: 30, title: "Design a URL shortener", designId: url-shortener, prompt: "Design a service like bit.ly. A user pastes a long URL and gets back a short link. Anyone who opens the short link is sent to the long URL. Assume 100 million new links a day, opened far more often than they are created." }
+  - id: checkpoint-0
+    title: "Checkpoint 0: three easy problems"
+    summary: "Three easy problems you have not seen, 45 minutes for all of them, no hints. Move on when one takes more than 20 minutes."
+    minutes: 45
+    after: "Two or three solved clean means the basics are in place. If not, redo the problems from the patterns that caught you before you go on."
+    items:
+      - { id: first, kind: problem, minutes: 15, difficulty: easy }
+      - { id: second, kind: problem, minutes: 15, difficulty: easy }
+      - { id: third, kind: problem, minutes: 15, difficulty: easy }
+  - id: checkpoint-1
+    title: "Checkpoint 1: two unseen mediums"
+    summary: "Two medium problems from the patterns so far, 50 minutes for both, out loud. Say the pattern and why before you code."
+    minutes: 50
+    after: "Compare with your baseline. If you named the pattern late, do a recognition drill. If you named it and got stuck in the code, re-solve problems from that pattern."
+    items:
+      - { id: first, kind: problem, minutes: 25, difficulty: medium }
+      - { id: second, kind: problem, minutes: 25, difficulty: medium }
+  - id: checkpoint-2
+    title: "Checkpoint 2: trees, graphs and three templates"
+    summary: "One unseen tree or graph medium in 25 minutes, then three graph templates from memory."
+    minutes: 45
+    after: "A template you could not write is worth ten minutes tomorrow: read it once, close it, write it again."
+    items:
+      - { id: problem, kind: problem, minutes: 25, difficulty: medium, patterns: [trees, bst, graphs, union-find] }
+      - { id: templates, kind: memory, minutes: 20, title: "BFS, topological sort and union-find", prompt: "Write three functions in Python without looking anything up: BFS over an adjacency list that returns the distance to every node it reaches, a topological sort that also detects a cycle, and union-find with path compression and union by size." }
+  - id: checkpoint-3
+    title: "Checkpoint 3: dynamic programming and two templates"
+    summary: "One unseen DP medium in 30 minutes, then Dijkstra and a memoised DP from memory."
+    minutes: 45
+    after: "If the DP problem stopped you, write its state and its transition in words before you look at any code."
+    items:
+      - { id: problem, kind: problem, minutes: 30, difficulty: medium, patterns: [dp-1d, dp-2d] }
+      - { id: templates, kind: memory, minutes: 15, title: "Dijkstra and a memoised DP", prompt: "Write two functions in Python without looking anything up: Dijkstra with a heap that returns the shortest distance from one node to every node, and the coin change problem with lru_cache." }
