@@ -1,0 +1,177 @@
+# Interactive version of the gateway and rate limiting guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-gateway-rate-limiting
+minutes: 45
+skip: "Already know token buckets? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: feel-the-bucket
+    kind: bucket
+    title: Play with a bucket
+    goal: Get a feel for the one idea behind most rate limiters.
+
+  - id: write-the-bucket
+    kind: code
+    title: Write the bucket
+    goal: Turn the picture into a dozen lines, without a timer.
+    tasks:
+      - id: refill
+        title: Work out the refill when someone asks
+        body: |
+          Finish `_refill(self, now)`:
+
+          1. `now - self.last` seconds have passed. Add `self.rate` tokens for each of them.
+          2. Never go above `self.capacity`.
+          3. Remember `now` in `self.last`, so the same seconds aren't counted twice.
+        hints:
+          - "The new amount is `self.tokens + (now - self.last) * self.rate`."
+          - "`min(self.capacity, ...)` keeps it from spilling over."
+        tests: [test_a_minute_gives_one_back, test_never_over_the_top, test_seconds_count_once]
+      - id: allow
+        title: Take a token, or say no
+        body: |
+          Finish `allow(self, now)`. Refill first. If there is at least one whole token, take it and return `True`. If not, return `False` and take nothing.
+        hints:
+          - "Call `self._refill(now)` before you look at the tokens."
+          - "`if self.tokens < 1: return False`, then `self.tokens -= 1` and `return True`."
+        tests: [test_three_then_no, test_a_refused_request_costs_nothing, test_one_a_minute_after_that]
+    watch:
+      picture: { kind: calls, caller: request }
+      cases:
+        - label: Four requests in ten seconds, then one a minute later
+          run: |
+            bucket = TokenBucket(rate=1 / 60, capacity=3)
+            for now in (0, 1, 2, 10, 70):
+                bucket.allow(now)
+        - label: A quiet hour, then five at once
+          run: |
+            bucket = TokenBucket(rate=1 / 60, capacity=3)
+            for now in (3600, 3600, 3600, 3600, 3600):
+                bucket.allow(now)
+    words:
+      - { term: Capacity, meaning: "How many requests may come at once. Also called the burst." }
+      - { term: Rate, meaning: "How fast tokens come back. This is the limit in the long run." }
+    after: |
+      Look at what this costs: two numbers for each key, and no timer. A million phone numbers need roughly a hundred megabytes in Redis. That is why this is a safe first answer in an interview.
+
+      At a refusal, the gateway answers **429 Too Many Requests**. A `Retry-After` header tells honest apps how long to wait.
+
+  - id: choose-the-limits
+    kind: settings
+    title: Choose the limits
+    goal: Stop the attack without locking out real customers, and say why your numbers are right.
+    settings:
+      controls:
+        - id: key
+          label: Count requests for each
+          options: [[address, "Internet address"], [phone, "Phone number"], [both, "Phone number, plus 100 an hour for each address"]]
+          start: address
+        - id: burst
+          label: Texts allowed at once
+          options: [[1, "1"], [3, "3"], [5, "5"], [10, "10"]]
+          start: 10
+        - id: refill
+          label: One comes back every
+          options: [[10, "10 seconds"], [60, "minute"], [300, "5 minutes"], [600, "10 minutes"]]
+          start: 60
+      predict:
+        question: "Suppose you count for each internet address, with a small bucket. Who gets hurt first?"
+        options:
+          - text: "The script"
+            why: "It does slow down. But it uses 20 addresses, so it has 20 buckets, and it can rent more. Someone else has only one."
+          - text: "People who share an internet connection"
+            correct: true
+            why: "A whole hostel can look like one address. Sixty honest people would share one small bucket."
+          - text: "Nobody. It's the fairest choice"
+            why: "It would be fair if each person had an address of their own. Mobile networks, offices and hostels share them."
+      goals:
+        - { result: bill, atMost: 1000, text: "at most ₹1,000" }
+        - { result: worst_phone, atMost: 15, text: "at most 15" }
+        - { result: refused, atMost: 1, text: "at most 1%" }
+      done: "These limits meet all three goals. More than one choice does, so what matters now is your reason."
+      field: "Write your choice as you would say it: what you count, the two numbers, and what you gave up."
+      example: |
+        I count per phone number, because that is who gets hurt and it is hard to fake. Three at once covers someone whose first text is slow. One more every ten minutes keeps a victim under ten texts an hour. I add a generous limit per address to slow a script that goes through many numbers. The price: someone who needs a fourth code has to wait, so the app must show how long.
+
+  - id: many-servers
+    kind: settings
+    title: Thirteen gateways, one limit
+    goal: Decide where to keep the count, and what happens when that place is down.
+    settings:
+      controls:
+        - id: count
+          label: Where is the count?
+          options: [[local, "In each gateway's own memory"], [read_write, "In Redis: read it, then add one"], [atomic, "In Redis: check and take in one step"]]
+          start: local
+        - id: login_down
+          label: "Redis is down. Login codes:"
+          options: [[open, "Send without counting"], [closed, "Refuse"]]
+          start: open
+        - id: menu_down
+          label: "Redis is down. Menu pages:"
+          options: [[open, "Serve without counting"], [closed, "Refuse"]]
+          start: closed
+      predict:
+        question: "The limit is 3 texts for each phone. There are 13 gateways, and each keeps its own count. A script sends many requests for one number. How many texts can go out?"
+        options:
+          - text: "3"
+            why: "Each gateway sends its own 3. None of them knows about the others."
+          - text: "Up to 39"
+            correct: true
+            why: "13 gateways, and each allows 3. The real limit grows whenever you add a server."
+          - text: "As many as the script likes"
+            why: "Each gateway does stop after 3. But there are 13 of them."
+      goals:
+        - { result: burst, atMost: 3, text: "at most 3" }
+        - { result: outage_bill, atMost: 50, text: "at most ₹50" }
+        - { result: menus_refused, atMost: 0, text: "none" }
+      done: "The limit is exact, and an outage costs neither money nor dinner. Look at the last number too: it's the price of this choice."
+      field: "For logins and for menus: what do you do when Redis is down, and why is the answer not the same?"
+      example: |
+        Menus fail open. A few minutes without a limit is better than no dinner, and a scraper gets little from five minutes. Login codes fail closed, because each unprotected text costs money and can hurt someone. I accept that new logins stop during the outage. People who are already logged in don't notice.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "Our login endpoint is being abused, and we're paying for the text messages. How would you protect it?"
+      minutes: 2
+      points:
+        - "I said where it goes: at the gateway, before the request reaches the login service."
+        - "I named the algorithm and gave its two numbers a meaning: burst and refill."
+        - "I said what I count per, and why not only per internet address."
+        - "I said where the count lives when there are many gateways, and that check and take is one step."
+        - "I said what happens when that store is down, for this endpoint."
+        - "I named one thing I gave up."
+        - "I said what the caller sees: 429, and how long to wait."
+      example: |
+        I'd put a rate limiter at the gateway, so bad requests stop before they reach the login service. I'd use a token bucket for each phone number: 3 texts at once, then one more every 10 minutes. The 3 covers a slow text. The slow refill keeps a victim under ten an hour.
+
+        I wouldn't count only per internet address. A hostel shares one, and a script can rent many. But I'd add a generous limit per address, about 100 an hour, to slow a script that goes through many numbers.
+
+        We have many gateways, so the count lives in Redis, and checking and taking a token is one atomic step. If Redis is down, this endpoint refuses, because every open request costs money. Menus would do the opposite.
+
+        A refused caller gets a 429 with Retry-After, and the app shows a countdown. What I give up: someone who really needs a fourth code has to wait. I'd watch the number of refusals, because a sudden rise is how we'd notice the next attack.
+
+examples:
+  - id: water-tank
+    title: A water tank that nobody watches
+    picture: { kind: calls, caller: you }
+    code: |
+      class Tank:
+          def __init__(self):
+              self.litres, self.last_look = 0, 0
+
+          def level(self, minute):
+              passed = minute - self.last_look
+              self.litres = min(100, self.litres + passed * 20)
+              self.last_look = minute
+              return self.litres
+    run: |
+      tank = Tank()
+      tank.level(2)
+      tank.level(3)
+      tank.level(60)
+    says:
+      "def level": "Someone asks. Until now nothing ran, and the numbers below are still from the last look."
+      "return self.litres": "The tank worked out what flowed in since the last look, at 20 litres a minute and never above 100. Then it noted the time."

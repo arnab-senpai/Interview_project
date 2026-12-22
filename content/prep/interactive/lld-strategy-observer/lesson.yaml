@@ -1,0 +1,226 @@
+# Interactive version of the Strategy and Observer guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-strategy-observer
+minutes: 50
+skip: "Already comfortable with both patterns? Go straight to the last step, design it without help, and come back only for what you missed."
+
+steps:
+  - id: one-class-per-rule
+    kind: code
+    title: Pull the rule out
+    goal: Separate the part that keeps changing from the part that stays the same.
+    tasks:
+      - id: write-the-rules
+        title: Give each price rule its own class
+        body: |
+          Write two classes above `Checkout`. Each has one method, `fee(self, vehicle, hours)`, that returns rupees:
+
+          - `HourlyRate`: 20 an hour for a bike, 50 an hour for a car.
+          - `WeekendRate`: the same, plus 50% more.
+
+          Leave `Checkout` alone for now.
+        hints:
+          - "`RATES[vehicle] * hours` is the hourly fee. `RATES` is already there."
+          - "For the weekend: `base = RATES[vehicle] * hours`, then `return base + base // 2`."
+        tests: [test_hourly_rate, test_weekend_rate]
+      - id: checkout-holds-one
+        title: Let the checkout hold a rule
+        body: |
+          Change `Checkout` so that it is built with a rule: `Checkout(HourlyRate())`.
+
+          1. Keep the rule in `self.rule`.
+          2. In `charge`, keep the check on `hours`, then ask the rule for the fee.
+          3. Delete the `is_weekend` flag and every `if` about prices.
+        hints:
+          - "`def __init__(self, rule): self.rule = rule`"
+          - "After the check on hours, `charge` is one line: `return self.rule.fee(vehicle, hours)`."
+        tests: [test_checkout_uses_its_rule, test_any_rule_fits, test_zero_hours_is_refused]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: A weekday, then a weekend
+          run: |
+            checkout = Checkout(HourlyRate())
+            checkout.charge("car", 3)
+            checkout.rule = WeekendRate()
+            checkout.charge("car", 3)
+        - label: Zero hours
+          run: |
+            checkout = Checkout(HourlyRate())
+            try:
+                checkout.charge("car", 0)
+            except ValueError:
+                pass
+    words:
+      - { term: Strategy, meaning: "One way of doing a step, in its own class. `HourlyRate` is one." }
+      - { term: Context, meaning: "The object that does the job and holds a strategy. `Checkout` is the context." }
+    after: |
+      Read your `Checkout` again. It can't tell which rule it holds, and it doesn't need to. That is the **Strategy** pattern: the rule varies, the job stays.
+
+      Now test whether it was worth it. The owner has another request.
+
+  - id: night-rule
+    kind: code
+    title: "Change request: nights"
+    goal: Add a new rule without editing a class that already works.
+    builds_on: one-class-per-rule
+    tasks:
+      - id: flat-night
+        title: Night parking is a flat price
+        body: |
+          "From 10 pm to 6 am, parking costs a flat amount, however long you stay."
+
+          Add `FlatNightRate(flat)`. The amount is given when the rule is built, so `FlatNightRate(100)` always charges 100.
+
+          Try to do it **without touching any class you already have**. We compare your code with the last step and tell you.
+        hints:
+          - "This rule has a setting, so it needs an `__init__` that keeps `flat`."
+          - "`fee` still takes `vehicle` and `hours`, even though it uses neither. Every rule must fit the same socket."
+        tests: [test_night_is_flat, test_another_price, test_switch_at_ten]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: The gate switches rule at 10 pm
+          run: |
+            checkout = Checkout(HourlyRate())
+            checkout.charge("car", 9)
+            checkout.rule = FlatNightRate(100)
+            checkout.charge("car", 9)
+    after: |
+      With the old `if` version, this change meant a new flag, a new branch, and every caller edited. Here it was one new class. This is **open/closed**: open to a new rule, closed to edits.
+
+      **Who picks the rule?** Not `Checkout`. Something outside reads the clock and sets it. Say that in the interview, because it is the next question.
+
+      **What doesn't fit?** "Members get 20% off" is not one more rule, because it applies on top of any rule. That is a wrapper, the Decorator pattern.
+
+  - id: tell-everyone
+    kind: code
+    title: Tell whoever cares
+    goal: Announce that something happened without knowing who is listening.
+    tasks:
+      - id: subscribe-and-tell
+        title: Keep a list, and tell everyone on it
+        body: |
+          A listener is any object with a method `on_change(free)`.
+
+          1. `subscribe(listener)` adds it to the list.
+          2. `_announce()` calls `on_change` on each listener, with the number of free spots.
+
+          `park` and `leave` already call `_announce`.
+        hints:
+          - "`subscribe` is one line: `self._listeners.append(listener)`."
+          - "`for listener in self._listeners: listener.on_change(self.free)`"
+        tests: [test_a_board_hears_about_a_car, test_everyone_hears, test_nobody_is_listening]
+      - id: survive-a-crash
+        title: One broken listener must not stop the rest
+        body: |
+          The app team ships a bug and their `on_change` raises an error. The board after it in the list must still be told, and the car must still be parked.
+
+          Change `_announce` so that one listener's error stays that listener's problem.
+        hints:
+          - "Put the `try` **inside** the loop. Around the loop, the first error would still end it."
+          - "`except Exception: pass` is enough here. In real code, log it."
+        tests: [test_a_crash_does_not_stop_the_rest, test_the_car_still_parks]
+    watch:
+      picture: { kind: calls, caller: car }
+      cases:
+        - label: One car, two boards
+          run: |
+            lot = Lot(10)
+            lot.subscribe(Board())
+            lot.subscribe(Board())
+            lot.park()
+        - label: The app crashes
+          run: |
+            lot = Lot(10)
+            lot.subscribe(BrokenApp())
+            lot.subscribe(Board())
+            lot.park()
+    words:
+      - { term: Subject, meaning: "The object that something happens to. It keeps the list. Here, `Lot`." }
+      - { term: Observer, meaning: "An object that wants to hear about it. Here, a `Board`." }
+    after: |
+      `Lot` never names a board, an app or a report, so none of them can force you to edit it. That is the **Observer** pattern.
+
+      Two follow-ups you should expect:
+
+      - **"What if a listener is slow?"** They run one after another, so a slow one slows parking. Put the event on a queue and let a worker deliver it.
+      - **"How does a listener leave?"** Let `subscribe` return a function that removes it. A listener that never leaves stays in memory for as long as the lot does.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: Both patterns in a new problem, with no picture and no hints.
+    minutes: 25
+    plan: "Before you code, say it in two or three sentences: which part keeps changing, who holds it, what is announced, and who listens?"
+    checks:
+      - "class TripDesk"
+      - "no-if TripDesk"
+    after: |
+      **One good way to say it:** "Fares keep changing, so each fare is a small class with one method, and the desk holds one. The desk doesn't know who cares about a finished trip. It keeps a list of listeners and tells each one, and an error in one doesn't stop the others."
+
+      Now do it in Parking lot or Splitwise. Both have one rule that varies and one event that others care about. Finding those two places is most of the design.
+
+examples:
+  - id: delivery-fee
+    title: A delivery app with two fee rules
+    picture: { kind: calls, caller: customer }
+    code: |
+      class ByDistance:
+          def cost(self, km):
+              return 10 * km
+
+      class FreeWeek:
+          def cost(self, km):
+              return 0
+
+      class Cart:
+          def __init__(self, delivery):
+              self.delivery = delivery
+
+          def total(self, food, km):
+              return food + self.delivery.cost(km)
+    run: |
+      cart = Cart(ByDistance())
+      cart.total(300, 4)
+      cart.delivery = FreeWeek()
+      cart.total(300, 4)
+    says:
+      "def total": "The customer asks the cart for the total. The cart knows the price of the food, but not how delivery is priced."
+      "return 10 * km": "This rule charges by distance. It knows nothing about carts."
+      "return 0": "A different object is in the same place, so the answer is different. The cart's code didn't change."
+      "return food + self.delivery.cost(km)": "The cart adds the two and answers."
+
+  - id: sold-out
+    title: A kitchen that runs out of dosas
+    picture: { kind: calls, caller: cook }
+    code: |
+      class MenuPage:
+          def __init__(self):
+              self.hidden = []
+
+          def on_sold_out(self, dish):
+              self.hidden.append(dish)
+
+      class WaiterScreen:
+          def __init__(self):
+              self.note = ""
+
+          def on_sold_out(self, dish):
+              self.note = "No more " + dish
+
+      class Kitchen:
+          def __init__(self):
+              self.listeners = []
+
+          def sold_out(self, dish):
+              for each in self.listeners:
+                  each.on_sold_out(dish)
+    run: |
+      kitchen = Kitchen()
+      kitchen.listeners += [MenuPage(), WaiterScreen()]
+      kitchen.sold_out("dosa")
+    says:
+      "def sold_out(self, dish)": "The cook tells the kitchen, once. The kitchen has a list of listeners and doesn't know what they are."
+      "self.hidden.append(dish)": "The menu page heard, and hides the dish."
+      'self.note = "No more " + dish': "The waiters' screen heard too, and does something else with the same news."
+      "each.on_sold_out(dish)": "Everyone on the list was told. A third listener would need no change here."

@@ -507,9 +507,27 @@ def validate_build() -> list[str]:
             for link in (m.next.reading, m.next.lesson) if link.guide not in guides]
 
 
+def validate_interactive() -> list[str]:
+    """Interactive lessons (content/prep/interactive). tests/test_interactive.py runs their answers."""
+    root = Path(__file__).resolve().parents[2]
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    from backend.app.content.interactive import load_interactive, scene_ids
+    from backend.app.content.prep import load_prep
+
+    try:
+        lessons = load_interactive()
+    except Exception as exc:
+        return [str(exc)]
+    prep = load_prep()
+    return [f"interactive/{gid}: no guide with this id" for gid in lessons if gid not in prep.guides] + [
+        f"interactive/{gid}: unknown scene {sid}" for gid, ls in lessons.items() for sid in scene_ids(ls) if sid not in prep.scenes]
+
+
 def main() -> int:
     summary = validate_all()
-    summary["errors"] = [*summary["errors"], *validate_prep(), *validate_lab(), *validate_build()]
+    summary["errors"] = [*summary["errors"], *validate_prep(), *validate_lab(), *validate_build(),
+                         *validate_interactive()]
     v2 = validate_v2()
     summary["v2_topics"] = v2["topics"]
     summary["errors"] = [*summary["errors"], *(f"v2 {e}" for e in v2["errors"])]

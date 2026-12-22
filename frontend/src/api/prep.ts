@@ -374,6 +374,8 @@ export interface PrepGuide {
   scenes?: Record<string, SceneSpec>;
   /** Judged exercises (:::exercise blocks with tests), by key: a slug of the exercise title. */
   exercises?: Record<string, PrepExercise>;
+  /** There is also an interactive lesson (/api/prep/interactive). */
+  interactive?: boolean;
 }
 
 /** One entry on the Engineer's shelf with the learner's state. */
