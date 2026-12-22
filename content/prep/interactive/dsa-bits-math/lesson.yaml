@@ -1,0 +1,189 @@
+# Interactive version of the bits guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-bits-math
+minutes: 40
+skip: "Do you know masks, the XOR trick and fast power? Go straight to the last step, and come back only for what you missed."
+
+steps:
+  - id: switches
+    kind: code
+    title: A number is a row of switches
+    goal: Put many yes-or-no answers into one number, and check them all at once.
+    tasks:
+      - id: matches
+        title: Does the dish fit?
+        body: |
+          Each dish has tags, and each tag is one switch: `VEG = 8`, `JAIN = 4`, `SPICY = 2`, `NUTS = 1`. A dish with `VEG | NUTS` is the number 9.
+
+          Finish `matches(tags, want, ban)`: does the dish have **all** the tags in `want`, and **none** of those in `ban`? You don't need a loop.
+        hints:
+          - "`tags & want` keeps only the switches that are on in both. If all wanted ones are there, that's `want` itself."
+          - "`both = tags & want`, `bad = tags & ban`, and then `return both == want and bad == 0`."
+        tests: [test_all_wanted, test_none_banned, test_no_wishes]
+      - id: change
+        title: Switch it on, switch it off
+        body: |
+          Write `change(tags, on, off)`. It returns the tags with all switches in `on` turned on, and then all switches in `off` turned off. What was on already stays on, and what was off already stays off.
+        hints:
+          - "On: `tags | on`."
+          - "Off: `& ~off`. The `~` turns all switches of `off` round, so everything stays but those."
+        tests: [test_on, test_off]
+    watch:
+      picture: { kind: bits, bits: [tags, want, both, ban, bad], width: 4, labels: [veg, jain, spicy, nuts] }
+      cases:
+        - { label: "Veg and spicy, no nuts", run: "matches(VEG | SPICY, VEG, NUTS)", expect: true }
+        - { label: "There are nuts in it", run: "matches(VEG | JAIN | NUTS, VEG | JAIN, NUTS)", expect: false }
+    words:
+      - { term: Bit, meaning: "One switch: 0 or 1. From right to left they're worth 1, 2, 4, 8, and always twice as much." }
+      - { term: Mask, meaning: "A number that says which switches you mean." }
+      - { term: "& and |", meaning: "`&` is on where both are on. `|` is on where at least one is on." }
+    after: |
+      One comparison for many tags, and one number for each dish. With 50,000 dishes, that's quick.
+
+      But be honest: for hundreds of tags, or in code that others have to read, a `set` is better. `want <= tags` says what you mean.
+
+  - id: pairs-cancel
+    kind: code
+    title: Pairs cancel out
+    goal: Find the one that's left over, without remembering anything.
+    tasks:
+      - id: stuck
+        title: The payment that got stuck
+        body: |
+          Every payment is written into the log twice: when it starts and when it's done. The numbers are all mixed up, and **one** is there only once. Finish `stuck_payment(log)`: which one is it?
+
+          Use `^`. Where both switches are the same, it gives 0, and where they're different, 1. So `x ^ x` is 0, and `x ^ 0` is x.
+        hints:
+          - "`seen = 0`, then for each number `seen = seen ^ number`. All pairs disappear."
+        tests: [test_stuck, test_only_one, test_no_memory]
+      - id: missing
+        title: The ticket that's missing
+        body: |
+          Tickets have the numbers from 0 to n, and one is missing. The list has n numbers. Write `missing_ticket(tickets)`.
+
+          Can you make pairs here, too?
+        hints:
+          - "Put all numbers from 0 to n in as well. Then every ticket is there twice, but for the missing one."
+          - "`for i in range(len(tickets) + 1): seen ^= i`, and also `seen ^= ticket` for each ticket."
+        tests: [test_missing]
+    watch:
+      picture: { kind: bits, bits: [seen, number], width: 5, lists: [log] }
+      cases:
+        - { label: "Five entries", run: "stuck_payment([9, 5, 9, 12, 5])", expect: 12 }
+        - { label: "Neighbours 6 and 7", run: "stuck_payment([6, 7, 6])", expect: 7 }
+    words:
+      - { term: XOR, meaning: "\"Either, or\". Written `^` in Python. It's on where exactly one of the two is on." }
+    after: |
+      With a set or a dict, it's just as quick, but it needs memory for half the log. With XOR, it's **one number**. That's the point of the question.
+
+      It works only if everything else is there an **even** number of times. With three times, it doesn't. Say that before somebody asks.
+
+      The missing ticket also works with a sum: `n(n + 1) / 2` minus all the tickets. In Python, both are fine. In Java, the sum can become too big for an `int`.
+
+  - id: doubling
+    kind: code
+    title: Square and halve
+    goal: Get to a huge power in a few steps.
+    tasks:
+      - id: power
+        title: x to the power of n
+        body: |
+          An amount grows by 1.8% every week. After n weeks, it's `1.018` to the power of n. Finish `power(x, n)` without `**`, and without n multiplications. n is 0 or more.
+
+          Look at n as switches: 13 is 8 + 4 + 1. So x¹³ = x⁸ · x⁴ · x¹. And you get x², x⁴ and x⁸ by squaring again and again.
+
+          1. If the last switch of n is on, `result` is multiplied by `x`.
+          2. `x` is squared, and `n` loses its last switch.
+        hints:
+          - "`if n & 1: result *= x`"
+          - "`x *= x` and `n >>= 1`. The second one moves all switches one place to the right, and that's the same as `n //= 2`."
+        tests: [test_power, test_zero, test_few_steps]
+      - id: negative
+        title: "Change request: back in time"
+        body: |
+          `power(x, -2)` should work, too. That's `1 / x²`.
+        hints:
+          - "At the top: `if n < 0: x, n = 1 / x, -n`."
+        tests: [test_negative]
+    watch:
+      picture: { kind: bits, bits: [n], width: 5, numbers: [x, result] }
+      cases:
+        - { label: "3 to the power of 5", run: "power(3, 5)", expect: 243 }
+        - { label: "2 to the power of 12", run: "power(2, 12)", expect: 4096 }
+    after: |
+      For n = 1,000,000, that's about 20 rounds and not a million. O(log n).
+
+      The same trick works for everything that can be multiplied. For very large numbers with a remainder, Python has `pow(x, n, m)`. That's what encryption is built on.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: Many comparisons, and one trick that makes them few.
+    minutes: 20
+    plan: "Before you code, say it in two sentences: which number belongs to each rider, and how many different numbers can there be?"
+    after: |
+      **One good way to say it:** "Seven days are seven switches, so each rider becomes a number below 128. Two riders have no day in common if `a & b` is 0. To compare all riders with each other would be 200 million pairs. But there are at most 128 **different** weeks. So I count how many riders have each week, and compare only the weeks."
+
+      What about riders with the same week? They have a day in common, unless they never work. That's the only case where a week is compared with itself: n riders make n · (n - 1) / 2 pairs.
+
+examples:
+  - id: panel
+    title: The lights in a flat
+    picture: { kind: bits, bits: [lights, kitchen, hall, is_on], width: 4, labels: [bath, hall, kitchen, bed] }
+    code: |
+      def evening(lights):
+          kitchen = 2
+          hall = 4
+          lights = lights | kitchen
+          is_on = lights & hall
+          lights = lights & ~hall
+          return lights
+    run: "evening(5)"
+    says:
+      "kitchen = 2": "The flat is one number: 5. The lights in the hall (4) and in the bedroom (1) are on."
+      "lights = lights | kitchen": "**Kitchen on.** All others stay as they were."
+      "is_on = lights & hall": "Is there light in the hall? Only this one switch is looked at. Anything but 0 means yes."
+      "lights = lights & ~hall": "**Hall off.** Everything stays but the hall."
+      "return lights": "Bedroom and kitchen: 1 + 2 = 3."
+
+  - id: one-button
+    title: One button for on and off
+    picture: { kind: bits, bits: [lamps, button], width: 4, numbers: [i] }
+    code: |
+      def press_all(buttons):
+          lamps = 0
+          for i, button in enumerate(buttons):
+              lamps = lamps ^ button
+          return lamps
+    run: "press_all([6, 3, 6])"
+    says:
+      "for i, button in enumerate(buttons)": "Somebody presses a button. It belongs to all lamps that have a 1."
+      "lamps = lamps ^ button": "**Each of these lamps turns round**: on becomes off, and off becomes on."
+      "return lamps": "Button 6 was pressed twice, and it's as if nobody had ever touched it. Only 3 is left."
+    ask:
+      line: "for i, button in enumerate(buttons)"
+      when: "i == 2"
+      question: "Button 6 is pressed for the second time. In between, somebody pressed 3. What will be on at the end?"
+      options:
+        - { text: "Only the lamps of button 3", correct: true, why: "Pressing the same button twice changes nothing, whatever happened in between. The order doesn't matter." }
+        - { text: "Nothing", why: "Button 6 cancels itself out. But 3 was pressed only once." }
+
+  - id: folding
+    title: Weights that double
+    picture: { kind: bits, bits: [grams], width: 5, lists: [used], numbers: [weight] }
+    code: |
+      def weigh(grams):
+          used = []
+          weight = 1
+          while grams > 0:
+              if grams & 1:
+                  used.append(weight)
+              weight = weight * 2
+              grams = grams >> 1
+          return used
+    run: "weigh(13)"
+    says:
+      "if grams & 1": "Is the last switch on?"
+      "used.append(weight)": "It is. This weight goes on the scales."
+      "weight = weight * 2": "There's one weight of each: 1, 2, 4, 8. The next one is always twice as heavy."
+      "grams = grams >> 1": "The last switch is done. All the others move one place to the right."
+      "return used": "1 + 4 + 8 = 13. **Four rounds**, and not thirteen."

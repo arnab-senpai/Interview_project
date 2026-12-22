@@ -1,5 +1,5 @@
 import { useId, useMemo } from "react";
-import type { ForestPicture, GraphPicture, GridPicture, LineRecording, NodesPicture, TriesPicture, Value } from "../../api/interactive";
+import type { BitsPicture, ForestPicture, GraphPicture, GridPicture, LineRecording, NodesPicture, TriesPicture, Value } from "../../api/interactive";
 import { Heads, Node, R, width } from "./Pictures";
 import { text } from "./values";
 
@@ -184,14 +184,38 @@ export function GridView({ picture, recording, at }: { picture: GridPicture; rec
   const seen = cellsIn(picture.seen ? vars[picture.seen] : undefined);
   const before = cellsIn(picture.seen ? was[picture.seen] : undefined);
   const waiting = cellsIn(picture.waiting ? vars[picture.waiting] : undefined);
+  const corners = picture.corner && Array.isArray(vars[picture.corner]) ? (vars[picture.corner] as Value[]).map((r) => steps(r) ?? []) : null;
+  // A table for two texts has one row and one column more than they have letters: the first stands for nothing.
+  const heads = picture.heads?.map((name, side) => {
+    const v = steps(vars[name]);
+    const size = side ? Math.max(...rows.map((r) => r.length)) : rows.length;
+    return Array.from({ length: size }, (_, k) => (v ? (size > v.length ? (k ? text(v[k - 1]) : "–") : text(v[k])) : String(k)));
+  });
   const [r0, c0] = picture.at ? [vars[picture.at[0]], vars[picture.at[1]]] : [];
   if (!rows.length) return <p className="il-empty">No map yet.</p>;
   return (
     <div className="il-map" tabIndex={0}>
       <table>
+        {heads && (
+          <thead>
+            <tr>
+              <td className="il-off" />
+              {heads[1].map((x, c) => (
+                <th key={c} scope="col" data-at={c === c0}>
+                  {x}
+                </th>
+              ))}
+            </tr>
+          </thead>
+        )}
         <tbody>
           {rows.map((row, r) => (
             <tr key={r}>
+              {heads && (
+                <th scope="row" data-at={r === r0}>
+                  {heads[0][r]}
+                </th>
+              )}
               {row.map((v, c) => {
                 const key = cellKey(r, c);
                 const number = seen.get(key);
@@ -208,6 +232,7 @@ export function GridView({ picture, recording, at }: { picture: GridPicture; rec
                   >
                     {v === "#" ? null : number !== undefined ? <b>{text(number)}</b> : sign}
                     {number !== undefined && sign && <i>{sign}</i>}
+                    {corners && v !== "#" && <i>{text(corners[r]?.[c])}</i>}
                   </td>
                 );
               })}
@@ -257,6 +282,7 @@ export function GraphView({ picture, recording, at }: { picture: GraphPicture; r
   const key = (e: Edge) => (picture.directed || e.a < e.b ? `${e.a}|${e.b}` : `${e.b}|${e.a}`);
   const edges = [...new Map(edgesIn(vars[picture.edges]).filter((e) => picture.spots[e.a] && picture.spots[e.b]).map((e) => [key(e), e])).entries()];
   const old = new Set(edgesIn(was[picture.edges]).map(key));
+  const chosen = new Set(edgesIn(picture.chosen ? vars[picture.chosen] : undefined).map(key));
   const seen = membersIn(picture.seen ? vars[picture.seen] : undefined);
   const now = picture.at ? vars[picture.at] : undefined;
   const values = picture.values ? vars[picture.values] : undefined;
@@ -273,7 +299,7 @@ export function GraphView({ picture, recording, at }: { picture: GraphPicture; r
           const [p, q] = [cut(e.a), 1 - cut(e.b)];
           return (
             <g key={k}>
-              <path className="il-arrow" data-hot={at > 0 && !old.has(k)} d={`M${a.x + dx * p} ${a.y + dy * p}L${a.x + dx * q} ${a.y + dy * q}`} markerEnd={picture.directed ? `url(#${head})` : undefined} />
+              <path className="il-arrow" data-hot={at > 0 && !old.has(k)} data-chosen={chosen.has(k)} d={`M${a.x + dx * p} ${a.y + dy * p}L${a.x + dx * q} ${a.y + dy * q}`} markerEnd={picture.directed ? `url(#${head})` : undefined} />
               {e.w !== undefined && (
                 <text className="il-weight" x={a.x + dx * 0.5} y={a.y + dy * 0.5} dy="0.35em">
                   {text(e.w)}
@@ -324,5 +350,44 @@ export function ForestView({ picture, recording, at }: { picture: ForestPicture;
         {picture.pointers.length > 0 && <span data-tone="now">looked at now</span>}
       </div>
     </>
+  );
+}
+
+export function BitsView({ picture, recording, at }: { picture: BitsPicture; recording: LineRecording; at: number }) {
+  const { vars } = recording.steps[at];
+  const was = at > 0 ? recording.steps[at - 1].vars : vars;
+  const places = Array.from({ length: picture.width }, (_, k) => picture.width - 1 - k);
+  const on = (v: Value | undefined, k: number) => typeof v === "number" && Math.floor(v / 2 ** k) % 2 !== 0;
+  return (
+    <div className="il-map il-bits" tabIndex={0}>
+      <table>
+        <thead>
+          <tr>
+            <td className="il-off" />
+            {places.map((k, i) => (
+              <th key={k} scope="col">
+                {picture.labels[i] ?? 2 ** k}
+              </th>
+            ))}
+            <td className="il-off" />
+          </tr>
+        </thead>
+        <tbody>
+          {picture.bits.map((name) => (
+            <tr key={name}>
+              <th scope="row">
+                <code>{name}</code>
+              </th>
+              {places.map((k) => (
+                <td key={k} data-seen={on(vars[name], k)} data-hot={typeof was[name] === "number" && on(was[name], k) !== on(vars[name], k)}>
+                  {typeof vars[name] === "number" ? (on(vars[name], k) ? 1 : 0) : ""}
+                </td>
+              ))}
+              <td className="il-off">{typeof vars[name] === "number" ? <b>= {text(vars[name])}</b> : null}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

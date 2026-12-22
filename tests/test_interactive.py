@@ -203,8 +203,8 @@ def test_progress_is_kept_per_person(client: TestClient):
 def test_only_converted_guides_say_they_are_interactive(client: TestClient):
     me = _signup(client, "learner_three")
     assert client.get(f"/api/prep/guides/{DSA}", headers=me).json()["interactive"] is True
-    assert "interactive" not in client.get("/api/prep/guides/dsa-bits-math", headers=me).json()
-    assert client.get("/api/prep/interactive/dsa-bits-math", headers=me).status_code == 404
+    assert "interactive" not in client.get("/api/prep/guides/dsa-recursion", headers=me).json()
+    assert client.get("/api/prep/interactive/dsa-recursion", headers=me).status_code == 404
     assert client.put(f"/api/prep/interactive/{DSA}/steps/nope", headers=me, json={"data": {}}).status_code == 404
     long = {"data": {"code": "x" * 60_001}}
     assert client.put(f"/api/prep/interactive/{DSA}/steps/shortest", headers=me, json=long).status_code == 413

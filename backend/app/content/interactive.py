@@ -53,6 +53,7 @@ class Row(_Strict):
     row: str
     window: tuple[str, str] | None = None  # the cells from the first index to the second
     half_open: bool = False  # the second index is one past the window
+    indexes: bool = False  # number the cells, and show the empty ones of a table that is still being filled
     pointers: list[str] = Field(default_factory=list)  # more indexes to mark
     counts: str | None = None  # a dict to show as chips
     stack: str | None = None  # a list whose end is the top
@@ -127,12 +128,14 @@ class Grid(_Strict):
     at: tuple[str, str] | None = None  # the row and the column of the cell being looked at
     seen: str | None = None  # a set of cells, or a dict from a cell to a number
     waiting: str | None = None  # the queue or stack of cells
+    heads: tuple[str, str] | None = None  # what stands beside the rows and above the columns: a string, a list or a number
+    corner: str | None = None  # a second grid of the same size, written small into the corners
     lists: list[str] = Field(default_factory=list)
     numbers: list[str] = Field(default_factory=list)
 
     @property
     def names(self) -> list[str]:
-        return [self.grid, *(self.at or ()), *(n for n in (self.seen, self.waiting) if n), *self.lists, *self.numbers]
+        return [self.grid, *(self.at or ()), *(n for n in (self.seen, self.waiting, self.corner, *(self.heads or ())) if n), *self.lists, *self.numbers]
 
 
 class Graph(_Strict):
@@ -145,12 +148,13 @@ class Graph(_Strict):
     at: str | None = None  # the node being looked at
     seen: str | None = None  # a set or list of nodes that are done, or a dict with nodes as keys
     values: str | None = None  # a dict from a node to a number to write beside it
+    chosen: str | None = None  # a list of edges to draw thick
     lists: list[str] = Field(default_factory=list)
     numbers: list[str] = Field(default_factory=list)
 
     @property
     def names(self) -> list[str]:
-        return [self.edges, *(n for n in (self.at, self.seen, self.values) if n), *self.lists, *self.numbers]
+        return [self.edges, *(n for n in (self.at, self.seen, self.values, self.chosen) if n), *self.lists, *self.numbers]
 
 
 class Forest(_Strict):
@@ -167,7 +171,28 @@ class Forest(_Strict):
         return [self.parent, *self.pointers, *self.lists, *self.numbers]
 
 
-Picture = Row | Nodes | Bars | Tries | Grid | Graph | Forest | Calls
+class Bits(_Strict):
+    """Whole numbers as rows of switches, one under the other."""
+
+    kind: Literal["bits"]
+    bits: list[str] = Field(min_length=1)
+    width: int = Field(ge=3, le=8)
+    labels: list[str] = Field(default_factory=list)  # a name for each switch, from left to right
+    lists: list[str] = Field(default_factory=list)
+    numbers: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _one_label_each(self) -> "Bits":
+        if self.labels and len(self.labels) != self.width:
+            raise ValueError("there must be one label for each switch")
+        return self
+
+    @property
+    def names(self) -> list[str]:
+        return [*self.bits, *self.lists, *self.numbers]
+
+
+Picture = Row | Nodes | Bars | Tries | Grid | Graph | Forest | Bits | Calls
 
 
 class Option(_Strict):
