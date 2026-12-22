@@ -1,0 +1,192 @@
+# Pictures for the lessons. A lesson places one with a ```scene or ```bars block.
+# `lanes` are rows of small cards; a step without them keeps the ones before.
+# `code` goes under the picture, and `lit` names the lines a step is about by a piece of their text.
+scenes:
+  - id: no-dinner
+    title: Meera's order, and an empty kitchen
+    cast:
+      - { id: phone, kind: phone, name: Meera's phone, keeps: true }
+      - { id: service, kind: server, name: Our order service, sub: a program on our server }
+      - { id: disk, kind: disk, name: Our database, sub: all orders }
+      - { id: kitchen, kind: shop, name: The restaurant, sub: has its own tablet }
+    steps:
+      - say: "Meera orders dinner. The order is saved in our database."
+        clock: 7:50 pm
+        screen: { phone: "Your order is in", service: "Order 7 saved" }
+        put: { "7": [disk] }
+        focus: [disk]
+      - say: "Now our service should tell the restaurant. In this second, it crashes, and it's back a moment later."
+        clock: 7:50 pm
+        screen: { service: "Restarting" }
+        focus: [service]
+      - say: "For the service, there's nothing left to do. The order is saved, and Meera has her answer."
+        clock: 7:51 pm
+        screen: { service: "All orders saved", kitchen: "No new orders" }
+        focus: [service, kitchen]
+      - say: "An hour later, Meera calls. We see her order, and the restaurant has never heard of it."
+        clock: 8:50 pm
+        screen: { phone: "Your order is in", service: "Order 7: placed", kitchen: "Order 7? No" }
+        focus: [phone, kitchen]
+
+  - id: phone-rings
+    title: The phone rings in between
+    steps:
+      - say: "Mr Das calls for an appointment at 10. Rosa writes it into her book."
+        lanes:
+          - { title: Rosa's book, sub: front desk, items: [{ lines: ["10:00 Das"], state: hot }] }
+          - { title: Uma, sub: treatment room, items: [] }
+      - say: "She gets up to tell Uma. At this moment, the phone rings again. It's Mrs Rao, for 10:30."
+        lanes:
+          - { title: Rosa's book, sub: front desk, items: [{ lines: ["10:00 Das"] }, { lines: ["10:30 Rao"], state: hot }] }
+          - { title: Uma, sub: treatment room, items: [] }
+      - say: "After the call, she goes upstairs and tells Uma about Mrs Rao. She has forgotten Mr Das."
+        lanes:
+          - { title: Rosa's book, sub: front desk, items: [{ lines: ["10:00 Das"], state: risk }, { lines: ["10:30 Rao"] }] }
+          - { title: Uma, sub: treatment room, items: [{ lines: ["10:30 Rao"], state: hot }] }
+      - say: "At 10, Mr Das is there, and nothing is ready. The book is right. Uma did what she was told. And still they don't agree."
+        lanes:
+          - { title: Rosa's book, sub: front desk, items: [{ lines: ["10:00 Das"] }, { lines: ["10:30 Rao"] }] }
+          - { title: Uma, sub: treatment room, items: [{ lines: ["10:00 ?"], state: wrong }, { lines: ["10:30 Rao"] }] }
+
+  - id: two-writes
+    title: Two systems, two writes
+    code: |
+      tx.set_order("order 7", "placed")
+      tx.commit()
+      stream.publish(event)
+    steps:
+      - say: "The order is saved. If the program crashes before this line, nothing has happened, and Meera tries again. That's fine."
+        lit: ["tx.commit()"]
+        lanes:
+          - { title: Our database, items: [{ lines: [order 7, placed], state: hot }] }
+          - { title: The stream, sub: to the kitchen, items: [] }
+          - { title: The kitchen, items: [] }
+      - say: "If all goes well, the message follows a moment later. Then both sides know the same."
+        lit: ["stream.publish(event)"]
+        lanes:
+          - { title: Our database, items: [{ lines: [order 7, placed], state: good }] }
+          - { title: The stream, sub: to the kitchen, items: [{ lines: [order 7, placed], state: hot }] }
+          - { title: The kitchen, items: [{ lines: [order 7, placed], state: good }] }
+      - say: "But if it crashes exactly here, the order is saved, and there's no message. After the restart, nobody knows that one is missing."
+        lit: ["tx.commit()"]
+        lanes:
+          - { title: Our database, items: [{ lines: [order 7, placed], state: risk }] }
+          - { title: The stream, sub: to the kitchen, items: [] }
+          - { title: The kitchen, items: [{ lines: [order 7, "?"], state: wrong }] }
+
+  - id: carbon-copy
+    title: One stroke of the pen
+    steps:
+      - say: "Rosa puts carbon paper and a pad of slips under her page. She writes once, and it's in the book and on a slip."
+        lanes:
+          - { title: Rosa's book, items: [{ lines: ["10:00 Das"], state: hot }] }
+          - { title: Out-tray, sub: slips to deliver, items: [{ lines: [slip 1, "10:00 Das"], state: hot }] }
+          - { title: Uma, sub: upstairs, items: [] }
+      - say: "The phone rings. Rosa answers it, and there's nothing to forget. The slip lies in the tray."
+        lanes:
+          - { title: Rosa's book, items: [{ lines: ["10:00 Das"] }, { lines: ["10:30 Rao"], state: hot }] }
+          - { title: Out-tray, sub: slips to deliver, items: [{ lines: [slip 1, "10:00 Das"] }, { lines: [slip 2, "10:30 Rao"], state: hot }] }
+          - { title: Uma, sub: upstairs, items: [] }
+      - say: "A few minutes later, Tim takes both slips upstairs. It took a little longer, but nothing was lost."
+        lanes:
+          - { title: Rosa's book, items: [{ lines: ["10:00 Das"] }, { lines: ["10:30 Rao"] }] }
+          - { title: Out-tray, sub: slips to deliver, items: [] }
+          - { title: Uma, sub: upstairs, items: [{ lines: [slip 1, "10:00 Das"], state: good }, { lines: [slip 2, "10:30 Rao"], state: good }] }
+
+  - id: bookmark
+    title: The bookmark and the work
+    steps:
+      - say: "Uma takes slip 2. First she moves her bookmark, and then she wants to prepare the room."
+        lanes:
+          - { title: Slips, items: [{ lines: [slip 1], state: gone }, { lines: [slip 2], state: hot }, { lines: [slip 3] }] }
+          - { title: Bookmark, items: [{ lines: [next is slip 3], state: hot }] }
+          - { title: Prepared, items: [{ lines: [Das] }] }
+      - say: "The fire alarm goes off, and everybody has to leave the building."
+        lanes:
+          - { title: Slips, items: [{ lines: [slip 1], state: gone }, { lines: [slip 2], state: risk }, { lines: [slip 3] }] }
+          - { title: Bookmark, items: [{ lines: [next is slip 3] }] }
+          - { title: Prepared, items: [{ lines: [Das] }] }
+      - say: "When she's back, she looks at her bookmark and goes on with slip 3. Nobody prepares anything for Mrs Rao."
+        lanes:
+          - { title: Slips, items: [{ lines: [slip 1], state: gone }, { lines: [slip 2], state: bad }, { lines: [slip 3], state: hot }] }
+          - { title: Bookmark, items: [{ lines: [next is slip 4] }] }
+          - { title: Prepared, items: [{ lines: [Das] }, { lines: [Sen], state: hot }] }
+
+  - id: numbers-done
+    title: Slip 1 comes again
+    steps:
+      - say: "Tim delivers slip 1 and trips on the stairs, before he can tick it off. Uma has prepared everything for Mr Das."
+        lanes:
+          - { title: Out-tray, items: [{ lines: [slip 1, Das], state: risk }] }
+          - { title: Uma's list, sub: numbers done, items: [{ lines: ["1"], state: hot }] }
+          - { title: Prepared, items: [{ lines: [Das], state: hot }] }
+      - say: "The slip is still in the tray, so he brings it again. He can't know that Uma already has it."
+        lanes:
+          - { title: Out-tray, items: [] }
+          - { title: Uma's list, sub: numbers done, items: [{ lines: ["1"] }] }
+          - { title: Prepared, items: [{ lines: [Das] }] }
+          - { title: Just delivered, items: [{ lines: [slip 1, Das], state: hot }] }
+      - say: "Uma looks at the number. 1 is on her list, so she throws the slip away. Nothing is prepared twice."
+        lanes:
+          - { title: Out-tray, items: [] }
+          - { title: Uma's list, sub: numbers done, items: [{ lines: ["1"], state: good }] }
+          - { title: Prepared, items: [{ lines: [Das], state: good }] }
+          - { title: Just delivered, items: [{ lines: [slip 1, Das], state: gone }] }
+
+  - id: overtaken
+    title: Two lanes, and the second slip is quicker
+    steps:
+      - say: "Mr Das books, and then he calls again and cancels. The first slip goes into lane 1, and the second one into lane 2."
+        lanes:
+          - { title: Lane 1, sub: busy today, items: [{ lines: [slip 5, Sen booked] }, { lines: [slip 6, Roy booked] }, { lines: [slip 7, Das booked], state: hot }] }
+          - { title: Lane 2, items: [{ lines: [slip 8, Das cancelled], state: hot }] }
+          - { title: Upstairs, items: [] }
+      - say: "Lane 2 is empty, so \"cancelled\" is read at once. There's nothing to cancel yet."
+        lanes:
+          - { title: Lane 1, sub: busy today, items: [{ lines: [slip 5, Sen booked] }, { lines: [slip 6, Roy booked] }, { lines: [slip 7, Das booked] }] }
+          - { title: Lane 2, items: [{ lines: [slip 8, Das cancelled], state: gone }] }
+          - { title: Upstairs, items: [{ lines: [Das, cancelled], state: hot }] }
+      - say: "Some minutes later, it's the turn of slip 7. It says that Mr Das is coming. So they prepare everything, and he'll never come."
+        lanes:
+          - { title: Lane 1, sub: busy today, items: [{ lines: [slip 5, Sen booked], state: gone }, { lines: [slip 6, Roy booked], state: gone }, { lines: [slip 7, Das booked], state: gone }] }
+          - { title: Lane 2, items: [{ lines: [slip 8, Das cancelled], state: gone }] }
+          - { title: Upstairs, items: [{ lines: [Sen, booked] }, { lines: [Roy, booked] }, { lines: [Das, booked], state: wrong }] }
+
+  - id: unreadable
+    title: A coffee stain holds up the lane
+    code: |
+      if can_read(slip):
+          prepare(slip)
+      elif tries < 3:
+          try_again_later()
+      else:
+          box.append(slip)
+    steps:
+      - say: "Slip 5 has a big coffee stain. Uma can't read it. She tries again a bit later, and it's no better."
+        lit: ["elif tries < 3", "try_again_later()"]
+        lanes:
+          - { title: Lane 1, items: [{ lines: [slip 5, "???"], state: wrong }, { lines: [slip 6, Roy] }, { lines: [slip 9, Das] }] }
+          - { title: The box, sub: for Rosa to look at, items: [] }
+          - { title: Prepared, items: [] }
+      - say: "If she goes on like this, nobody behind slip 5 will ever get their turn, although their slips are fine."
+        lanes:
+          - { title: Lane 1, items: [{ lines: [slip 5, "???"], state: wrong }, { lines: [slip 6, Roy], state: risk }, { lines: [slip 9, Das], state: risk }] }
+          - { title: The box, sub: for Rosa to look at, items: [] }
+          - { title: Prepared, items: [] }
+      - say: "After the third try, she puts it into a box and goes on. Rosa will look into the box and call the patient."
+        lit: ["box.append(slip)"]
+        lanes:
+          - { title: Lane 1, items: [{ lines: [slip 5, "???"], state: gone }, { lines: [slip 6, Roy], state: gone }, { lines: [slip 9, Das], state: hot }] }
+          - { title: The box, sub: for Rosa to look at, items: [{ lines: [slip 5, "???"], state: risk }] }
+          - { title: Prepared, items: [{ lines: [Roy], state: good }] }
+
+bars:
+  - id: rare-but-often
+    title: Orders with a crash in the gap, if it hits one order in 10,000
+    unit: orders
+    rows:
+      - label: In one day, with 300,000 orders
+        parts: [{ text: " ", size: 30 }]
+      - label: In one month
+        parts: [{ text: "customers without dinner", size: 900 }]
+    note: "One in 10,000 is made up for this example. A crash is only one reason. A slow network or a full stream does the same."
