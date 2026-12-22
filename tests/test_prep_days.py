@@ -82,10 +82,12 @@ def test_each_day_fits_a_sitting() -> None:
     minutes = {t["id"]: t["minutes"] for w in plan["weeks"] for t in w["tasks"]}
     # Nobody gets both: a cold test is for people who know the track, a first lesson for people who do not.
     either = [{t["id"] for w in plan["weeks"] for t in w["tasks"] if t.get(k)} for k in ("coldFor", "newTo")]
+    only = {t["id"]: t["onlyLevels"] for w in plan["weeks"] for t in w["tasks"] if "onlyLevels" in t}
     for dw in days["weeks"]:
         for d in dw["days"]:
             tasks, probs = d.get("tasks", []), d.get("problems", [])
-            load = max(sum(minutes[t] for t in tasks if t not in out) for out in either) + PROBLEM_MINUTES * len(probs)
+            load = max(sum(minutes[t] for t in tasks if t not in out | set(lv.get("notAsked", [])) and lv["id"] in only.get(t, [lv["id"]]))
+                       for out in either for lv in plan["levels"]) + PROBLEM_MINUTES * len(probs)
             if len(tasks) == 1 and not probs:
                 continue  # one long item (a full mock loop) cannot be split
             cap = LIMIT["weekend" if d["day"] in WEEKEND_DAYS else "weekday"]

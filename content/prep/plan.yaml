@@ -13,6 +13,7 @@
 #           See backend/app/services/schedule.py. A target level (levels, below) replaces priority 1 with its own list.
 # coldFor: a test taken before any teaching. A learner who is new to that track does not get it.
 # newTo: the opposite: a first lesson that only a learner who is new to that track gets.
+# onlyLevels: the target levels whose plans have this task. Everybody else finds its page in the Library.
 # drillUpToWeek: a pattern recognition drill over patterns up to that week (content/prep/drills.yaml).
 # mockId: a mock interview in content/prep/mocks.yaml.
 # designId: a timed write-up in content/prep/designs (45 minutes, 6 parts, 12-point rubric, reference answer).
@@ -63,6 +64,7 @@ weeks:
       - { id: w2-hld-transport, track: hld, kind: study, title: "Layer 1: HTTP, long polling, SSE and WebSockets", minutes: 60, priority: 2, basics: true, guideId: hld-realtime-transport }
       # Moved here from week 3, before Generate Parentheses needs it. The id stays.
       - { id: w3-dsa-recursion, track: practice, kind: study, title: "Recursion before lists and trees: trust the smaller call", minutes: 30, priority: 2, basics: true, guideId: dsa-recursion }
+      - { id: w2-cs-networks, track: practice, kind: study, title: "Networks: what happens when you press Enter", minutes: 40, priority: 2, onlyLevels: [sde1], guideId: cs-networks }
       - { id: w2-cp0, track: practice, kind: check, title: "Checkpoint 0: three easy problems in 45 minutes, no hints", minutes: 45, priority: 2, checkId: checkpoint-0 }
       - { id: w2-behavioral, track: practice, kind: study, title: "Behavioural rounds: what they score, and your first story", minutes: 45, priority: 1, guideId: behavioral-stories }
   - week: 3
@@ -75,6 +77,7 @@ weeks:
       - { id: w3-lld-parking, track: lld, kind: problem, title: "Parking lot", minutes: 90, priority: 1, guideId: lld-parking-lot }
       - { id: w3-hld-lb, track: hld, kind: study, title: "Layer 2: load balancing", minutes: 60, priority: 1, guideId: hld-load-balancing }
       - { id: w3-hld-gateway, track: hld, kind: study, title: "Layer 2: API gateway and rate limiting", minutes: 60, priority: 2, guideId: hld-gateway-rate-limiting }
+      - { id: w3-cs-os, track: practice, kind: study, title: "Operating systems: processes, threads, memory and deadlock", minutes: 45, priority: 2, onlyLevels: [sde1], guideId: cs-operating-systems }
       - { id: w3-drill, track: practice, kind: drill, title: "Recognition drill: the patterns so far", minutes: 15, priority: 2, drillUpToWeek: 3 }
   - week: 4
     phase: Core
@@ -86,6 +89,7 @@ weeks:
       - { id: w4-lld-commands-trees, track: lld, kind: study, title: "Command, chain of responsibility, composite, iterator", minutes: 60, priority: 3, guideId: lld-commands-trees }
       - { id: w4-lld-lru, track: lld, kind: problem, title: "LRU cache", minutes: 60, priority: 1, guideId: lld-lru-cache }
       - { id: w4-hld-service, track: hld, kind: study, title: "Layer 3: stateless services, retries, idempotency, circuit breakers", minutes: 60, priority: 2, guideId: hld-retries-idempotency }
+      - { id: w4-cs-databases, track: practice, kind: study, title: "Databases and SQL: tables, joins, groups and four queries", minutes: 70, priority: 2, onlyLevels: [sde1], guideId: cs-databases }
       - { id: w4-hld-cache, track: hld, kind: study, title: "Layer 4: caching and the stampede", minutes: 60, priority: 1, topicId: caching-and-stampede }
       - { id: w4-hld-url, track: hld, kind: design, title: "Timed design: URL shortener, 45 minutes", minutes: 60, priority: 1, designId: url-shortener, topicId: url-shortener }
       - { id: w4-stories, track: practice, kind: study, title: "Story bank: a hard problem and a failure", minutes: 30, priority: 1, link: stories }
@@ -192,7 +196,7 @@ levels:
     line: Coding first, then LLD basics and a short look at system design
     problemsPerPattern: 2
     patterns: [arrays-hashing, two-pointers, sliding-window, stack, binary-search, linked-list, trees, heap, intervals, backtracking, graphs, dp-1d]
-    tasks: [w1-dsa-big-o, w2-dsa-python, w1-dsa-first, w3-dsa-recursion, w1-lld-oop, w1-lld-interfaces, w2-lld-solid, w3-lld-strategy-observer, w3-lld-parking, w4-lld-lru, w1-hld-approach, w1-hld-growth, w1-hld-numbers, w4-hld-cache, w4-hld-url, w5-hld-ratelimiter, w2-behavioral, w4-stories, w7-project, w5-assessment-1, w6-mock1, w12-mock4]
+    tasks: [w2-cs-networks, w3-cs-os, w4-cs-databases, w1-dsa-big-o, w2-dsa-python, w1-dsa-first, w3-dsa-recursion, w1-lld-oop, w1-lld-interfaces, w2-lld-solid, w3-lld-strategy-observer, w3-lld-parking, w4-lld-lru, w1-hld-approach, w1-hld-growth, w1-hld-numbers, w4-hld-cache, w4-hld-url, w5-hld-ratelimiter, w2-behavioral, w4-stories, w7-project, w5-assessment-1, w6-mock1, w12-mock4]
     later: [w5-lld-concurrency, w5-lld-ratelimiter, w7-lld-booking, w8-lld-pubsub]
     notAsked: [w2-hld-transport, w3-hld-gateway, w4-hld-service, w5-hld-storage, w5-hld-replication, w6-hld-sharding, w6-hld-cap, w6-hld-id, w7-hld-queues, w7-hld-outbox, w7-hld-kv, w7-hld-feed, w8-hld-reliability, w8-hld-patterns-rw, w8-hld-chat, w8-hld-notify, w9-hld-patterns-rt, w9-hld-typeahead, w10-hld-video, w10-hld-dropbox, w10-hld-tickets, w11-hld-ride, w11-hld-payments, w11-hld-crawler]
   - id: sde2

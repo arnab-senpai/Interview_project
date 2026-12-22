@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Boxes, Code2, Flag, Layers } from "lucide-react";
+import { Boxes, Code2, Cpu, Flag, Layers } from "lucide-react";
 import { api, type CaseStudyIndexItem } from "../api/client";
 import { prepApi, type PrepDsa, type PrepGuide, type PrepTask } from "../api/prep";
 import type { StudyPathResponse } from "../content/types";
@@ -27,6 +27,7 @@ const TAB_ICONS: Record<keyof typeof LIBRARY_TABS, typeof Layers> = {
   dsa: Code2,
   lld: Boxes,
   hld: Flag,
+  cs: Cpu,
   designs: Layers,
 };
 
@@ -61,7 +62,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
 
   useEffect(() => {
     if (tab === "dsa" && !dsa) prepApi.dsa().then(setDsa, () => setDsa(null));
-    if ((tab === "lld" || tab === "dsa") && !guides) prepApi.guides().then((g) => setGuides(g.guides), () => setGuides([]));
+    if ((tab === "lld" || tab === "dsa" || tab === "cs") && !guides) prepApi.guides().then((g) => setGuides(g.guides), () => setGuides([]));
   }, [tab, dsa, guides]);
 
   useEffect(() => {
@@ -164,6 +165,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
               </div>
             );
           })}
+          {!guides && <div className="library-empty">Loading…</div>}
+        </div>
+      ) : tab === "cs" ? (
+        <div className="library-body">
+          <p className="library-intro">Operating systems, databases and networks, as entry-level interviews and online assessments ask about them. SDE-1 plans include all three.</p>
+          <div className="library-grid">
+            {(guides ?? []).filter((g) => g.track === "cs").map((g) => (
+              <button key={g.id} className="library-card" onClick={() => onOpenGuide(g.id)}>
+                <span className="library-card-title">{g.title}</span>
+                <span className="library-card-sig">{g.summary}</span>
+                <span className="library-card-meta">{g.minutes} min</span>
+              </button>
+            ))}
+          </div>
           {!guides && <div className="library-empty">Loading…</div>}
         </div>
       ) : tab === "hld" ? (

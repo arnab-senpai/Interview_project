@@ -84,7 +84,7 @@ weeks:
         title: "Stacks that remember; how the browser talks to you"
         level: core
         note: "Min Stack is a design question in disguise: keep extra state per entry. Then polling, SSE and WebSockets, and a short lesson on recursion, which the weekend's problems need."
-        tasks: [w2-hld-transport, w3-dsa-recursion]
+        tasks: [w2-hld-transport, w3-dsa-recursion, w2-cs-networks]
         problems: [min-stack, evaluate-reverse-polish-notation]
       - day: 4
         title: "Windows with a rule; your first LLD problem"
@@ -133,7 +133,7 @@ weeks:
         title: "List surgery; gateways and rate limits"
         level: core
         note: "Reorder List combines three moves you already know. The gateway chapter sets up the rate limiter you design in week 5."
-        tasks: [w3-hld-gateway]
+        tasks: [w3-hld-gateway, w3-cs-os]
         problems: [reorder-list, remove-nth-node-from-end-of-list]
       - day: 5
         catchUp: true
@@ -158,7 +158,7 @@ weeks:
         title: "Recursion on trees; stateless services"
         level: warmup
         note: "Trees are recursion: trust the call on the children. The service chapter covers retries and idempotency you will reuse in every design."
-        tasks: [w4-hld-service]
+        tasks: [w4-hld-service, w4-cs-databases]
         problems: [invert-binary-tree, maximum-depth-of-binary-tree]
       - day: 2
         title: "Wrappers, modes and recipes"

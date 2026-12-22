@@ -446,12 +446,13 @@ def test_mock_run_self_and_peer_scores_set_task_confidence(client: TestClient) -
     dsa = run["rounds"][0]
     assert dsa["problem"]["difficulty"] == "medium" and dsa["problem"]["id"] != "3sum"
     content = load_prep()
-    # The pool is the patterns the plan has reached by the mock's own day (week 6, so some week-6 patterns count).
+    # The pool is the patterns the plan has reached by the mock's own day. Mocks take the roomiest day near their
+    # place, so that can be a pattern of the week after.
     plan = prep.get_plan(uid)
     reached = prep.patterns_met(plan, prep.item_date(plan, "w6-mock1"), at_least=prep.MIN_DRILL_PATTERNS)
     assert dsa["problem"]["patternId"] is None  # hidden until the round is scored
     pattern = content.problems[dsa["problem"]["id"]][0]
-    assert pattern.id in reached and pattern.week <= 6
+    assert pattern.id in reached and pattern.week <= 7
     assert len(dsa["rubric"]) == 4 and run["shareToken"] and run["score"]["confidence"] is None
 
     dims = {d["id"]: 3 for d in dsa["rubric"]}
@@ -671,6 +672,19 @@ def test_first_lessons_are_only_for_people_new_to_coding_problems() -> None:
     for answer in ("rusty", "comfortable"):
         s = _level("sde1", 12, levels={"dsa": answer})
         assert not first & {i.id for i in s.kept + s.left_out + s.skipped}
+
+
+def test_computer_science_basics_are_in_sde1_plans_only() -> None:
+    content = prep.get_prep()
+    basics = {"w2-cs-networks", "w3-cs-os", "w4-cs-databases"}
+    for weeks, weekday, weekend in ((4, 120, 150), (8, 90, 30), (13, 120, 150)):
+        assert basics <= {i.id for i in _level("sde1", weeks, weekday, weekend).kept}, weeks
+        for level in ("sde2", "senior"):
+            s = _level(level, weeks, weekday, weekend)
+            assert not basics & {i.id for i in s.kept + s.left_out}, level
+    for tid in basics:  # each lesson ends with the questions interviewers ask
+        g = content.guides[content.tasks[tid][1].guide_id]
+        assert g.meta.track == "cs" and "### The questions they ask" in g.body.split("## Interview notes")[1]
 
 
 def test_the_target_level_changes_the_plan() -> None:
