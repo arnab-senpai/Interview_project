@@ -461,6 +461,32 @@ def test_each_part_of_the_rollout_is_needed(sprint: int, old: str, new: str, tit
     assert not report["done"] and title in report["title"], report["title"]
 
 
+def _evening(code: str, sprint: int) -> dict:
+    return _rig(MODULES["game-day"], code, "break_it", sprint)
+
+
+def test_game_day_gets_one_goal_at_a_time() -> None:
+    # faults named, nobody waits long, few orders fail, paid once, no paid order lost
+    m = MODULES["game-day"]
+    assert _goals(_evening(m.ticket.code, 1)) == [False, False, False, False, True]
+    assert [_goals(_evening(s.answer, n)) for n, s in enumerate(m.sprints, 1)] == [
+        [True, False, False, False, True], [True, True, False, False, True], [True] * 5]
+
+
+@pytest.mark.parametrize(("sprint", "old", "new", "title"), [
+    (1, "order, self.WAIT)", "order)", "5 of 7 faults"),
+    (2, "self.parts.now < self.rests.get(part, 0)", "False", "took far too long"),
+    (3, "key=order.number", "key=None", "paid twice"),
+    (3, "TRIES = 6", "TRIES = 1", "of the orders failed"),
+    (3, "self.later.append((part, order))", "pass", "never arrived"),
+])
+def test_each_part_of_the_game_day_is_needed(sprint: int, old: str, new: str, title: str) -> None:
+    code = MODULES["game-day"].sprints[sprint - 1].answer
+    assert old in code
+    report = _evening(code.replace(old, new), sprint)
+    assert not report["ok"] and title in report["title"], report["title"]
+
+
 def test_call_reports_errors_in_the_learners_code() -> None:
     assert call([], "x = (", "f")["error"]["kind"] == "syntax"
     assert "no OrderStore" in call(["def f(x): return x"], "y = 1", "f", ["@OrderStore"])["error"]["message"]
@@ -489,5 +515,5 @@ def test_course_and_progress(client: TestClient) -> None:
     assert client.get(url, headers=other).json()["progress"] == {}
     assert client.put(f"{url}/steps/nope", json={"data": {}}, headers=h).status_code == 404
     assert client.put(f"{url}/steps/decide", json={"data": {"text": "x" * 70_000}}, headers=h).status_code == 413
-    assert client.get("/api/build/modules/game-day", headers=h).status_code == 404
+    assert client.get("/api/build/modules/no-such-module", headers=h).status_code == 404
     assert client.get("/api/build").status_code == 401

@@ -1,0 +1,201 @@
+# Pictures for the lessons. A lesson places one with a ```scene or ```bars block.
+# `lanes` are rows of small cards; a step without them keeps the ones before.
+# `code` goes under the picture, and `lit` names the lines a step is about by a piece of their text.
+scenes:
+  - id: friday-dinner
+    title: No dessert tips, no dinner
+    cast:
+      - { id: phone, kind: phone, name: Meera's phone, keeps: true }
+      - { id: app, kind: server, name: Order service, sub: 20 workers }
+      - { id: tips, kind: server, name: Tips, sub: suggests desserts }
+      - { id: call, kind: person, name: Arjun, sub: on call }
+    steps:
+      - say: "It's Friday, 8 pm, and 8 orders come in every second. All is well."
+        clock: 8:00 pm
+        screen: { phone: "Order now", app: "Fine", tips: "Fine", call: "Dinner" }
+        focus: [phone, app]
+      - say: "The program that suggests desserts gets stuck. It takes calls, but it doesn't answer."
+        clock: 8:01 pm
+        screen: { tips: "No answer" }
+        focus: [tips]
+      - say: "The order service waits for it. Soon, all 20 workers are waiting, and Meera can't order her dinner."
+        clock: 8:02 pm
+        screen: { app: "All waiting", phone: "Loading..." }
+        focus: [phone, app, tips]
+      - say: "Arjun hears about it from a customer. There's no alarm, and he looks at the payment and the database first."
+        clock: 8:19 pm
+        screen: { phone: "Try later", call: "What is it?" }
+        focus: [call]
+
+  - id: party-stops
+    title: Waiting for the band
+    steps:
+      - say: "Selma goes through her list. The grill is hot, the cash desk is open, and the drinks are cold."
+        lanes:
+          - { title: Selma's list, items: [{ lines: [grill], state: good }, { lines: [cash desk], state: good }, { lines: [drinks], state: good }, { lines: [music] }] }
+          - { title: Guests, items: [{ lines: [Yara] }, { lines: [Omar] }] }
+      - say: "Next on the list is the music. She calls the band. It rings and rings, and Selma holds on."
+        lanes:
+          - { title: Selma's list, items: [{ lines: [grill], state: good }, { lines: [cash desk], state: good }, { lines: [drinks], state: good }, { lines: [music, "calling..."], state: hot }] }
+          - { title: Guests, items: [{ lines: [Yara] }, { lines: [Omar] }, { lines: [Nils] }, { lines: [and 20 more] }] }
+      - say: "An hour later, she's still on the phone. Nobody has opened the gate, the sausages are black, and the guests go home."
+        lanes:
+          - { title: Selma's list, items: [{ lines: [grill], state: wrong }, { lines: [cash desk], state: good }, { lines: [drinks], state: good }, { lines: [music, "calling..."], state: wrong }] }
+          - { title: Guests, items: [{ lines: [Yara], state: gone }, { lines: [Omar], state: gone }, { lines: [Nils], state: gone }, { lines: [and 20 more], state: gone }] }
+
+  - id: workers-run-out
+    title: Twenty workers, and one part that hangs
+    code: |
+      self.parts.ask("menu", order)
+      self.parts.ask("payment", order)
+      self.parts.ask("orders", order)
+      self.parts.ask("kitchen", order)
+      self.parts.ask("tips", order)
+    steps:
+      - say: "A worker goes through the five lines for one order. That usually takes half a second, and then it's free again."
+        lanes:
+          - { title: Workers, items: [{ lines: [1 to 4, busy], state: hot }, { lines: [5 to 20, free], state: good }] }
+          - { title: Orders, sub: waiting outside, items: [] }
+      - say: "Now the tips hang. Each worker gets to the last line, and waits there for 30 seconds."
+        lit: ['ask("tips", order)']
+        lanes:
+          - { title: Workers, items: [{ lines: [1 to 12, waiting], state: wrong }, { lines: [13 to 20, free], state: good }] }
+          - { title: Orders, sub: waiting outside, items: [] }
+      - say: "8 orders come in every second, so after about 3 seconds, no worker is free. New orders don't even get to the first line."
+        lit: ['ask("menu", order)']
+        lanes:
+          - { title: Workers, items: [{ lines: [1 to 20, waiting], state: wrong }] }
+          - { title: Orders, sub: waiting outside, items: [{ lines: [order 501], state: risk }, { lines: [order 502], state: risk }, { lines: [and 30 more], state: risk }] }
+
+  - id: call-until-five
+    title: Five minutes, and then the next one
+    code: |
+      ask("band", wait=5)
+    steps:
+      - say: "Selma calls the band. This time, she looks at her watch: five minutes, and no longer."
+        clock: 6:00 pm
+        lit: ["wait=5"]
+        lanes:
+          - { title: On the phone, items: [{ lines: [band, "calling..."], state: hot }] }
+          - { title: Still to do, items: [{ lines: [open the gate] }, { lines: [turn the sausages] }] }
+      - say: "The five minutes are over. She hangs up. She doesn't know what's wrong with the band, but she knows enough."
+        clock: 6:05 pm
+        lanes:
+          - { title: On the phone, items: [{ lines: [band, no answer], state: wrong }] }
+          - { title: Still to do, items: [{ lines: [open the gate] }, { lines: [turn the sausages] }] }
+      - say: "She has her hands free again, and the sausages are fine."
+        clock: 6:06 pm
+        lanes:
+          - { title: On the phone, items: [] }
+          - { title: Done, items: [{ lines: [open the gate], state: good }, { lines: [turn the sausages], state: good }] }
+
+  - id: who-is-missing
+    title: When does Selma get worried?
+    steps:
+      - say: "The drinks van missed one of two calls. That's half of them, but it's only one call. Selma waits."
+        lanes:
+          - { title: Drinks, sub: 2 calls, items: [{ lines: [answered], state: good }, { lines: [missed], state: risk }] }
+          - { title: Selma worries, items: [] }
+      - say: "The grill missed 5 calls this evening. But it answered 95 others. That's how a loud evening goes."
+        lanes:
+          - { title: Grill, sub: 100 calls, items: [{ lines: ["95", answered], state: good }, { lines: ["5", missed], state: risk }] }
+          - { title: Selma worries, items: [] }
+      - say: "The band missed 5 of 15 calls. That's enough to be sure, and it's a large share. Now she sends somebody."
+        lanes:
+          - { title: Band, sub: 15 calls, items: [{ lines: ["10", answered], state: good }, { lines: ["5", missed], state: wrong }] }
+          - { title: Selma worries, items: [{ lines: [about the band], state: hot }] }
+
+  - id: no-band
+    title: What if this one doesn't come?
+    code: |
+      try:
+          ask("band")
+      except Failed:
+          pass
+    steps:
+      - say: "Selma puts her list in two columns. Without some things, there's no party. Others are nice to have."
+        lanes:
+          - { title: Must be there, items: [{ lines: [grill] }, { lines: [cash desk] }, { lines: [drinks] }] }
+          - { title: Nice to have, items: [{ lines: [band], state: hot }] }
+      - say: "The band doesn't come. That was in the second column, so Selma just goes on."
+        lit: ["pass"]
+        lanes:
+          - { title: Must be there, items: [{ lines: [grill], state: good }, { lines: [cash desk], state: good }, { lines: [drinks], state: good }] }
+          - { title: Nice to have, items: [{ lines: [band], state: gone }] }
+      - say: "It's a party without music. Some guests notice, and all of them eat."
+        lanes:
+          - { title: Must be there, items: [{ lines: [grill], state: good }, { lines: [cash desk], state: good }, { lines: [drinks], state: good }] }
+          - { title: Guests, items: [{ lines: [Yara, eats], state: good }, { lines: [Omar, eats], state: good }, { lines: [Nils, eats], state: good }] }
+
+  - id: stop-calling
+    title: Leave the band alone until half past
+    steps:
+      - say: "Every guest asks for the band, and each time, Selma calls and waits. It's always the same."
+        clock: 7:15 pm
+        lanes:
+          - { title: Calls to the band, items: [{ lines: [no answer], state: wrong }, { lines: [no answer], state: wrong }, { lines: [no answer], state: wrong }] }
+          - { title: Note on the phone, items: [] }
+      - say: "Now she puts a note on her phone. Who asks for the band gets an answer at once: not now. Nobody waits."
+        clock: 7:20 pm
+        lanes:
+          - { title: Calls to the band, items: [{ lines: [no call], state: gone }, { lines: [no call], state: gone }, { lines: [no call], state: gone }] }
+          - { title: Note on the phone, items: [{ lines: [not before, "7:30"], state: hot }] }
+      - say: "At 7:30, she tries once. If nobody answers, she writes a new time on the note. But the band has found the street."
+        clock: 7:30 pm
+        lanes:
+          - { title: Calls to the band, items: [{ lines: [on our way], state: good }] }
+          - { title: Note on the phone, items: [] }
+
+  - id: numbered-receipt
+    title: Did Yara pay or not?
+    code: |
+      pay_in("no. 12", 20)
+    steps:
+      - say: "Yara pays 20 with her card. The machine takes the money, and then it loses the connection. She sees an error."
+        lanes:
+          - { title: Yara sees, items: [{ lines: [error], state: wrong }] }
+          - { title: The bank, sub: has booked, items: [{ lines: [no. 12, "20"], state: hot }] }
+      - say: "Without a number, a second try is a new payment. The bank can't tell it from somebody else's."
+        lanes:
+          - { title: Yara sees, items: [{ lines: [paid], state: good }] }
+          - { title: The bank, sub: has booked, items: [{ lines: ["?", "20"], state: wrong }, { lines: ["?", "20"], state: wrong }] }
+      - say: "With the same number, the bank looks into its book: no. 12 is there. It says yes, and books nothing."
+        lit: ["no. 12"]
+        lanes:
+          - { title: Yara sees, items: [{ lines: [paid], state: good }] }
+          - { title: The bank, sub: has booked, items: [{ lines: [no. 12, "20"], state: good }] }
+
+  - id: slip-on-the-wall
+    title: Paid now, ice cream later
+    code: |
+      slips.append(("ice", "Omar"))
+    steps:
+      - say: "Omar has paid for ice cream. The van with the ice is stuck in traffic."
+        lanes:
+          - { title: Omar, items: [{ lines: [has paid], state: good }] }
+          - { title: Slips on the wall, items: [] }
+          - { title: Van, items: [{ lines: [in traffic], state: wrong }] }
+      - say: "Selma writes a slip, and Omar goes to his table. For him, all is well. For Selma, there's something left to do."
+        lit: ["slips.append"]
+        lanes:
+          - { title: Omar, items: [{ lines: [eats a sausage], state: good }] }
+          - { title: Slips on the wall, items: [{ lines: [ice, for Omar], state: hot }] }
+          - { title: Van, items: [{ lines: [in traffic], state: wrong }] }
+      - say: "The van is back. Selma goes along the wall, brings the ice, and takes the slip off."
+        lanes:
+          - { title: Omar, items: [{ lines: [eats ice cream], state: good }] }
+          - { title: Slips on the wall, items: [] }
+          - { title: Van, items: [{ lines: [is here], state: good }] }
+
+bars:
+  - id: five-parts
+    title: Orders that work, if each part works for 99 of 100
+    unit: of 100
+    rows:
+      - label: Needs 1 part
+        parts: [{ text: " ", size: 99 }]
+      - label: Needs 5 parts
+        parts: [{ text: " ", size: 95 }]
+      - label: Needs 50 parts
+        parts: [{ text: " ", size: 60.5 }]
+    note: "Each part takes its own share away. In a big company, one page can easily need 50 parts."
