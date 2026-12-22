@@ -1,0 +1,165 @@
+# Interactive version of the stack guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-stack
+minutes: 45
+skip: "Already know stacks, and the monotonic kind too? Go straight to the last step, solve it without help, and come back only for what you missed."
+
+steps:
+  - id: last-in-first-out
+    kind: code
+    title: Last in, first out
+    goal: Keep what is still open, with the newest on top.
+    tasks:
+      - id: match
+        title: Each closing bracket takes the newest opening one
+        body: |
+          Finish `note_ok(note)`: `True` if the brackets in a kitchen note close correctly.
+
+          1. An opening bracket goes on the stack: `waiting.append(ch)`.
+          2. A closing bracket takes the top one off. If that isn't its partner, return `False`.
+
+          `PARTNER` tells you which opening bracket belongs to a closing one.
+        hints:
+          - "Opening: `if ch in \"([{\":`. Closing: `elif ch in PARTNER:`."
+          - "`waiting.pop()` takes the top off and gives it to you. Compare it with `PARTNER[ch]`."
+        tests: [test_a_good_note, test_crossed, test_wrong_kind]
+      - id: the-edges
+        title: Too many, or too few
+        body: |
+          Two notes still break the check:
+
+          - `)` closes something that was never opened. What does `pop` do with an empty list?
+          - `((` never closes. What is left on the stack at the end?
+        hints:
+          - "Before you pop, check: `if not waiting or waiting.pop() != PARTNER[ch]: return False`."
+          - "At the end, `return not waiting`. A note is fine only when nothing is still open."
+        tests: [test_closed_before_opened, test_never_closed, test_a_long_note]
+    watch:
+      picture: { kind: row, row: note, pointers: [i], stack: waiting }
+      cases:
+        - { label: "{(a)[b]}", run: 'note_ok("{(a)[b]}")', expect: true }
+        - { label: "([)]", run: 'note_ok("([)]")', expect: false }
+        - { label: "((a)", run: 'note_ok("((a)")', expect: false }
+    words:
+      - { term: Stack, meaning: "A list you use at one end only. In Python, `append` puts on top and `pop` takes off the top. Both are O(1)." }
+    after: |
+      Why not count the brackets? In `([)]` the counts are right and the note is still wrong. Counting knows **how many**, and a stack knows **which one is next**.
+
+      When a problem says "the most recent one that is still open", think of a stack.
+
+  - id: who-is-waiting
+    kind: code
+    title: Who is still waiting?
+    goal: Answer "when does something bigger come?" for everybody in one pass.
+    tasks:
+      - id: answer-them
+        title: How many days until a busier day?
+        body: |
+          `orders` has the number of orders for each day. Finish `days_until_busier(orders)`: for each day, how many days until one with **more** orders. If there is none, 0.
+
+          `waiting` holds the days that have no answer yet. When day `i` comes:
+
+          1. While day `i` beats the day on top of the stack, take that day off and write its answer.
+          2. Then day `i` starts to wait too.
+        hints:
+          - "Keep the day's **number** on the stack, not its orders. You need it for the distance."
+          - "The test is `while waiting and orders[waiting[-1]] < x:`."
+          - "Inside: `day = waiting.pop()`, then `answer[day] = i - day`. After the loop: `waiting.append(i)`."
+        tests: [test_eight_days, test_equal_is_not_busier, test_always_falling, test_many_days]
+    watch:
+      picture: { kind: row, row: orders, pointers: [i], stack: waiting, lists: [answer] }
+      cases:
+        - { label: "Eight days", run: "days_until_busier([73, 74, 75, 71, 69, 72, 76, 73])", expect: [1, 1, 4, 2, 1, 1, 0, 0] }
+        - { label: "All the same", run: "days_until_busier([5, 5, 5])", expect: [0, 0, 0] }
+    words:
+      - { term: Monotonic stack, meaning: "A stack whose values only go down (or only up) from bottom to top. It stays that way because you pop everything that would break it." }
+    after: |
+      There is a `while` inside a `for`, and it's still **O(n)**. Each day goes on the stack once and comes off at most once. So all the inner loops together make at most n steps. Interviewers nearly always ask for this sentence.
+
+      The words that point to this pattern are "the next bigger", "the next smaller" and "how long until".
+
+  - id: numbers-wait
+    kind: code
+    title: Numbers that wait for their sign
+    goal: Work out a formula without any brackets.
+    tasks:
+      - id: run-rule
+        title: Run a price rule
+        body: |
+          Finish `run_rule(tokens)`. A number goes on the stack. A sign takes the **two** numbers on top, works out the result, and puts that back.
+
+          The one that comes off first is the **right-hand** number. For `10 4 -` that matters: it's 10 - 4, not 4 - 10.
+        hints:
+          - "`right = stack.pop()`, then `left = stack.pop()`."
+          - "A token is text. Turn a number into an `int` before it goes on the stack."
+          - "At the end, one number is left: `return stack[0]`."
+        tests: [test_two_biryanis, test_order_matters, test_nested, test_one_number]
+    watch:
+      picture: { kind: row, row: tokens, pointers: [i], stack: stack }
+      cases:
+        - { label: "2 × 250 − 50", run: 'run_rule(["250", "2", "*", "50", "-"])', expect: 450 }
+        - { label: "10 − (4 + 1)", run: 'run_rule(["10", "4", "1", "+", "-"])', expect: 5 }
+    after: |
+      Nobody had to look for brackets or remember that × comes before +. The order of the tokens already says it, and the stack keeps the numbers until their sign comes.
+
+      This is **Evaluate Reverse Polish Notation**. In the LeetCode version there is also a division that rounds towards zero: `int(left / right)`, because `//` rounds down and gives a different answer for negative numbers.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem with no picture and no hints, as in an interview.
+    minutes: 20
+    plan: "Before you code, say it in one or two sentences: which days can you forget, and what does the top of the stack tell you?"
+    after: |
+      **One good way to say it:** "I keep the earlier days that are busier than everything after them. A new day pops all days that weren't busier than it, because it now hides them. The day left on top is the nearest busier one, so the span is the distance to it. Each day is pushed and popped once, so it's O(n)."
+
+      This looks **back** where step 2 looked forward. It's the same stack. In step 2 the answer came at the pop. Here it comes from what is left on top.
+
+examples:
+  - id: typing
+    title: What is left after some typing?
+    picture: { kind: row, row: keys, pointers: [i], stack: letters }
+    code: |
+      def typed(keys):
+          letters = []
+          for i, key in enumerate(keys):
+              if key == "<":
+                  letters.pop()
+              else:
+                  letters.append(key)
+          return "".join(letters)
+    run: 'typed("dsa<<osa")'
+    says:
+      'if key == "<"': "Is this the delete key?"
+      "letters.pop()": "**Take the newest letter off.** Delete never reaches the older ones first."
+      "letters.append(key)": "**Put it on top.**"
+      'return "".join(letters)': "What is left, from bottom to top."
+
+  - id: in-line
+    title: Who can the camera at the end of the line see?
+    picture: { kind: row, row: heights, pointers: [i], stack: seen }
+    code: |
+      def seen_from_the_end(heights):
+          seen = []
+          for i, h in enumerate(heights):
+              while seen and seen[-1] <= h:
+                  seen.pop()
+              seen.append(h)
+          return seen
+    run: "seen_from_the_end([170, 160, 150, 165, 155])"
+    says:
+      "for i, h in enumerate(heights)": "The next person joins the line, closer to the camera."
+      "while seen and seen[-1] <= h": "Does this person hide the one just behind them?"
+      "seen.pop()": "Hidden. From now on, nobody needs to think about them again."
+      "seen.append(h)": "The newest person is always visible."
+    ask:
+      line: "for i, h in enumerate(heights)"
+      when: "i == 3"
+      question: "The next person is 165 tall. The stack holds 170, 160 and 150. Who gets hidden?"
+      options:
+        - text: "Only the 150, who stands right behind"
+          why: "The 150 goes first. But then 160 is on top, and 165 hides that one too. That's why it's a `while`."
+        - text: "The 150 and the 160"
+          correct: true
+          why: "Both are shorter. The 170 stays, and we can stop there: everyone below it on the stack is taller still."
+        - text: "Nobody, they were there first"
+          why: "The camera is at the end of the line. Whoever comes later stands in front."

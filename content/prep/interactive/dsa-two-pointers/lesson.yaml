@@ -1,0 +1,158 @@
+# Interactive version of the two pointers guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-two-pointers
+minutes: 45
+skip: "Already know two pointers? Go straight to the last step, solve it without help, and come back only for what you missed."
+
+steps:
+  - id: from-both-ends
+    kind: code
+    title: From both ends
+    goal: Use the fact that a list is sorted to throw away one candidate with every step.
+    tasks:
+      - id: squeeze
+        title: The voucher pair on a sorted menu
+        body: |
+          `menu` is sorted, cheapest first. Finish `voucher_pair(menu, target)`: the positions of two different dishes that cost exactly `target` together, or `None`.
+
+          The loop and `total` are there. Decide what to do when the total is right, too small, and too big.
+        hints:
+          - "Too small: even the dearest dish left can't help `menu[lo]`. So drop it with `lo += 1`."
+          - "Too big: `menu[hi]` is too dear even with the cheapest dish left. Drop it with `hi -= 1`."
+          - "Right: `return lo, hi`."
+        tests: [test_the_menu, test_no_pair, test_not_the_same_dish, test_a_long_menu]
+    watch:
+      picture: { kind: row, row: menu, window: [lo, hi], numbers: [total] }
+      cases:
+        - { label: "A pair for 500", run: "voucher_pair([120, 180, 220, 260, 280, 340], 500)", expect: [2, 4] }
+        - { label: "No pair", run: "voucher_pair([100, 200, 250], 500)", expect: null }
+    words:
+      - { term: Two pointers, meaning: "Two positions in one list that move by a rule, so the list is read once and not once for each item." }
+    after: |
+      Each step drops one dish for good, so there are at most n steps: **O(n) time**, and no dict, so **O(1) memory**.
+
+      The code is easy to remember. What interviewers want is **why a move is safe**. Say it like this: "The sum is too small even with the largest one left, so this one can't pair with anything. I can drop it."
+
+  - id: read-and-write
+    kind: code
+    title: One reads, one writes
+    goal: Clean up a list in place, without a second list.
+    tasks:
+      - id: compact
+        title: Move the live orders to the front
+        body: |
+          In `orders`, a cancelled order is a 0. Finish `compact(orders)`. It changes the list itself:
+
+          1. All live orders move to the front, in the **same order**.
+          2. The rest of the list is filled with zeros.
+          3. It returns how many live orders there are.
+        hints:
+          - "If `orders[read]` isn't 0, copy it to `orders[write]` and move `write` forward."
+          - "When the loop ends, everything from `write` to the end should be 0. That's a second, small loop."
+          - "`write` is also the number of live orders."
+        tests: [test_seven_orders, test_nothing_cancelled, test_all_cancelled, test_the_same_list]
+    watch:
+      picture: { kind: row, row: orders, pointers: [read, write] }
+      cases:
+        - { label: "Three cancelled", run: "compact([41, 0, 0, 57, 0, 63, 72])", expect: 4 }
+        - { label: "None cancelled", run: "compact([41, 57])", expect: 2 }
+    after: |
+      `write` never gets ahead of `read`. So you only overwrite places you have already read, and nothing is lost. That is the sentence to say when someone asks "aren't you destroying the input?"
+
+      This is **Move Zeroes**. The same pair of pointers removes duplicates and drops unwanted items.
+
+  - id: three-dishes
+    kind: code
+    title: Three dishes
+    goal: Turn a problem with three unknowns into the one you already solved.
+    tasks:
+      - id: fix-one
+        title: Hold one, squeeze the rest
+        body: |
+          Finish `combos(prices, target)`: all sets of **three** dishes that cost exactly `target`, as lists of prices from small to large.
+
+          `p` is already sorted, and the outer loop holds the first dish. Do the squeeze on what is to its right.
+        hints:
+          - "Start with `lo, hi = i + 1, len(p) - 1`. The loop is the one from step 1, with `p[i]` added to the total."
+          - "When you find one, add `[p[i], p[lo], p[hi]]` to `out`. Then move **both** pointers and keep looking."
+        tests: [test_two_combos, test_no_combo]
+      - id: no-doubles
+        title: Each combo only once
+        body: |
+          A menu can have several dishes at the same price, and then the same three prices turn up more than once. List each set of prices only once.
+
+          Since `p` is sorted, equal prices are neighbours. So you can step over them.
+        hints:
+          - "For the first dish: `if i > 0 and p[i] == p[i - 1]: continue`."
+          - "After a find, move `lo` once, and then again while `p[lo] == p[lo - 1]`. Keep `lo < hi` in that test."
+        tests: [test_equal_first_prices, test_equal_second_prices, test_a_big_menu]
+    watch:
+      picture: { kind: row, row: p, window: [lo, hi], pointers: [i], numbers: [total] }
+      cases:
+        - { label: "Two combos for 600", run: "combos([300, 100, 200, 150, 350], 600)", expect: [[100, 150, 350], [100, 200, 300]] }
+        - { label: "Equal prices", run: "combos([100, 100, 200, 200, 300], 600)", expect: [[100, 200, 300]] }
+    after: |
+      This is **3Sum**. Sorting costs O(n log n) and the n squeezes cost O(n) each, so it's **O(n²)** in all. Trying every three would be O(n³).
+
+      The idea to keep is bigger than this problem: **hold one thing still, and the rest becomes a problem you know.** Fixing two would solve it for four.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem with no picture and no hints, as in an interview.
+    minutes: 15
+    plan: "Before you code, say it in one or two sentences: where do the pointers start, which one moves, and why is that safe?"
+    after: |
+      **One good way to say it:** "I start with the widest banner. Its height is limited by the shorter pole. If I moved the taller one, the banner would get narrower and still couldn't be higher than the shorter pole. So the shorter pole has already had its best banner, and I can drop it. O(n) time, O(1) memory."
+
+      If you got the code but not the reason, practise the reason. In the interview, "why is it safe to move that one?" is the real question.
+
+examples:
+  - id: rickshaws
+    title: How many rickshaws do they need?
+    picture: { kind: row, row: people, window: [light, heavy], numbers: [rides] }
+    code: |
+      def count_rides(people, limit):
+          light, heavy = 0, len(people) - 1
+          rides = 0
+          while light <= heavy:
+              if people[light] + people[heavy] <= limit:
+                  light += 1
+              heavy -= 1
+              rides += 1
+          return rides
+    run: "count_rides([40, 50, 60, 70, 90], 120)"
+    says:
+      "light, heavy = 0": "One pointer on the lightest person, one on the heaviest."
+      "if people[light] + people[heavy]": "Can the heaviest share with the lightest? If not with the lightest, then with nobody."
+      "light += 1": "Yes, so the lightest gets in too."
+      "heavy -= 1": "The heaviest leaves either way. We never have to think about them again."
+      "rides += 1": "One more rickshaw."
+    ask:
+      line: "if people[light] + people[heavy]"
+      when: "heavy == 4"
+      question: "40 and 90 make 130, and the limit is 120. What do we now know about the person who weighs 90?"
+      options:
+        - text: "They must try the next lightest"
+          why: "The next one weighs 50, which is more than 40. If 40 was too much, 50 is too."
+        - text: "They ride alone"
+          correct: true
+          why: "Not even the lightest person fits beside them. So nobody does, and one look was enough to know."
+
+  - id: tidy-doubles
+    title: Keep one of each name on a sorted list
+    picture: { kind: row, row: names, pointers: [read, write] }
+    code: |
+      def tidy(names):
+          write = 1
+          for read in range(1, len(names)):
+              if names[read] != names[write - 1]:
+                  names[write] = names[read]
+                  write += 1
+          return write
+    run: 'tidy(["Asha", "Asha", "Meena", "Meena", "Meena", "Ravi"])'
+    says:
+      "write = 1": "The first name always stays. `write` marks the next free place."
+      "if names[read]": "`read` looks at every name. Is this one new?"
+      "names[write] = names[read]": "A new name, so copy it to the free place."
+      "write += 1": "That place is taken now. The next free one is to its right."
+      "return write": "The first three places hold the answer. What comes after them doesn't matter."

@@ -1,0 +1,160 @@
+# Interactive version of the prefix sums guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-prefix-sums
+minutes: 50
+skip: "Already know prefix sums? Go straight to the last step, solve it without help, and come back only for what you missed."
+
+steps:
+  - id: running-total
+    kind: code
+    title: Write the running total down
+    goal: Answer any "how many between here and there?" with one subtraction.
+    tasks:
+      - id: build-it
+        title: The total before each hour
+        body: |
+          Finish `totals_before(orders)`. It returns a list `before`, where `before[i]` is the number of orders **before** hour `i`.
+
+          It starts with 0, because nothing comes before the first hour. So it's one longer than `orders`.
+        hints:
+          - "The next total is the last one plus this hour: `before[-1] + x`."
+          - "`before.append(before[-1] + x)`"
+        tests: [test_five_hours, test_no_hours]
+      - id: ask-it
+        title: Any stretch, one subtraction
+        body: |
+          Finish `orders_between(before, first, last)`: the orders from hour `first` to hour `last`, and **both of them count**.
+
+          Take everything before the end of the stretch, and subtract everything before its start.
+        hints:
+          - "Everything up to and including hour `last` is what comes before hour `last + 1`."
+          - "`return before[last + 1] - before[first]`"
+        tests: [test_a_stretch, test_one_hour, test_the_whole_day, test_many_questions]
+    watch:
+      picture: { kind: row, row: orders, pointers: [i], lists: [before] }
+      cases:
+        - { label: "Five hours", run: "totals_before([4, 1, 7, 3, 5])", expect: [0, 4, 5, 12, 15, 20] }
+    words:
+      - { term: Prefix sum, meaning: "The sum of everything before a position. The list of all of them is built once, in O(n)." }
+    after: |
+      Building the list costs O(n), **once**. After that each question costs O(1), however long the stretch is. With 100,000 questions, that's the difference between seconds and hours.
+
+      The leading 0 saves you a special case: a stretch that starts at hour 0 works like any other. If you ever get off-by-one errors here, check that 0 first.
+
+  - id: count-the-stretches
+    kind: code
+    title: Stretches with an exact total
+    goal: Combine the running total with a dict, and count stretches in one pass.
+    tasks:
+      - id: ask-the-past
+        title: Which earlier total do you need?
+        body: |
+          Finish `count_stretches(amounts, target)`: in how many stretches of neighbours do the amounts add up to exactly `target`? Amounts can be negative (a refund).
+
+          `total` is the running total. A stretch that ends here adds up to `target` if some **earlier** total was `total - target`. `seen` counts how often each total came up.
+        hints:
+          - "In the loop: `total += x`, then `count += seen[total - target]`, then `seen[total] += 1`."
+          - "`seen` is a `Counter`, so a total that never came up counts as 0."
+        tests: [test_in_the_middle, test_none]
+      - id: from-the-start
+        title: Stretches that start at the beginning
+        body: |
+          For `[3, 4]` and a target of 7, the whole list is an answer. Its earlier total is the one **before anything happened**, which is 0.
+
+          Is that 0 in `seen`?
+        hints:
+          - "Before the loop, the total 0 has already come up once: `seen = Counter({0: 1})`, or `seen[0] = 1`."
+        tests: [test_whole_list, test_refunds, test_zeros, test_a_long_day]
+    watch:
+      picture: { kind: row, row: amounts, pointers: [i], counts: seen, numbers: [total, count] }
+      cases:
+        - { label: "Total 7", run: "count_stretches([3, 4, -2, 5, 2], 7)", expect: 3 }
+        - { label: "Total 5, in the middle", run: "count_stretches([1, 2, 3, 9], 5)", expect: 1 }
+    after: |
+      It's Two Sum again. There you held a price and asked for its partner. Here you hold a **total** and ask for the earlier one that makes the difference right.
+
+      This is **Subarray Sum Equals K**. A sliding window doesn't work, because of the negative numbers: a longer stretch can have a smaller sum. So the sentence for the interview is "negatives are allowed, so I use prefix sums and a dict".
+
+  - id: only-the-edges
+    kind: code
+    title: Mark only the edges
+    goal: Turn the trick around, and change a whole stretch in two steps.
+    tasks:
+      - id: apply-offers
+        title: Which discount on which day?
+        body: |
+          Each offer is `(first, last, rupees)` and takes that many rupees off on each day from `first` to `last`, **both included**. Finish `discounts(days, offers)`: the total discount for each day.
+
+          In `change`, write only what is different from the day before. Then the running total gives you every day.
+        hints:
+          - "The discount goes up on day `first`: `change[first] += rupees`."
+          - "It goes down on the day **after** the last one: `change[last + 1] -= rupees`. That's why `change` has one place more."
+          - "Then go over the days, add `change[d]` to a running total, and append it to the result."
+        tests: [test_two_offers, test_up_to_the_last_day, test_no_offers, test_many_offers]
+    watch:
+      picture: { kind: row, row: change, lists: [result] }
+      cases:
+        - { label: "Two offers", run: "discounts(6, [(1, 3, 20), (2, 5, 10)])", expect: [0, 20, 30, 30, 10, 10] }
+    after: |
+      An offer for a thousand days costs the same as an offer for one: two small changes. Then one pass at the end does the rest. O(days + offers), not O(days × offers).
+
+      People call this a **difference array**. Use it when there are many changes to stretches and you only look at the result at the end. "How many riders were out at the busiest moment?" is the same trick: +1 when one leaves, -1 when one comes back.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem with no picture and no hints, as in an interview.
+    minutes: 20
+    plan: "Before you code, say it in one or two sentences: what is your running total, and what does it mean when the same total comes up twice?"
+    after: |
+      **One good way to say it:** "I count +1 for on time and -1 for late. If the running total is the same at two places, there were as many +1 as -1 between them. So I remember the first place where each total came up, and measure the distance. O(n) time and memory."
+
+      Two details decide it. The total 0 comes up **before** the first day. And you keep the **first** place for each total and never replace it, because you want the longest stretch.
+
+examples:
+  - id: milestones
+    title: Kilometres on a rider's meter
+    picture: { kind: row, row: trips, pointers: [i], lists: [meter] }
+    code: |
+      def meter_readings(trips):
+          meter = [0]
+          for i, km in enumerate(trips):
+              meter.append(meter[-1] + km)
+          return meter
+    run: "meter_readings([5, 2, 8, 4])"
+    says:
+      "meter = [0]": "In the morning the meter shows 0."
+      "meter.append": "After this trip, the meter shows the old reading plus the trip."
+      "return meter": "One reading before each trip, and one at the end of the day."
+
+  - id: same-balance
+    title: Did the wallet ever come back to a balance it had before?
+    picture: { kind: row, row: changes, pointers: [i], lists: [seen], numbers: [balance] }
+    code: |
+      def came_back(changes):
+          balance = 100
+          seen = {100}
+          for i, x in enumerate(changes):
+              balance += x
+              if balance in seen:
+                  return True
+              seen.add(balance)
+          return False
+    run: "came_back([-20, 50, -40, 10, 5])"
+    says:
+      "seen = {100}": "The wallet starts with 100. That balance counts too, **before** anything happens."
+      "balance += x": "The next payment or top-up."
+      "if balance in seen": "Did the wallet have this balance before?"
+      "seen.add(balance)": "No, so remember it."
+      "return True": "Yes. So everything that happened **in between** adds up to 0."
+    ask:
+      line: "balance += x"
+      when: "i == 3"
+      question: "The balance is 100 again, as at the start. What do the changes in between add up to?"
+      options:
+        - text: "0"
+          correct: true
+          why: "Same balance before and after, so everything in between cancels out. Two equal totals always tell you that."
+        - text: "100"
+          why: "100 is the balance. The changes since the start are -20, 50, -40 and 10. Add them up."
+        - text: "You can't know without adding them"
+          why: "You can. That's the trick: the two balances already hold the answer."
