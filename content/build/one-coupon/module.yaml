@@ -1,0 +1,227 @@
+id: one-coupon
+minutes: 150
+outcome: >-
+  You will have a small transaction engine that keeps 400 checkouts apart, first with locks and then with versions.
+  You will also have a one-page decision about which of the two to use, and three questions answered about a system you work on.
+entry: Store
+run:
+  button: Run one evening
+  unlock: The evening run unlocks
+  ready: Every step works. Now 400 checkouts and four reports use your store at the same time.
+
+ticket:
+  title: A single-use coupon was used twice
+  from: Finance, Tuesday 9:20 am
+  body: |
+    Every family got a coupon for 200 rupees off, to be used **once**. This morning we found many that are in two orders.
+
+    Other customers write that their coupon is "already used", and we can't find any order for it.
+
+    And our evening report doesn't add up either. It counts more used coupons than orders with a discount, and the next time it's the other way round.
+  story: |
+    This is what the evening looked like for one family.
+
+    ```scene
+    one-coupon
+    ```
+
+    The checkout does look first if a coupon is still free. So how can it be used twice? You don't have to know yet. The next step shows you.
+  done:
+    - "No coupon is used twice, and none is gone without an order."
+    - "The evening report adds up, also when it runs at dinner time."
+    - "Nobody waits longer than 50 ms because of somebody else."
+
+learn:
+  title: Why looking first isn't enough
+  goal: See what can happen between looking and writing.
+  runIntro: |
+    The program from the ticket is in the **Run it** panel. Meera and Dev use it at the same moment, for the same coupon. Press the arrow to go one step at a time.
+
+    Watch what each of them sees, and when. Every single step is correct.
+  check:
+    question: "A colleague adds a second look: right before the coupon is marked as used, the program reads it once more. What happens to the bug?"
+    options:
+      - text: It's gone, because the second look sees that the coupon is used
+        why: "It often does. But two customers can also take their second look at the same moment, and then both mark the coupon."
+      - text: It gets rarer, but it's still there
+        correct: true
+        why: "The gap between looking and writing is much shorter now, but it isn't zero. A bug that happens once a week is even harder to find."
+      - text: Nothing changes, because reading doesn't help against writing
+        why: "The second look does catch most cases, so something changes. It just doesn't catch all of them."
+  plan:
+    intro: "The database has to treat a whole checkout as one thing. There are three parts to this, and you build one in each sprint."
+    steps:
+      - { sprint: sprint-1, text: "All or nothing: show the changes only when the checkout is complete." }
+      - { sprint: sprint-2, text: "One at a time: lock a row before looking at it." }
+      - { sprint: sprint-3, text: "Without waiting: keep old versions, and check before saving." }
+  words:
+    - { term: Race condition, meaning: "The result depends on who happens to be a little faster." }
+    - { term: Transaction, meaning: "Several reads and writes that the database treats as one thing." }
+    - { term: Lost update, meaning: "Two people read the same value and both write. The second write hides the first." }
+
+sprints:
+  - id: sprint-1
+    title: All or nothing
+    goal: Leave no half-finished checkout behind when a customer or a restaurant says no.
+    tasks:
+      - id: notepad
+        title: Write on the notepad
+        body: |
+          Change `write`, so that it doesn't touch `self.rows` any more. Put the value into `tx.writes`.
+        hints:
+          - "`tx.writes` is a dictionary, like `self.rows`."
+          - "`tx.writes[key] = value`"
+        tests: [test_a_write_is_not_visible_yet, test_cancel_leaves_nothing]
+      - id: own-notes
+        title: Read your own notes
+        body: |
+          Change `read`: if this customer has a note for the key, return the note. Otherwise return the row, as before.
+        hints:
+          - "`if key in tx.writes:` comes before the line that is already there."
+        tests: [test_you_see_your_own_note]
+      - id: all-at-once
+        title: Everything at once
+        body: |
+          Finish `commit`: copy all notes into `self.rows`, and return `True`.
+        hints:
+          - "A dictionary can take in another one: `self.rows.update(tx.writes)`."
+        tests: [test_commit_shows_everything]
+    words:
+      - { term: Commit, meaning: "The moment when all changes of a transaction become valid together." }
+      - { term: Atomic, meaning: "All or nothing. Nobody can ever see a half-finished state." }
+      - { term: Dirty read, meaning: "Seeing a change of somebody who isn't done yet, and who may still take it back." }
+    after: |
+      No coupon is gone any more. If a checkout is cancelled, its notepad is thrown away, and that's all.
+
+      But **62 coupons** were used twice. The notepad hides what you're doing until the end, so two customers can't see that they are after the same coupon.
+
+      The four reports are still wrong too. While a report reads the rows one by one, others commit, and it sees some rows from before and some from after.
+
+  - id: sprint-2
+    title: One at a time
+    goal: Use every coupon once, and make all four reports add up.
+    tasks:
+      - id: take-the-lock
+        title: Take the lock
+        body: |
+          Finish `lock(tx, key)`. If somebody else has the row, raise `Wait()`. If not, write down in `self.locks` that it's yours. If you have it already, nothing happens.
+        hints:
+          - "`self.locks.get(key, tx)` gives the owner, or yourself if there's none."
+          - "`if self.locks.get(key, tx) is not tx:` raise, and after that `self.locks[key] = tx`."
+        tests: [test_the_first_one_gets_the_lock]
+      - id: lock-first
+        title: Lock before you look
+        body: |
+          Call `self.lock(tx, key)` as the first line of `read`, and also as the first line of `write`.
+        hints:
+          - "You don't have to catch `Wait`. It goes on to the app, and the app tries again."
+        tests: [test_reading_takes_the_lock, test_writing_takes_the_lock]
+      - id: give-it-back
+        title: Give it back
+        body: |
+          Finish `unlock(tx)`: delete every lock from `self.locks` that belongs to `tx`. Then call it at the end of `commit`, before the `return`, and at the end of `cancel`.
+        hints:
+          - "First make the list: `[key for key, owner in self.locks.items() if owner is tx]`."
+          - "Then go through the list, and `del self.locks[key]`."
+        tests: [test_commit_gives_the_locks_back, test_cancel_gives_the_locks_back]
+    words:
+      - { term: Lock, meaning: "A sign on a row that says: somebody is using this, please wait." }
+      - { term: Two-phase locking, meaning: "Take locks as you go, and give none back before the end." }
+      - { term: Deadlock, meaning: "Two transactions wait for each other, so neither can ever go on." }
+    after: |
+      Every coupon was used once, and all four reports add up. In many systems, you'd be done here.
+
+      But look at the last goal: somebody waited **4.6 seconds**. The report locks every row that it reads, and keeps the locks to the end. It also has to wait for each open checkout itself. During that time, a customer looks at a spinner, because finance wants to count something.
+
+  - id: sprint-3
+    title: Nobody waits
+    goal: Keep all of this, and let nobody wait longer than 50 ms.
+    tasks:
+      - id: add-a-version
+        title: Add a version
+        body: |
+          The store starts afresh here, without locks. Rows are now in `self.versions`, and each one is a list of `(number, value)`.
+
+          In `commit`, make `self.number` one bigger. Then add `(self.number, value)` to the list of each key in `tx.writes`. A new key needs a new list.
+        hints:
+          - "`for key, value in tx.writes.items():`"
+          - "`self.versions.setdefault(key, []).append((self.number, value))` also works for a key that isn't there yet."
+        tests: [test_commit_adds_a_version, test_all_rows_of_a_commit_have_one_number]
+      - id: read-the-photo
+        title: Read from the photo
+        body: |
+          Change the end of `read`: go through the versions from the newest to the oldest, and return the first value whose number is at most `tx.start`. If there is none, return `None`.
+        hints:
+          - "`for number, value in reversed(versions):`"
+          - "`if number <= tx.start: return value`, and after the loop `return None`."
+        tests: [test_you_see_the_moment_when_you_began]
+      - id: has-it-changed
+        title: Has it changed?
+        body: |
+          Finish `changed(tx)`: return `True` if any key in `tx.reads` has a version with a number above `tx.start`. A key without versions hasn't changed.
+        hints:
+          - "`versions = self.versions.get(key)`, and the newest number is `versions[-1][0]`."
+          - "`if versions and versions[-1][0] > tx.start: return True`, inside a loop. After the loop, return `False`."
+        tests: [test_changed_compares_with_your_photo]
+      - id: refuse-a-late-commit
+        title: Refuse a late commit
+        body: |
+          At the start of `commit`, return `False` if `tx` has something to write **and** something it has read was changed.
+        hints:
+          - "An empty notepad counts as false: `if tx.writes and self.changed(tx):`"
+        tests: [test_the_second_one_is_refused, test_a_reader_is_never_refused]
+    words:
+      - { term: Snapshot, meaning: "All rows as they were at one moment." }
+      - { term: MVCC, meaning: "Short for multi-version concurrency control: keep old values, so that readers and writers don't block each other." }
+      - { term: Serializable, meaning: "The result is as if all transactions had come one after the other." }
+    after: |
+      All four goals are green, and nobody waited at all. The reports read from their photo, while customers went on ordering.
+
+      The price is hidden in the small print under the table: some checkouts **had to start again**, because somebody else was quicker. That costs one customer 300 ms, and only if two people really wanted the same coupon.
+
+decide:
+  intro: |
+    Good engineers leave a record of why, so the next person doesn't have to guess or argue it again. Write yours in one page. A few plain sentences in each box are enough.
+
+    Use the table as evidence. It runs **your own store** and one with locks. In both, 2, 10 or 40 people want the same row at the same moment.
+  settings:
+    - [2]
+    - [10]
+    - [40]
+  fields:
+    - { id: context, label: "What problem are you solving?", hint: "What went wrong, and who was hurt by it? Two or three sentences." }
+    - { id: options, label: "Which options did you compare?", hint: "Locks and versions, with their numbers. One UPDATE with a condition is an option too." }
+    - { id: choice, label: "What did you choose?", hint: "And for which rows? You can choose differently for a family coupon and for one that everybody wants." }
+    - { id: cost, label: "What does it cost?", hint: "Who waits, who has to start again, and what does the customer see then?" }
+    - { id: change, label: "What would change your mind?", hint: "For example, a coupon for the first 1,000 orders, or a checkout that takes much longer." }
+  example: |
+    **Problem.** The checkout reads a coupon and marks it 200 ms later. In that time, others can use it too. In one test evening, 38 of 200 coupons were used twice, and 18 were lost to cancelled orders.
+
+    **Options.** Locks: no coupon is used twice, but the evening report makes a customer wait 4.6 seconds. Versions with a check at the end: no coupon is used twice, and nobody waits. One `UPDATE` with a condition: works for the coupon alone, but not for the report.
+
+    **Choice.** Versions, with the strictest level for the checkout. The program starts a refused checkout again by itself, at most three times.
+
+    **Cost.** If two people use a coupon at the same moment, one of them needs about 300 ms more. The database stores old values for as long as somebody may still read them.
+
+    **What would change our mind.** A coupon for the first 1,000 orders is one row that everybody wants. With 40 people at once, versions needed 705 tries and locks only 40. For that we'd use one short `UPDATE` with a condition, right before the commit.
+
+work:
+  intro: |
+    Now look at something real. Pick a service you work on, or one you use every day. If you don't know an answer, write down who would. Finding out is the useful part.
+  warning: "Only you can see these answers, but don't paste passwords, customer data or anything your company wouldn't want outside its own systems."
+  questions:
+    - { id: gap, label: "Where does your code read something, decide, and then write?", hint: "Stock, seats, balances, \"create it if it doesn't exist\". What happens if two people do it at the same moment?" }
+    - { id: level, label: "Which isolation level does your database use?", hint: "Few people know this one. Ask the database, and not the documentation. In PostgreSQL it's `SHOW transaction_isolation`." }
+    - { id: retry, label: "What does your code do when the database refuses a commit?", hint: "Does it try again, show an error, or has nobody thought about it?" }
+  look:
+    - { system: PostgreSQL, setting: default_transaction_isolation, text: "The default is Read Committed. It doesn't stop the coupon bug when you read first and write later. From Repeatable Read on, the second one gets \"could not serialize access due to concurrent update\", and has to try again.", url: "https://www.postgresql.org/docs/current/transaction-iso.html" }
+    - { system: MySQL (InnoDB), setting: transaction_isolation, text: "The default is Repeatable Read: your reads come from a snapshot, like in your sprint 3. For looking and then writing, use `SELECT ... FOR UPDATE`, which takes a lock like in your sprint 2.", url: "https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html" }
+    - { system: Amazon DynamoDB, setting: a version number in the item, text: "The program keeps a version number in each item. If somebody else was quicker, the numbers differ, the update fails, and you read the item again and retry. It's your check, done for one item.", url: "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBMapper.OptimisticLocking.html" }
+
+next:
+  canDo:
+    - Find the places where a program looks, decides and writes, and say what can go wrong there.
+    - Explain how locks and versions each prevent it, and who pays for it.
+    - Choose between waiting in line, starting again, and one update with a condition.
+  reading: { guide: shelf-shopify-flash-sales, why: "In a flash sale, every checkout step wrote to the same record. Look for what they did when neither waiting nor trying again was good enough." }
+  lesson: { guide: hld-sql-transactions, why: "The interview view, with a coupon for the first 1,000 orders in a real SQL database, and the names of the isolation levels." }
