@@ -5,6 +5,7 @@ import {
   Box,
   CalendarCheck,
   Dumbbell,
+  Hammer,
   Keyboard,
   LibraryBig,
   Map,
@@ -33,6 +34,7 @@ import {
 import { AccountModal } from "./components/AccountModal";
 import { AdminFeedbackView } from "./components/AdminFeedbackView";
 import { AuthPortalModal } from "./components/AuthPortalModal";
+import { BuildNotice, BuildView } from "./components/build/BuildView";
 import { CaseStudiesView } from "./components/CaseStudiesView";
 import { ChapterView } from "./components/chapter/ChapterView";
 import { ExplorerWorkspace } from "./components/ExplorerWorkspace";
@@ -68,6 +70,7 @@ const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: typeof Map; route: Ro
   { key: "today", label: NAV.today, icon: Sunrise, route: { name: "today" } },
   { key: "plan", label: NAV.plan, icon: CalendarCheck, route: { name: "plan" } },
   { key: "practice", label: NAV.practice, icon: Dumbbell, route: { name: "practice" } },
+  { key: "build", label: NAV.build, icon: Hammer, route: { name: "build" } },
   { key: "library", label: NAV.library, icon: LibraryBig, route: { name: "library", tab: "dsa" } },
   { key: "notes", label: NAV.notes, icon: NotebookPen, route: { name: "notes" } },
 ];
@@ -143,7 +146,7 @@ export function App() {
       today: "Today", plan: "Plan", practice: "Practice", guide: "Reading", design: "Timed design",
       patternDrill: "Pattern drill", mistakes: "Mistake journal", mock: "Mock interview",
       learn: "HLD", chapter: "Chapter",
-      review: "Review", library: "Library", notes: "Notes", feedback: "Feedback",
+      review: "Review", build: "Build", library: "Library", notes: "Notes", feedback: "Feedback",
     };
     document.title = `${titles[route.name] ?? "SystemCraft"} · SystemCraft`;
     const main = document.getElementById("main-content");
@@ -166,7 +169,7 @@ export function App() {
 
   /** Detail screens (a primer, a chapter, a write-up, a mock) keep the tab you opened them from highlighted. */
   const lastTab = useRef<NavKey>(navKey(route));
-  const TOP_LEVEL: Route["name"][] = ["today", "plan", "practice", "learn", "library", "notes", "feedback", "review", "mistakes"];
+  const TOP_LEVEL: Route["name"][] = ["today", "plan", "practice", "learn", "build", "library", "notes", "feedback", "review", "mistakes"];
   if (TOP_LEVEL.includes(route.name)) lastTab.current = navKey(route);
   const activeTab: NavKey = TOP_LEVEL.includes(route.name) ? navKey(route) : lastTab.current;
 
@@ -597,11 +600,14 @@ export function App() {
                   onOpenPlanDesign={(id) => navigate({ name: "design", id })}
                 >
                   {route.tab === "shelf" ? (
-                    <ShelfView
-                      key={currentUser?.id ?? "guest"}
-                      onOpen={(id) => navigate({ name: "guide", id })}
-                      onOpenDdia={() => navigate({ name: "library", tab: "ddia" })}
-                    />
+                    <div className="build-noticed">
+                      <BuildNotice what="shelf" onOpen={() => navigate({ name: "build" })} />
+                      <ShelfView
+                        key={currentUser?.id ?? "guest"}
+                        onOpen={(id) => navigate({ name: "guide", id })}
+                        onOpenDdia={() => navigate({ name: "library", tab: "ddia" })}
+                      />
+                    </div>
                   ) : route.tab === "ddia" ? (
                     <ModulesView
                       modules={modules}
@@ -610,7 +616,10 @@ export function App() {
                       onOpenTopic={openReadyTopic}
                     />
                   ) : route.tab === "lab" ? (
-                    <LabView drillId={route.id} onOpen={(id) => navigate({ name: "library", tab: "lab", id: id ?? undefined })} />
+                    <div className="build-noticed">
+                      {!route.id && <BuildNotice what="lab" onOpen={() => navigate({ name: "build" })} />}
+                      <LabView drillId={route.id} onOpen={(id) => navigate({ name: "library", tab: "lab", id: id ?? undefined })} />
+                    </div>
                   ) : route.tab === "playground" ? (
                     <ExplorerWorkspace
                       lessonsIndex={overview!.lessons}
@@ -648,6 +657,14 @@ export function App() {
                     />
                   ) : null}
                 </LibraryView>
+              ) : route.name === "build" ? (
+                <BuildView
+                  key={currentUser?.id ?? "guest"}
+                  moduleId={route.moduleId}
+                  step={route.step}
+                  onOpen={(moduleId, step) => navigate({ name: "build", moduleId, step })}
+                  onOpenGuide={(id) => navigate({ name: "guide", id })}
+                />
               ) : route.name === "notes" ? (
                 <NotesVaultView
                   key={currentUser?.id ?? "guest"}

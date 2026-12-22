@@ -22,6 +22,8 @@ import { useCallback, useEffect, useState } from "react";
  *   /library/designs/:id           one guided design (case study)
  *   /library/lab/:drillId          one Failure lab incident drill
  *   /library/playground/:lessonId  the old scene viewer on one lesson (still opened from Preview chapters; no tab)
+ *   /build                         the Build course: one system, built, broken and improved module by module
+ *   /build/:moduleId[/:step]       one module, at its ticket, a sprint, the decision or the work questions
  *   /notes, /feedback
  */
 export type LibraryTab = "dsa" | "lld" | "designs" | "shelf" | "ddia" | "lab" | "playground";
@@ -39,6 +41,7 @@ export type Route =
   | { name: "chapter"; topicId: string; stepKey?: string }
   | { name: "review"; topicId?: string; all?: boolean }
   | { name: "library"; tab: LibraryTab; id?: string }
+  | { name: "build"; moduleId?: string; step?: string }
   | { name: "notes" }
   | { name: "feedback" };
 
@@ -73,6 +76,8 @@ export function parseRoute(pathname: string, search = ""): Route {
       const tab = (LIBRARY_TABS as string[]).includes(a ?? "") ? (a as LibraryTab) : "dsa";
       return { name: "library", tab, id: b };
     }
+    case "build":
+      return { name: "build", moduleId: a, step: b };
     case "welcome":
       return { name: "plan" };
     case "check":
@@ -114,6 +119,8 @@ export function routeToPath(r: Route): string {
       return `/review${r.all ? "/all" : ""}${r.topicId ? `?topic=${enc(r.topicId)}` : ""}`;
     case "library":
       return `/library/${r.tab}${r.id ? `/${enc(r.id)}` : ""}`;
+    case "build":
+      return `/build${r.moduleId ? `/${enc(r.moduleId)}${r.step ? `/${enc(r.step)}` : ""}` : ""}`;
     case "notes":
       return "/notes";
     case "feedback":
@@ -121,7 +128,7 @@ export function routeToPath(r: Route): string {
   }
 }
 
-export type NavKey = "today" | "plan" | "practice" | "library" | "notes" | "feedback";
+export type NavKey = "today" | "plan" | "practice" | "build" | "library" | "notes" | "feedback";
 
 /** The tab a route belongs to, for the top navigation. */
 export function navKey(r: Route): NavKey {
@@ -143,6 +150,7 @@ export function navKey(r: Route): NavKey {
     case "chapter":
     case "library":
       return "library";
+    case "build":
     case "notes":
     case "feedback":
       return r.name;

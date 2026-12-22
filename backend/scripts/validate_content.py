@@ -490,9 +490,26 @@ def validate_lab() -> list[str]:
     return []
 
 
+def validate_build() -> list[str]:
+    """Build course (content/build). tests/test_build.py runs each module's answers through its failure rig."""
+    root = Path(__file__).resolve().parents[2]
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    from backend.app.content.build import load_build
+    from backend.app.content.prep import load_prep
+
+    try:
+        build = load_build()
+    except Exception as exc:
+        return [f"build: {exc}"]
+    guides = load_prep().guides
+    return [f"build {m.id}: unknown guide {link.guide}" for m in build.modules.values()
+            for link in (m.next.reading, m.next.lesson) if link.guide not in guides]
+
+
 def main() -> int:
     summary = validate_all()
-    summary["errors"] = [*summary["errors"], *validate_prep(), *validate_lab()]
+    summary["errors"] = [*summary["errors"], *validate_prep(), *validate_lab(), *validate_build()]
     v2 = validate_v2()
     summary["v2_topics"] = v2["topics"]
     summary["errors"] = [*summary["errors"], *(f"v2 {e}" for e in v2["errors"])]

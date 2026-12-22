@@ -26,6 +26,7 @@ export const NAV = {
   today: "Today",
   plan: "Plan",
   practice: "Practice",
+  build: "Build",
   library: "Library",
   notes: "Notes",
   feedback: "Feedback",

@@ -1,0 +1,116 @@
+"""Build course: content loads, every sprint's answer does what the sprint promises, and work is saved per user."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app.content.build import load_build
+from backend.app.content.judge_harness import call, judge
+
+MODULES = load_build().modules
+SPRINTS = [pytest.param(m, s, id=f"{m.id}-{s.id}") for m in MODULES.values() for s in m.sprints]
+
+
+@pytest.fixture()
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("SYSTEMCRAFT_DB_PATH", str(tmp_path / "build.db"))
+    monkeypatch.setenv("SYSTEMCRAFT_JWT_SECRET", "s" * 48)
+    from backend.app.main import create_app
+
+    with TestClient(create_app()) as c:
+        yield c
+
+
+def _signup(client: TestClient, username: str) -> dict[str, str]:
+    res = client.post("/api/auth/register", json={"username": username, "password": "strongpassword123"})
+    assert res.status_code == 201, res.text
+    return {"Authorization": f"Bearer {res.json()['accessToken']}"}
+
+
+def _rig(m, code: str, function: str, *args):
+    out = call([m.kit, m.rig], code, function, [f"@{m.entry}", *args])
+    assert out["ok"], out["error"]
+    return out["value"]
+
+
+@pytest.mark.parametrize("m, s", SPRINTS)
+def test_the_answer_passes_and_the_start_does_not(m, s) -> None:
+    good = judge([m.kit], s.answer, tests=s.tests)
+    assert good["ok"], [t for t in good["tests"] if not t["passed"]] or good["error"]
+    assert not judge([m.kit], s.start, tests=s.tests)["ok"]
+
+
+@pytest.mark.parametrize("m, s", SPRINTS)
+def test_the_failure_run_shows_what_the_sprint_teaches(m, s) -> None:
+    report = _rig(m, s.answer, "break_it", True)
+    f, speed = report["failures"], report["speed"]
+    assert f["confirmed"] > 0 and len(f["grid"]) == f["runs"]
+    t = m.targets
+    fast = speed["perSecond"] >= t.per_second and speed["saleMs"] <= t.sale_ms and speed["quietMs"] <= t.quiet_ms and not speed["stuck"]
+    if s.expect == "loses":
+        assert f["lostRuns"] > f["runs"] / 2 and f["example"]["missing"]
+    else:
+        assert f["survived"], f["example"]
+        assert fast == (s.expect == "fast"), speed
+        told_too_early = [x for x in report["timeline"] if set(x["confirmed"]) - set(x["safe"])]
+        assert not told_too_early
+
+
+def test_the_ticket_code_never_makes_an_order_safe() -> None:
+    m = MODULES["never-lose-an-order"]
+    steps = _rig(m, m.ticket.code, "timeline")
+    assert steps[-1]["confirmed"] and not any(x["safe"] for x in steps)
+
+
+@pytest.mark.parametrize("old, new", [
+    ("self.disk.sync()", "pass"),                                           # never waits for the disk
+    ("if check == checksum(record):", "if True:"),                          # trusts half a line
+    ('disk.append("\\n")', "pass"),                                         # glues the next order to half a line
+])
+def test_leaving_out_one_part_of_the_log_is_caught(old: str, new: str) -> None:
+    m = MODULES["never-lose-an-order"]
+    code = m.sprints[1].answer
+    assert old in code
+    assert not _rig(m, code.replace(old, new), "failure_runs")["survived"]
+
+
+def test_settings_trade_waiting_for_speed() -> None:
+    m = MODULES["never-lose-an-order"]
+    rows = _rig(m, m.sprints[2].answer, "settings", [list(x) for x in m.decide.settings])
+    speeds = [r["perSecond"] for r in rows]
+    assert speeds == sorted(speeds) and rows[-1]["quietMs"] > 2 * rows[0]["quietMs"]
+
+
+def test_call_reports_errors_in_the_learners_code() -> None:
+    assert call([], "x = (", "f")["error"]["kind"] == "syntax"
+    assert "no OrderStore" in call(["def f(x): return x"], "y = 1", "f", ["@OrderStore"])["error"]["message"]
+    err = call(["def f(x): return x()"], "def boom():\n    return 1 / 0", "f", ["@boom"])["error"]
+    assert err["line"] == 2 and "ZeroDivisionError" in err["message"]
+
+
+def test_course_and_progress(client: TestClient) -> None:
+    h, other = _signup(client, "builder"), _signup(client, "bystander")
+    course = client.get("/api/build", headers=h).json()
+    first = course["parts"][0]["modules"][0]
+    assert first["open"] and not first["started"] and first["done"] == []
+    assert sum(len(p["modules"]) for p in course["parts"]) == 12
+
+    url = "/api/build/modules/never-lose-an-order"
+    body = client.get(url, headers=h).json()
+    assert body["progress"] == {} and "class Disk" in body["module"]["kit"]
+
+    assert client.put(f"{url}/steps/sprint-1", json={"data": {"code": "a"}}, headers=h).json()["step"]["doneAt"] is None
+    done = client.put(f"{url}/steps/sprint-1", json={"data": {"code": "b"}, "done": True}, headers=h).json()["step"]["doneAt"]
+    assert done
+    again = client.put(f"{url}/steps/sprint-1", json={"data": {"code": "c"}}, headers=h).json()["step"]
+    assert again["doneAt"] == done and again["data"] == {"code": "c"}  # editing keeps it done
+    assert client.get("/api/build", headers=h).json()["parts"][0]["modules"][0]["done"] == ["sprint-1"]
+
+    assert client.get(url, headers=other).json()["progress"] == {}
+    assert client.put(f"{url}/steps/nope", json={"data": {}}, headers=h).status_code == 404
+    assert client.put(f"{url}/steps/decide", json={"data": {"text": "x" * 70_000}}, headers=h).status_code == 413
+    assert client.get("/api/build/modules/find-it-fast", headers=h).status_code == 404
+    assert client.get("/api/build").status_code == 401

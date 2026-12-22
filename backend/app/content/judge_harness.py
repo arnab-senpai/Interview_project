@@ -308,3 +308,37 @@ def judge(prelude: list[str] | str, code: str, examples: str = "", tests: str = 
         sys.modules.pop("exercise", None)
         text = out.getvalue()
         result["stdout"] = text if len(text) <= MAX_OUTPUT else text[:MAX_OUTPUT] + "\n... (output cut)"
+
+
+def call(prelude: list[str], code: str, function: str, args: list | None = None) -> dict:
+    """Loads the prelude and the learner's code, then returns what ``function(*args)`` returns.
+
+    The Build modules use it to run a learner's class inside their failure rig. An argument written as
+    "@Name" stands for the object of that name, such as the learner's own class.
+    """
+    out = io.StringIO()
+    result: dict = {"ok": False, "error": None, "value": None, "stdout": ""}
+    mod = types.ModuleType("exercise")
+    sys.modules["exercise"] = mod
+    ns = mod.__dict__
+    try:
+        with redirect_stdout(out):
+            for chunk in prelude:
+                exec(compile(chunk, "<lesson>", "exec"), ns)  # noqa: S102 - the module's own code
+            try:
+                exec(compile(code, CODE_FILE, "exec"), ns)  # noqa: S102 - the learner's code, sandboxed by the caller
+                missing = [a[1:] for a in args or [] if isinstance(a, str) and a.startswith("@") and a[1:] not in ns]
+                if missing:
+                    result["error"] = {"kind": "runtime", "message": f"Your code has no {missing[0]}", "line": None}
+                    return result
+                given = [ns[a[1:]] if isinstance(a, str) and a.startswith("@") else a for a in args or []]
+                result["value"] = ns[function](*given)
+                result["ok"] = True
+            except SyntaxError as exc:
+                result["error"] = {"kind": "syntax", "message": f"SyntaxError: {exc.msg}", "line": exc.lineno}
+            except Exception as exc:
+                result["error"] = {"kind": "runtime", "message": _error_text(exc), "line": _code_line(exc.__traceback__)}
+        return result
+    finally:
+        sys.modules.pop("exercise", None)
+        result["stdout"] = out.getvalue()[:MAX_OUTPUT]
