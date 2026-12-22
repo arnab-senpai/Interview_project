@@ -1,0 +1,200 @@
+# Interactive version of the union-find guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-union-find
+minutes: 45
+skip: "Can you write union-find with path compression and union by size from memory? Go straight to the last step, and come back only for what you missed."
+
+steps:
+  - id: captains
+    kind: code
+    title: Every group has a captain
+    goal: Say at once whether two belong together, while new links keep coming in.
+    tasks:
+      - id: find
+        title: Who's my captain?
+        body: |
+          `parent` is a list. `parent[4]` is the one that account 4 points to. A captain points to **itself**.
+
+          Finish `find(parent, x)`: follow the arrows until you're at the captain, and return the captain.
+        hints:
+          - "`while parent[x] != x: x = parent[x]`, and then `return x`."
+        tests: [test_find]
+      - id: join
+        title: Two groups become one
+        body: |
+          Finish `join(parent, a, b)`. It's called when somebody has noticed that a and b are the same person.
+
+          1. Find both captains.
+          2. If it's the same one, they belong together already. Return False.
+          3. If not, one **captain** gets the other as its parent. Return True.
+        hints:
+          - "`ca, cb = find(parent, a), find(parent, b)`"
+          - "`parent[ca] = cb`, and not `parent[a] = cb`. Otherwise only a moves, and the rest of its group stays behind."
+        tests: [test_join, test_whole_groups_move, test_already_together]
+    watch:
+      picture: { kind: forest, parent: parent, pointers: [x, ca, cb] }
+      cases:
+        - { label: "Four links", run: "groups(6, [[0, 1], [2, 3], [0, 2], [4, 5]])", expect: 2 }
+        - { label: "A link too many", run: "groups(4, [[0, 1], [0, 2], [0, 1]])", expect: 2 }
+    words:
+      - { term: Union-find, meaning: "Groups that can only grow together. `find` names the captain, and `union` (here `join`) makes two groups into one." }
+      - { term: Captain, meaning: "One member that stands for the whole group. Books say root or representative." }
+    after: |
+      Two accounts belong to the same person if they have the **same captain**. No search through all the links.
+
+      And how many people are there? As many as there are captains. If you start with n and take away 1 for each `join` that returns True, you always know the number.
+
+  - id: keep-it-flat
+    kind: code
+    title: Keep the ways short
+    goal: Two small changes, and every question is answered in a few steps.
+    tasks:
+      - id: compress
+        title: Remember the captain
+        body: |
+          With bad luck, the arrows form one long line. Then `find` has to walk through all of it, **every time**.
+
+          Finish `find(parent, x)` so that it returns the captain, and then lets everybody on the way point **directly** to the captain.
+        hints:
+          - "First look for the captain, but keep `x`: `captain = x`, then `while parent[captain] != captain: captain = parent[captain]`."
+          - "Then walk again: `while parent[x] != captain:` and in it `parent[x], x = captain, parent[x]`. On the right, both old values are read first."
+          - "Careful with the captain itself: `parent[captain]` is already `captain`, so the second loop ends there."
+        tests: [test_find_flattens, test_second_time_is_quick]
+      - id: by-size
+        title: The small one joins the big one
+        body: |
+          Finish `join(parent, size, a, b)`. `size[c]` is the size of the group with captain c. The captain of the **smaller** group gets the other one as its parent, and the new size has to be written down.
+
+          If both are the same size, it doesn't matter which one.
+        hints:
+          - "After you've found both captains: `if size[ca] > size[cb]: ca, cb = cb, ca`. Now ca is the smaller one."
+          - "`parent[ca] = cb` and `size[cb] += size[ca]`."
+        tests: [test_small_joins_big, test_sizes, test_never_deep]
+    watch:
+      picture: { kind: forest, parent: parent, pointers: [x, captain] }
+      cases:
+        - { label: "A long line, find 4", run: "find([0, 0, 1, 2, 3], 4)", expect: 0 }
+        - { label: "Find 5 in a bigger group", run: "find([0, 0, 1, 1, 3, 4, 0], 5)", expect: 0 }
+    words:
+      - { term: Path compression, meaning: "Everybody that `find` meets on its way gets an arrow straight to the captain." }
+      - { term: Union by size, meaning: "The smaller group goes under the captain of the bigger one, so the trees stay flat." }
+    after: |
+      With both changes, a call takes almost constant time. The exact word is "inverse Ackermann", and for every number of accounts in this world it's less than 5. Say "practically O(1)".
+
+      Each one alone already gives you O(log n). In an interview, path compression and union by size are about eight lines more. Write both.
+
+  - id: use-it
+    kind: code
+    title: The cable that nobody needs
+    goal: Recognise problems in which union-find does the work.
+    tasks:
+      - id: loop
+        title: The first cable too many
+        body: |
+          The kitchens of a big food court are connected with cables, one after the other: `[[0, 1], [1, 2], [0, 2]]`. The third one was for nothing, because 0 and 2 were connected already.
+
+          Finish `useless_cable(n, cables)`. It returns the **first** cable that connects two kitchens that were already connected, or None.
+
+          `find` and `join` are ready. `join` returns False if both already belong together.
+        hints:
+          - "`for a, b in cables: if not join(parent, a, b): return [a, b]`"
+        tests: [test_first_one, test_none]
+      - id: missing
+        title: How many are missing?
+        body: |
+          Write `cables_missing(n, cables)`: how many more cables do you need so that **all** n kitchens are connected?
+        hints:
+          - "Begin with n groups. Each `join` that returns True makes it one less."
+          - "To connect k groups, you need k - 1 cables."
+        tests: [test_missing]
+    watch:
+      picture: { kind: forest, parent: parent }
+      cases:
+        - { label: "Four cables", run: "useless_cable(5, [[0, 1], [3, 4], [1, 2], [0, 2]])", expect: [0, 2] }
+        - { label: "How many are missing?", run: "cables_missing(6, [[0, 1], [2, 3], [1, 3]])", expect: 2 }
+    after: |
+      When do you take union-find, and when BFS?
+
+      - The links come in **one after the other**, and you keep asking: union-find.
+      - Everything is there from the beginning, and you ask once: both work, and BFS or DFS is less code.
+      - You need the **way** from a to b, or the shortest one: BFS. Union-find only knows that there is one.
+      - Links are **taken away** again: union-find can't do that.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem in which the groups aren't numbers, with no picture and no hints.
+    minutes: 25
+    plan: "Before you code, say it in two or three sentences: what are the members, what makes two of them belong together, and what do you do at the end?"
+    after: |
+      **One good way to say it:** "Every phone number and every email is a member. All the details in one account belong together, so I join each one with the first one of the account. At the end I go over all details, find the captain of each, and collect them by captain."
+
+      It's shorter with a dict as `parent`, because the members are texts. An account with only one detail is joined with nobody, but it has to be in the dict, or it's missing at the end.
+
+examples:
+  - id: takeover
+    title: Who's the big boss?
+    picture: { kind: forest, parent: boss, pointers: [me] }
+    code: |
+      def big_boss(boss, me):
+          while boss[me] != me:
+              me = boss[me]
+          return me
+
+      def buy(boss, buyer, bought):
+          boss[bought] = buyer
+
+      def one_day(boss):
+          before = big_boss(boss, "Tom")
+          buy(boss, "Asha", "Lena")
+          after = big_boss(boss, "Tom")
+          return f"{before}, then {after}"
+    run: 'one_day({"Asha": "Asha", "Ravi": "Asha", "Lena": "Lena", "Omar": "Lena", "Tom": "Omar"})'
+    says:
+      "me = boss[me]": "\"Who's your boss?\" One arrow up."
+      "return me": "This one is their own boss. So that's the top."
+      "boss[bought] = buyer": "Asha's company buys Lena's. **Only one arrow changes**, at the very top."
+      'return f"{before}, then {after}"': "Tom and Omar did nothing at all. And still they have a new big boss now."
+
+  - id: moved
+    title: A letter that's sent on
+    picture: { kind: forest, parent: moved_to, pointers: [house] }
+    code: |
+      def deliver(moved_to, house):
+          seen = []
+          while moved_to[house] != house:
+              seen.append(house)
+              house = moved_to[house]
+          for old in seen:
+              moved_to[old] = house
+          return house
+    run: 'deliver({"A": "B", "B": "C", "C": "D", "D": "D", "E": "D"}, "A")'
+    says:
+      "seen.append(house)": "\"They don't live here any more.\" The postman writes down where he's been."
+      "house = moved_to[house]": "Off to the next address."
+      "moved_to[old] = house": "On the way back, he puts up a **new sign** at every house: go straight to D."
+      "return house": "The first letter was a long way. The next one takes one step."
+
+  - id: puddles
+    title: Raindrops
+    picture: { kind: forest, parent: water, numbers: [puddles] }
+    code: |
+      def top(water, d):
+          while water[d] != d:
+              d = water[d]
+          return d
+
+      def rain(drops, touches):
+          water = {d: d for d in drops}
+          puddles = len(drops)
+          for a, b in touches:
+              a, b = top(water, a), top(water, b)
+              if a != b:
+                  water[a] = b
+                  puddles -= 1
+          return puddles
+    run: 'rain("abcde", [("a", "b"), ("c", "d"), ("b", "a"), ("d", "b")])'
+    says:
+      "puddles = len(drops)": "Five drops on the window, and each one is a puddle of its own."
+      "if a != b": "Two drops touch. Are they in the same puddle already?"
+      "puddles -= 1": "They weren't. Now two puddles have become one, so there's **one less**."
+      "return puddles": "Four times something touched, but one of them was nothing new."

@@ -60,12 +60,15 @@ class _Nodes:
 
     def __init__(self, spec):
         self.value, self.links, self.visit = spec["value"], spec["links"], spec.get("visit")
-        self.ids, self.known, self.gave = {}, [], {}
+        self.trie = spec.get("shape") == "trie"  # its one link is a dict from a letter to the next node
+        self.ids, self.known, self.gave, self.words = {}, [], {}, {}
 
     def has(self, obj):
         return all(hasattr(obj, x) for x in (self.value, *self.links)) and not isinstance(obj, type)
 
     def label(self, obj):
+        if self.trie and id(obj) in self.words:
+            return self.words[id(obj)] or "the root"
         return _plain(getattr(obj, self.value)) if self.has(obj) else type(obj).__name__
 
     def meet(self, obj):
@@ -76,15 +79,34 @@ class _Nodes:
                 continue
             self.ids[id(node)] = len(self.known)
             self.known.append(node)  # kept, so that its id is not used again
-            todo += [getattr(node, x) for x in reversed(self.links)]
+            if self.trie:
+                word = self.words.setdefault(id(node), "")
+                kids = self.kids(node)
+                self.words.update({id(kid): word + letter for letter, kid in kids.items()})
+                todo += reversed(kids.values())
+            else:
+                todo += [getattr(node, x) for x in reversed(self.links)]
+
+    def kids(self, node):
+        found = getattr(node, self.links[0])
+        return {str(k): v for k, v in found.items() if self.has(v)} if isinstance(found, dict) else {}
+
+    def row(self, node):
+        """What a node holds, then the numbers of the nodes behind its links. In a trie, its letters come first."""
+        if self.trie:
+            return [self.words[id(node)], bool(getattr(node, self.value)), *(self.ids.get(id(k)) for k in self.kids(node).values())]
+        return [_plain(getattr(node, self.value)), *(self.ids.get(id(getattr(node, x))) for x in self.links)]
 
     def drawing(self, frame):
         """Every node with its links, which variable points where, and which calls are open."""
         for v in frame.f_locals.values():
             self.meet(v)
         for node in list(self.known):
-            for x in self.links:
-                self.meet(getattr(node, x))
+            for other in self.kids(node).items() if self.trie else ((None, getattr(node, x)) for x in self.links):
+                letter, kid = other
+                if self.trie and id(kid) not in self.ids:
+                    self.words[id(kid)] = self.words[id(node)] + letter
+                self.meet(kid)
         calls, up = [], frame
         while self.visit and up is not None and up.f_code.co_filename == LEARNER:
             at = self.ids.get(id(up.f_locals.get(self.visit)))
@@ -92,7 +114,7 @@ class _Nodes:
                 calls.insert(0, at)
             up = up.f_back
         return {
-            "nodes": [[_plain(getattr(n, self.value)), *(self.ids.get(id(getattr(n, x))) for x in self.links)] for n in self.known],
+            "nodes": [self.row(n) for n in self.known],
             "at": {k: self.ids[id(v)] for k, v in frame.f_locals.items() if id(v) in self.ids},
             "calls": calls,
             "gave": dict(self.gave),

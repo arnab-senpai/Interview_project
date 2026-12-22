@@ -1,0 +1,191 @@
+# Interactive version of the trie guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-trie
+minutes: 45
+skip: "Can you write a trie with insert, search and prefix search from memory, and add wildcards? Go straight to the last step, and come back only for what you missed."
+
+steps:
+  - id: one-letter-at-a-time
+    kind: code
+    title: One letter at a time
+    goal: Store words so that a common beginning is stored only once.
+    tasks:
+      - id: add
+        title: Add a word
+        body: |
+          Each `Node` has `kids`, a dict from a letter to the next node, and `end`, which says whether a word ends here.
+
+          Finish `add(root, word)`: walk down letter by letter. If there's no node for a letter, make one. At the last letter, set `end` to True.
+        hints:
+          - "`node = root`, then for each letter: `if letter not in node.kids: node.kids[letter] = Node()`, and then `node = node.kids[letter]`."
+          - "After the loop, you stand at the last letter: `node.end = True`."
+        tests: [test_add, test_shared_beginning]
+      - id: look
+        title: Is it a dish, or only the beginning of one?
+        body: |
+          Finish two functions:
+
+          - `has(root, word)`: was exactly this word added?
+          - `begins(root, typed)`: does **any** word begin with this?
+        hints:
+          - "Both walk down. If a letter isn't there, the answer is False."
+          - "If you arrive, `begins` is True. But `has` has to look at `node.end`."
+        tests: [test_has, test_begins]
+    watch:
+      picture: { kind: nodes, shape: trie, value: end, links: [kids], pointers: [node] }
+      cases:
+        - { label: "Add dal, dosa and do", run: 'words(build("dal", "dosa", "do"))', expect: [dal, do, dosa] }
+        - { label: "Is dos a dish?", run: 'has(ready("dal", "dosa", "do"), "dos")', expect: false }
+    words:
+      - { term: Trie, meaning: "A tree of letters. Each way down from the top spells the beginning of a word. You say it like \"try\"." }
+      - { term: Prefix, meaning: "The beginning of a word. `do` is a prefix of `dosa`." }
+    after: |
+      A word with L letters takes L steps, whether there are 5 dishes or 50,000.
+
+      A set can also say whether `dosa` is there, and it's simpler. The trie is worth it as soon as somebody asks for the **beginning** of a word.
+
+  - id: suggestions
+    kind: code
+    title: Suggestions while you type
+    goal: Collect the words below a node, and stop as soon as you have enough.
+    tasks:
+      - id: collect
+        title: All dishes with this beginning
+        body: |
+          Finish `suggest(root, typed)`. It returns all words that begin with `typed`, in alphabetical order.
+
+          First walk down to the node for `typed`. Then `go(node, word)` collects everything below it: the word itself if it ends here, and then all children in the order of their letters.
+        hints:
+          - "In `go`: `if node.end: out.append(word)`, and then `for letter in sorted(node.kids): go(node.kids[letter], word + letter)`."
+          - "If you can't walk down all of `typed`, return `[]`."
+        tests: [test_collect, test_nothing_fits]
+      - id: limit
+        title: "Change request: only the first three"
+        body: |
+          `suggest(root, typed, limit=3)`: the box has room for `limit` dishes only. With 50,000 dishes, don't collect them all just to throw them away. A test counts the nodes you visit.
+        hints:
+          - "At the top of `go`: `if len(out) == limit: return`."
+          - "Without a check in the loop, you still call `go` for each child. That's fine, because each of these calls ends at once."
+        tests: [test_limit, test_visits_few]
+    watch:
+      picture: { kind: nodes, shape: trie, value: end, links: [kids], visit: node, lists: [out] }
+      cases:
+        - { label: "Typed: d", run: 'suggest(ready("dal", "dosa", "do", "dum", "idli"), "d")', expect: [dal, do, dosa] }
+        - { label: "Typed: i", run: 'suggest(ready("dal", "idli", "ice"), "i")', expect: [ice, idli] }
+    after: |
+      First the L letters down, and then only as much of the tree as you need for three words.
+
+      A sorted list with `bisect` can do this, too: find the first name that isn't smaller than `typed`, and take the next three. It needs less memory. A trie is better if dishes are added all the time.
+
+  - id: smudged
+    kind: code
+    title: A letter you can't read
+    goal: Branch only where you have to.
+    tasks:
+      - id: matches
+        title: A dot for every smudge
+        body: |
+          Some order slips are smudged. `d.sa` means: the second letter can't be read.
+
+          Finish `matches(root, pattern)`: is there a dish that fits? A dot stands for **exactly one** letter.
+
+          `go(node, i)` stands at `node`, and `i` letters of the pattern are done.
+        hints:
+          - "At the end of the pattern, `return node.end`."
+          - "At a dot, try every child: `for kid in node.kids.values(): if go(kid, i + 1): return True`, and after the loop `return False`."
+          - "At a letter, there's only one way: `if letter not in node.kids: return False`, and then `return go(node.kids[letter], i + 1)`."
+        tests: [test_no_dots, test_dots, test_length_counts, test_dot_needs_a_letter]
+    watch:
+      picture: { kind: nodes, shape: trie, value: end, links: [kids], visit: node, numbers: [i] }
+      cases:
+        - { label: "d.l", run: 'matches(ready("dal", "dosa", "dum", "idli"), "d.l")', expect: true }
+        - { label: "d.m.", run: 'matches(ready("dal", "dosa", "dum", "idli"), "d.m.")', expect: false }
+    after: |
+      This is backtracking again, but the trie does the pruning for you: what's on no menu has no branch.
+
+      With dots only, you visit every node down to that depth. Each letter that you **can** read cuts the search down to one branch.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem in which each node has to know something more.
+    minutes: 20
+    plan: "Before you code, say it in two sentences: what do you store in each node, and where do you stop for each name?"
+    after: |
+      **One good way to say it:** "I put all names into a trie, and each node counts how many names go through it. Then I walk down each name again. The first node with a count of 1 belongs to this name alone, so I stop there. If I never find one, the name is the beginning of another one, and I need all of it."
+
+      That's O(all letters) in total. To compare every name with every other one would be O(n²) comparisons.
+
+examples:
+  - id: dialling
+    title: A telephone, one digit at a time
+    picture: { kind: nodes, shape: trie, value: rings, links: [next], pointers: [here] }
+    code: |
+      class Digit:
+          def __init__(self, next, rings=False):
+              self.next = next
+              self.rings = rings
+
+      def dial(top, number):
+          here = top
+          for digit in number:
+              if digit not in here.next:
+                  return "no such number"
+              here = here.next[digit]
+          return "ringing" if here.rings else "keep dialling"
+    run: 'dial(Digit({"1": Digit({"0": Digit({}, True), "1": Digit({"2": Digit({}, True)})}), "7": Digit({}, True)}), "11")'
+    says:
+      "here = top": "Nobody has dialled anything yet. Three numbers are possible: 10, 112 and 7."
+      "here = here.next[digit]": "**One digit, one step down.** All numbers that begin differently are out, and nobody had to look at them."
+      'return "ringing"': "The two digits are fine, but no number ends here. 112 goes on."
+
+  - id: signposts
+    title: The first two ways out
+    picture: { kind: nodes, shape: trie, value: exit, links: [doors], visit: room, lists: [found] }
+    code: |
+      class Room:
+          def __init__(self, doors, exit=False):
+              self.doors = doors
+              self.exit = exit
+
+      def ways_out(start, enough):
+          found = []
+
+          def go(room, route):
+              if len(found) == enough:
+                  return
+              if room.exit:
+                  found.append(route)
+              for door in sorted(room.doors):
+                  go(room.doors[door], route + door)
+
+          go(start, "")
+          return found
+    run: 'ways_out(Room({"L": Room({"L": Room({}, True), "R": Room({})}), "R": Room({"L": Room({}, True), "R": Room({}, True)})}), 2)'
+    says:
+      "found.append(route)": "A way out. The route is the list of doors on the way here: L is left, R is right."
+      "for door in sorted(room.doors)": "Always the left door first. So the routes come out in order."
+      "go(room.doors[door], route + door)": "**Go through the door, and do the same thing there.** The route gets one letter longer."
+      "if len(found) == enough": "Is it enough? Then turn round at once. The last room is never searched."
+
+  - id: safe-code
+    title: A code with one digit you can't read
+    picture: { kind: tries, path: path, found: readings }
+    code: |
+      def possible_codes(note):
+          readings = []
+
+          def go(path):
+              if len(path) == len(note):
+                  readings.append(path)
+                  return
+              sign = note[len(path)]
+              for digit in ("38" if sign == "?" else sign):
+                  go(path + digit)
+
+          go("")
+          return readings
+    run: 'possible_codes("4?1?")'
+    says:
+      "sign = note[len(path)]": "What's the next thing on the note?"
+      'for digit in ("38" if sign == "?" else sign)': "A clear digit has one way on. **Only a smudge has two.** It looks like a 3 or an 8."
+      "readings.append(path)": "One possible code. Two smudges, so there will be 4."

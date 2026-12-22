@@ -1,0 +1,227 @@
+# Interactive version of the backtracking guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-backtracking
+minutes: 50
+skip: "Can you write all subsets, combination sum and all permutations without looking anything up? Go straight to the last step, and come back only for what you missed."
+
+steps:
+  - id: every-combo
+    kind: code
+    title: Every combination
+    goal: "Walk through all choices with one list: choose, go on, take back."
+    tasks:
+      - id: all-combos
+        title: All the combinations
+        body: |
+          Finish `combos(addons)`. It returns **every** combination of add-ons, and the empty one counts, too. No add-on is used twice, and `["Raita", "Papad"]` and `["Papad", "Raita"]` are the same.
+
+          `go(start)` decides what comes next. Only add-ons from place `start` on are allowed.
+
+          1. What's in `path` right now is one combination. Put a **copy** of it into `out`.
+          2. For each `i` from `start` on: put the add-on into `path`, call `go(i + 1)`, and take it out again.
+        hints:
+          - "The loop is `for i in range(start, len(addons)):` with three lines in it: `path.append(addons[i])`, `go(i + 1)`, `path.pop()`."
+          - "If you get a lot of empty lists, you've stored `path` itself. Use `path.copy()`."
+        tests: [test_three, test_none_and_one, test_how_many]
+      - id: budget
+        title: "Change request: a budget"
+        body: |
+          Write `cheap_combos(prices, budget)`: every combination of prices that costs **no more than** `budget`.
+
+          `prices` is sorted. So if one price is too much, all the later ones are, too, and you can stop the loop with `break`. A test checks that you don't go through all the others anyway.
+        hints:
+          - "Give `go` a second number: `go(start, left)`, with the money that's left."
+          - "In the loop, first `if prices[i] > left: break`. Then as before, with `go(i + 1, left - prices[i])`."
+        tests: [test_budget, test_stops_early]
+    watch:
+      picture: { kind: tries, path: path, found: out }
+      cases:
+        - { label: "Three add-ons", run: 'combos(["R", "P", "L"])', expect: [[], [R], [R, P], [R, P, L], [R, L], [P], [P, L], [L]] }
+        - { label: "A budget of 60", run: 'cheap_combos([20, 40, 60, 80], 60)', expect: [[], [20], [20, 40], [40], [60]] }
+    words:
+      - { term: Backtracking, meaning: "Trying all choices with one path: choose, go on from there, take the choice back, try the next one." }
+      - { term: Prune, meaning: "To leave out a whole branch of the tree, because nothing in it can be an answer." }
+    after: |
+      With n add-ons there are 2ⁿ combinations: 16 for four, and more than a million for twenty. You can't do better if you have to **list** them all.
+
+      That's also how you recognise these problems: they ask for **all** of something, and n is small.
+
+  - id: spend-it
+    kind: code
+    title: Exactly the right sum
+    goal: Decide what may be used again, and avoid the same answer twice.
+    tasks:
+      - id: again
+        title: The same one again
+        body: |
+          A voucher has to be spent **exactly**. Finish `spend(prices, voucher)`: every way to do it, and each dish can be taken as often as you like.
+
+          `prices` is sorted, and no price is there twice.
+        hints:
+          - "`if left == 0:` a copy of `path` goes into `out`, and then `return`."
+          - "After you've taken dish `i`, dish `i` is still allowed. So `go(i, left - prices[i])`, and not `i + 1`."
+        tests: [test_spend, test_no_way]
+      - id: once
+        title: Each one only once
+        body: |
+          Now a list where two dishes may have the **same** price, and each dish can be taken once. Write `spend_once(prices, voucher)`. It isn't sorted, so sort a copy first.
+
+          With two papads for 20 and a dish for 80, there's only **one** answer for 100: `[20, 80]`. If this price is the same as the one before it **in the same loop**, skip it.
+        hints:
+          - "`prices = sorted(prices)` makes a new list. Then `go(i + 1, ...)`, because each dish is there once."
+          - "The line is `if i > start and prices[i] == prices[i - 1]: continue`. With `i > 0`, you'd also lose `[20, 20, 60]`."
+        tests: [test_once, test_same_prices, test_twenty_the_same]
+    watch:
+      picture: { kind: tries, path: path, found: out, numbers: [left] }
+      cases:
+        - { label: "Spend 60", run: "spend([20, 30, 40], 60)", expect: [[20, 20, 20], [20, 40], [30, 30]] }
+        - { label: "Two dishes for 20, once each", run: "spend_once([20, 20, 40, 60], 80)", expect: [[20, 20, 40], [20, 60]] }
+    after: |
+      Small differences, other answers. Say them out loud before you write the loop:
+
+      | | |
+      | --- | --- |
+      | the same one again | `go(i, ...)` |
+      | each one once | `go(i + 1, ...)` |
+      | equal values in the list | sort, and skip if `i > start` and equal to the one before |
+
+      If a problem only asks **how many** ways there are, don't list them. That's a case for dynamic programming.
+
+  - id: every-order
+    kind: code
+    title: Every order
+    goal: Handle problems in which A, B is something else than B, A.
+    tasks:
+      - id: orders
+        title: All the orders
+        body: |
+          A rider has to stop at every address once. Finish `drop_orders(stops)`: all possible orders.
+
+          Now a `start` doesn't help: after C, the rider can still go to A. So look at each stop every time, and skip the ones that are already in `path`.
+        hints:
+          - "`if len(path) == len(stops):` a copy goes into `out`, then `return`."
+          - "`for stop in stops: if stop in path: continue`. Then choose, `go()`, and take back."
+        tests: [test_three_stops, test_four_stops]
+      - id: rule
+        title: "Change request: hot food first"
+        body: |
+          `drop_orders(stops, first=None)`: `first` is a dict. `{"A": "C"}` means: before you go to A, you must have been to C.
+
+          Leave out what isn't allowed **right at the choice**, and don't throw it away at the end.
+        hints:
+          - "Inside the loop: `if stop in first and first[stop] not in path: continue`."
+          - "`first = first or {}` at the top makes None into an empty dict."
+        tests: [test_rule, test_impossible_rule]
+    watch:
+      picture: { kind: tries, path: path, found: out }
+      cases:
+        - { label: "Three stops", run: 'drop_orders(["A", "B", "C"])', expect: [[A, B, C], [A, C, B], [B, A, C], [B, C, A], [C, A, B], [C, B, A]] }
+        - { label: "C before A", run: 'drop_orders(["A", "B", "C"], {"A": "C"})', expect: [[B, C, A], [C, A, B], [C, B, A]] }
+    words:
+      - { term: Permutation, meaning: "One order of all the things. Three things have 6, and ten have 3,628,800." }
+    after: |
+      `stop in path` looks through the whole path. With ten stops that doesn't matter. If an interviewer asks, use a set or a list of flags next to the path, and take **both** back.
+
+      Did you see in the second picture how a whole branch never started? That's pruning, and it's the only thing that makes such programs quick.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem with the same three moves, with no picture and no hints.
+    minutes: 20
+    plan: "Before you code, say it in two or three sentences: what is one choice, when is an answer finished, and when can you stop early?"
+    after: |
+      **One good way to say it:** "My path is the list of dishes so far, and `start` is the place where the next one begins. At each place I try every end, and if the piece is a dish on the menu, I choose it and go on from there. When `start` is at the end of the text, the path is an answer. Pieces that aren't on the menu are cut off at once."
+
+      The worst case is still 2ⁿ, for a text such as `aaaa` with the dishes `a` and `aa`. If only **one** yes or no is asked, you can remember for each `start` that it doesn't work. Then it's dynamic programming.
+
+examples:
+  - id: outfits
+    title: What can I wear?
+    picture: { kind: tries, path: path, found: outfits }
+    code: |
+      def all_outfits(drawers):
+          outfits = []
+          path = []
+
+          def go(drawer):
+              if drawer == len(drawers):
+                  outfits.append(path.copy())
+                  return
+              for thing in drawers[drawer]:
+                  path.append(thing)
+                  go(drawer + 1)
+                  path.pop()
+
+          go(0)
+          return outfits
+    run: 'all_outfits([["shirt", "kurta"], ["jeans", "skirt"], ["shoes"]])'
+    says:
+      "path.append(thing)": "**Choose.** This goes on, for now."
+      "go(drawer + 1)": "**Go on** to the next drawer, with what you're wearing."
+      "outfits.append(path.copy())": "Something from each drawer: that's one outfit. A **copy** is written down, because `path` will change again."
+      "path.pop()": "**Take it back.** Now you stand where you stood before, and can try the next thing."
+    ask:
+      line: "path.pop()"
+      when: 'path == ["shirt", "jeans"]'
+      question: "The shoes are off again. What happens next?"
+      options:
+        - { text: "The jeans come off, too, and then it's the skirt's turn.", correct: true, why: "There's only one pair of shoes, so that loop is over. One level up, the jeans are taken back and the skirt is tried." }
+        - { text: "It starts again from the very beginning, with the kurta.", why: "Not yet. Only the last choice is taken back. The shirt stays on, because there's still a skirt to try with it." }
+
+  - id: stairs
+    title: Up the stairs
+    picture: { kind: tries, path: path, found: ways, numbers: [left] }
+    code: |
+      def climb(steps):
+          ways = []
+          path = []
+
+          def go(left):
+              if left == 0:
+                  ways.append(path.copy())
+                  return
+              for jump in (1, 2, 3):
+                  if jump > left:
+                      break
+                  path.append(jump)
+                  go(left - jump)
+                  path.pop()
+
+          go(steps)
+          return ways
+    run: "climb(4)"
+    says:
+      "for jump in (1, 2, 3)": "One, two or three steps at a time. **All of them are allowed again** at every point."
+      "if jump > left": "Would this jump go too far?"
+      "break": "It would, and the bigger jumps would, too. So this part of the tree never comes into being."
+      "ways.append(path.copy())": "Nothing left to climb: that's one way."
+
+  - id: pins
+    title: A code with two different digits
+    picture: { kind: tries, path: path, found: codes, lists: [used] }
+    code: |
+      def all_codes(digits):
+          codes = []
+          path = []
+          used = set()
+
+          def go():
+              if len(path) == 2:
+                  codes.append("".join(path))
+                  return
+              for d in digits:
+                  if d in used:
+                      continue
+                  path.append(d)
+                  used.add(d)
+                  go()
+                  path.pop()
+                  used.remove(d)
+
+          go()
+          return codes
+    run: 'all_codes(["1", "2", "3"])'
+    says:
+      "for d in digits": "Always **all** digits, from the beginning. 21 is a different code from 12."
+      "if d in used": "Has this one been taken already?"
+      "used.remove(d)": "Two things were written down, so two things have to be taken back."

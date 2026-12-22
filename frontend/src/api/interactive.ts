@@ -22,7 +22,7 @@ export interface RowPicture {
 /** A linked list or a tree: objects of the code, and the arrows between them. */
 export interface NodesPicture {
   kind: "nodes";
-  shape: "list" | "tree";
+  shape: "list" | "tree" | "trie";
   value: string;
   links: string[];
   pointers: string[];
@@ -42,17 +42,61 @@ export interface BarsPicture {
   numbers: string[];
 }
 
+/** Every choice that a backtracking function has tried, as a tree. */
+export interface TriesPicture {
+  kind: "tries";
+  path: string;
+  /** The list of answers: a path in it is marked. */
+  found: string | null;
+  lists: string[];
+  numbers: string[];
+}
+
+/** A map of cells. */
+export interface GridPicture {
+  kind: "grid";
+  grid: string;
+  at: [string, string] | null;
+  /** A set of cells, or a dict from a cell to a number. */
+  seen: string | null;
+  waiting: string | null;
+  lists: string[];
+  numbers: string[];
+}
+
+/** Named nodes and the edges between them, each at a fixed place. */
+export interface GraphPicture {
+  kind: "graph";
+  edges: string;
+  spots: Record<string, [number, number]>;
+  directed: boolean;
+  at: string | null;
+  seen: string | null;
+  values: string | null;
+  lists: string[];
+  numbers: string[];
+}
+
+/** Union-find: everybody has a parent, drawn as trees. */
+export interface ForestPicture {
+  kind: "forest";
+  parent: string;
+  pointers: string[];
+  lists: string[];
+  numbers: string[];
+}
+
 /** Objects side by side, with the calls between them. */
 export interface CallsPicture {
   kind: "calls";
   caller: string;
 }
 
-export type Picture = RowPicture | NodesPicture | BarsPicture | CallsPicture;
+export type Picture = RowPicture | NodesPicture | BarsPicture | TriesPicture | GridPicture | GraphPicture | ForestPicture | CallsPicture;
 
 export type Value = null | boolean | number | string | Value[] | { [key: string]: Value };
 
-/** A node: its value, then the number of the node behind each link. */
+/** A node: its value, then the number of the node behind each link. In a trie: its letters, whether a word ends there, its children. */
 export type NodeRow = [Value, ...Array<number | null>];
 
 export interface LineStep {
