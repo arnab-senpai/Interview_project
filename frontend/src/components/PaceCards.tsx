@@ -32,17 +32,20 @@ function dropsText(d: PlanCounts): string {
   return parts.length ? parts.join(", ") : "nothing";
 }
 
-const CHOICE_TITLE: Record<CheckinChoice, string> = {
-  push: "Move the finish",
-  trim: "Keep the finish, trim extras",
-  add_time: "Keep everything, add a little time",
-};
+function optionTitle(o: PrepCheckinOption): string {
+  if (o.choice === "push") return "Move the finish";
+  if (o.choice === "add_time") return "Keep everything, add a little time";
+  return o.dropsItems ? "Keep the finish, trim extras" : "Keep the finish, with fuller days";
+}
 
 function optionText(o: PrepCheckinOption): string {
   if (o.choice === "push") return `Everything stays in. The plan ends ${day(o.endDate)}.`;
-  if (o.choice === "trim")
-    return o.dropsItems ? `Ends ${day(o.endDate)}. Leaves out ${dropsText(o.drops)}, all still in the Library.` : `Ends ${day(o.endDate)}. Nothing needs to go.`;
-  return `Ends ${day(o.endDate)} with ${o.weekdayMinutes} min on weekdays and ${o.weekendMinutes} at weekends.`;
+  if (o.choice === "trim") {
+    const drops = o.dropsItems ? ` Leaves out ${dropsText(o.drops)}, all still in the Library.` : "";
+    if (!o.fits) return `Ends ${day(o.endDate)}.${drops} What is left still needs about ${o.dayMinutes} min on a weekday.`;
+    return drops ? `Ends ${day(o.endDate)}.${drops}` : `Ends ${day(o.endDate)}. Everything still fits, at about ${o.dayMinutes} min on a weekday.`;
+  }
+  return `Ends ${day(o.endDate)} with ${o.weekdayMinutes} min on weekdays${o.weekendMinutes ? ` and ${o.weekendMinutes} at weekends` : ""}.`;
 }
 
 /** The pace check-in: shown on a new week (or when they open Today) once about a week of work has piled up.
@@ -75,7 +78,7 @@ export const CheckinCard: React.FC<{ pace: PrepPace; onChanged: () => void }> = 
       <div className="pace-options">
         {c.options.map((o) => (
           <button key={o.choice} className="pace-option" onClick={() => void answer(o.choice)} disabled={busy}>
-            <span className="pace-option-title">{CHOICE_TITLE[o.choice]}</span>
+            <span className="pace-option-title">{optionTitle(o)}</span>
             <span className="pace-option-sub">{optionText(o)}</span>
           </button>
         ))}

@@ -68,11 +68,11 @@ def _row_plan(row: dict[str, Any], start: date) -> dict[str, Any]:
     weeks = int(row.get("timeline_weeks") or PLAN_WEEKS)
     wd_default, we_default = default_minutes(weeks)
     wd = int(row.get("weekday_minutes") or wd_default)
-    we = int(row.get("weekend_minutes") or we_default)
+    we = int(row["weekend_minutes"]) if row.get("weekend_minutes") is not None else we_default  # 0 = no weekends
     levels = json.loads(row["track_levels"]) if row.get("track_levels") else {}
     return {"planId": row["plan_id"], "startDate": start.isoformat(), "timelineWeeks": weeks,
             "weekdayMinutes": wd, "weekendMinutes": we, "hoursPerWeek": round((5 * wd + 2 * we) / 60, 1),
-            "trackLevels": levels, "level": row["level"], "language": row["language"],
+            "trackLevels": levels, "level": schedule.target_level(get_prep(), row["level"]).id,
             "pausedOn": row.get("paused_on"), "studyDays": int(row.get("study_days") or 4)}
 
 
@@ -101,11 +101,13 @@ def get_plan(user_id: str, now: datetime | None = None) -> dict[str, Any] | None
     return {**plan, **fit_json(plan)}
 
 
-def preview_plan(start: date, weeks: int, weekday: int, weekend: int, levels: dict[str, str]) -> dict[str, Any]:
+def preview_plan(start: date, weeks: int, weekday: int, weekend: int, levels: dict[str, str],
+                 level: str | None = None) -> dict[str, Any]:
     """What a plan would hold, before it is saved: the setup screen's preview."""
     content = get_prep()
     plan = {"startDate": start.isoformat(), "timelineWeeks": weeks, "weekdayMinutes": weekday,
-            "weekendMinutes": weekend, "trackLevels": levels, "hoursPerWeek": round((5 * weekday + 2 * weekend) / 60, 1)}
+            "weekendMinutes": weekend, "trackLevels": levels, "level": schedule.target_level(content, level).id,
+            "hoursPerWeek": round((5 * weekday + 2 * weekend) / 60, 1)}
     sched = schedule.for_plan(plan)
     return {**plan, **fit_json(plan, content),
             "leftOutItems": schedule.left_out_json(content, sched.left_out, sched.kept)}
@@ -192,13 +194,12 @@ _KEEP: Any = object()
 
 def save_plan(user_id: str, start: date | None = None, weeks: int | None = None, weekday: int | None = None,
               weekend: int | None = None, levels: dict[str, str] | None = None, level: str | None = None,
-              language: str | None = None, now: datetime | None = None) -> dict[str, Any]:
+              now: datetime | None = None) -> dict[str, Any]:
     """Create or change the plan. Anything left out keeps its saved value (or the default for a new plan).
 
     The start can be any day: a start after Monday adds a short first week. Changing the timeline or the time
     keeps everything already done; the rest of the plan is fitted again."""
     content = get_prep()
-    d = content.plan.defaults
     current = get_plan(user_id)
     if start is None:
         start = date.fromisoformat(current["startDate"]) if current else next_monday(user_today(user_id, now))
@@ -206,11 +207,11 @@ def save_plan(user_id: str, start: date | None = None, weeks: int | None = None,
     weeks = max(schedule.MIN_WEEKS, min(schedule.MAX_WEEKS, int(weeks)))
     wd_default, we_default = default_minutes(weeks)
     weekday = weekday or (current["weekdayMinutes"] if current else wd_default)
-    weekend = weekend or (current["weekendMinutes"] if current else we_default)
+    if weekend is None:
+        weekend = current["weekendMinutes"] if current else we_default
     if levels is None:
         levels = current["trackLevels"] if current else {}
-    level = level or (current["level"] if current else d.level)
-    language = language or (current["language"] if current else d.language)
+    level = schedule.target_level(content, level or (current["level"] if current else None)).id
     hours = round((5 * weekday + 2 * weekend) / 60, 1)
     stamp = utc_now_iso()
     with get_conn() as conn:
@@ -219,7 +220,7 @@ def save_plan(user_id: str, start: date | None = None, weeks: int | None = None,
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET start_date = excluded.start_date,"
             " hours_per_week = excluded.hours_per_week, level = excluded.level, language = excluded.language,"
             " updated_at = excluded.updated_at",
-            (user_id, content.plan.id, start.isoformat(), hours, level, language, stamp, stamp),
+            (user_id, content.plan.id, start.isoformat(), hours, level, content.plan.defaults.language, stamp, stamp),
         )
         conn.execute("UPDATE prep_plans SET timeline_weeks = ?, weekday_minutes = ?, weekend_minutes = ?,"
                      " track_levels = ?, interview_date = NULL WHERE user_id = ?",
@@ -286,7 +287,9 @@ def day_number(plan: dict[str, Any], n: int, day: date) -> int:
 def week_days(plan: dict[str, Any], n: int, content: PrepContent | None = None) -> list[dict[str, Any]]:
     """Week n's days as plain dicts, from the schedule fitted to the learner's timeline."""
     return [{"day": d.day, "title": d.title, "level": d.level, "note": d.note, "catchUp": d.catch_up,
-             "off": d.off, "rest": d.rest, "tasks": d.tasks, "problems": d.problems}
+             "off": d.off, "rest": d.rest, "tasks": d.tasks, "problems": d.problems, "studyMinutes": d.minutes,
+             "mock": {"taskId": d.mock, "part": d.mock_part, "parts": d.mock_parts, "minutes": d.mock_minutes}
+             if d.mock else None}
             for d in schedule.for_plan(plan).week(n).days]
 
 
@@ -302,6 +305,20 @@ def _item_json(content: PrepContent, kind: str, iid: str, status: dict[str, dict
     return {"type": "problem", **content.problem_json(iid), **status.get(iid, {}), "done": iid in status}
 
 
+def pattern_lessons(content: PrepContent, problem_ids: list[str], status: dict[str, dict[str, Any]],
+                    skim: bool = False) -> list[dict[str, Any]]:
+    """The lessons to read before these problems: one for each pattern the learner has not tried a problem of yet."""
+    tried = {content.problems[p][0].id for p in status if p in content.problems}
+    out = []
+    for pattern in dict.fromkeys(content.problems[p][0].id for p in problem_ids if p in content.problems):
+        gid = content.primers.get(pattern)
+        if gid and pattern not in tried:
+            meta = content.guides[gid].meta
+            out.append({"guideId": gid, "patternId": pattern, "title": meta.title,
+                        "minutes": schedule.SKIM_MINUTES if skim else meta.minutes})
+    return out
+
+
 def _day_label(lo: date, hi: date, k: int) -> str:
     return WEEKDAY_SHORT[lo.weekday()] if lo == hi else f"Day {k}"
 
@@ -314,6 +331,8 @@ def days_view(plan: dict[str, Any], n: int, today: date, content: PrepContent, s
     upcoming, catchup (the week's catch-up day when it is not today), or off (before the plan starts)."""
     out = []
     ranges = day_ranges(plan, n)
+    skim = (plan.get("trackLevels") or {}).get("dsa") == "comfortable"
+    first_day = {i.id: i.lesson for d in schedule.for_plan(plan).week(n).days for i in d.items if i.lesson}
     for d in week_days(plan, n, content):
         lo, hi = ranges[d["day"] - 1]
         items = [_item_json(content, "task", t, status, done, n) for t in d["tasks"] if t in content.tasks] + \
@@ -321,6 +340,12 @@ def days_view(plan: dict[str, Any], n: int, today: date, content: PrepContent, s
         left = sum(1 for i in items if not i["done"])
         minutes = sum(i["minutes"] for i in items if i["type"] == "task") + NEW_PROBLEM_MINUTES * \
             sum(1 for i in items if i["type"] == "problem")
+        starts = [p for p in d["problems"] if p in first_day]  # problems that open a pattern in this plan
+        lessons = pattern_lessons(content, starts, {}, skim)
+        minutes += sum(lesson["minutes"] for lesson in lessons)
+        mock = d["mock"]
+        if mock:  # count the part of the mock that falls on this day
+            minutes += mock["minutes"] - (content.tasks[mock["taskId"]][1].minutes if mock["part"] == 1 else 0)
         if d["off"]:
             state = "off"
         elif lo <= today <= hi:
@@ -335,7 +360,7 @@ def days_view(plan: dict[str, Any], n: int, today: date, content: PrepContent, s
             state = "upcoming"
         out.append({**{k: v for k, v in d.items() if k not in ("tasks", "problems")},
                     "startDate": lo.isoformat(), "endDate": hi.isoformat(), "label": _day_label(lo, hi, d["day"]),
-                    "state": state, "minutes": minutes, "total": len(items), "left": left, "items": items})
+                    "state": state, "minutes": minutes, "lessons": lessons, "total": len(items), "left": left, "items": items})
     return out
 
 
@@ -641,6 +666,8 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None, 
                   and r["problem_id"] in content.problems),
                  key=lambda r: (RESULT_RISK.get(status.get(r["problem_id"], {}).get("lastResult", "clean"), 3),
                                 r["due_on"], r["problem_id"]))
+    if not budget:
+        due = []  # a day the learner keeps free: re-solves wait for the next study day
     clears_on = None
     if due:
         pick = due[: 1 if short else RESOLVES_PER_DAY]
@@ -666,6 +693,14 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None, 
     # Today's own items, then anything earlier this week left undone ("carried over", never "missed").
     # The catch-up day also gathers earlier weeks' leftovers.
     mine = [dict(i, why=None) for i in todays["items"] if not i["done"]]
+    mock = todays["mock"]
+    if mock and mock["parts"] > 1:
+        if mock["part"] > 1 and mock["taskId"] not in done:
+            mine.insert(0, _item_json(content, "task", mock["taskId"], status, done, wk))
+        for i in mine:
+            if i["id"] == mock["taskId"]:
+                i["why"] = f"Round {mock['part']} of {mock['parts']} today" if mock["part"] == 1 else "The next round today"
+                i["minutes"] = mock["minutes"]
     carried: list[dict[str, Any]] = []
     if todays["catchUp"]:  # oldest first: earlier weeks' material comes before what builds on it
         for n in range(1, wk):
@@ -678,17 +713,32 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None, 
             if not i["done"]:
                 carried.append(dict(i, why=f"Carried over from {d['label']}"))
 
-    def cost(i: dict[str, Any]) -> int:
-        return NEW_PROBLEM_MINUTES if i["type"] == "problem" else int(i["minutes"])
+    skim = (plan.get("trackLevels") or {}).get("dsa") == "comfortable"
+    opened: set[str] = set()  # lessons already counted in today's time
 
+    def cost(i: dict[str, Any]) -> int:
+        if i["type"] != "problem":
+            return int(i["minutes"])
+        lesson = next((x for x in pattern_lessons(content, [i["id"]], status, skim) if x["guideId"] not in opened), None)
+        return NEW_PROBLEM_MINUTES + (lesson["minutes"] if lesson else 0)
+
+    def take(i: dict[str, Any]) -> int:
+        c = cost(i)
+        opened.update(x["guideId"] for x in pattern_lessons(content, [i["id"]], status, skim) if i["type"] == "problem")
+        return c
+
+    if not budget and not todays["catchUp"]:  # a day the learner keeps free: nothing carries onto it
+        carried = []
+    in_hand = {i["id"] for i in mine}
+    carried = [i for i in carried if i["id"] not in in_hand]
     picked = list(mine)
-    left -= sum(cost(i) for i in mine)
+    left -= sum(take(i) for i in mine)
     shown_carried = 0
     for i in carried:
         # Fit carried work into what is left of today's time; always offer one item when today has nothing of its own.
         if cost(i) <= left + 10 or (not picked and shown_carried == 0):
             picked.append(i)
-            left -= cost(i)
+            left -= take(i)
             shown_carried += 1
 
     problems = [i for i in picked if i["type"] == "problem"]
@@ -697,7 +747,8 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None, 
     if problems:
         mins = NEW_PROBLEM_MINUTES * len(problems)
         new_today = sum(1 for i in problems if not i["why"])
-        cards.append({"kind": "dsa", "title": f"Solve {len(problems)} problem{'s' if len(problems) != 1 else ''}",
+        lessons = pattern_lessons(content, [i["id"] for i in problems], status, skim)
+        cards.append({"kind": "dsa", "lessons": lessons, "title": f"Solve {len(problems)} problem{'s' if len(problems) != 1 else ''}",
                       "reason": (f"Day {k}: {label}" if new_today else "Problems carried over from earlier days"),
                       "minutes": mins,
                       "problems": [{k2: v for k2, v in i.items() if k2 not in ("type", "done")} for i in problems]})

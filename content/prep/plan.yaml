@@ -10,7 +10,8 @@
 # guideId: a page in content/prep/guides (primer, LLD chapter or problem). Weeks up to WRITTEN_THROUGH_WEEK (backend/app/content/prep.py) must exist; later weeks may be written ahead.
 # priority: which timelines include the task (1 every plan, 2 from about 2 months, 3 the full 3-month syllabus,
 #           4 longer plans only); basics: true = a basic a learner comfortable with the track can skip.
-#           See backend/app/services/schedule.py.
+#           See backend/app/services/schedule.py. A target level (levels, below) replaces priority 1 with its own list.
+# coldFor: a test taken before any teaching. A learner who is new to that track does not get it.
 # drillUpToWeek: a pattern recognition drill over patterns up to that week (content/prep/drills.yaml).
 # mockId: a mock interview in content/prep/mocks.yaml.
 # designId: a timed write-up in content/prep/designs (45 minutes, 6 parts, 12-point rubric, reference answer).
@@ -19,7 +20,7 @@ id: twelve-week
 title: 12 weeks to interview ready
 defaults:
   hoursPerWeek: 15
-  level: sde2-senior
+  level: sde2
   language: python
   bufferWeekday: 4        # Friday (Monday = 0): catch-up only
   weekendShare: 2.5       # hours on a weekend day for every 2 on a weekday, at 15 h a week
@@ -37,8 +38,8 @@ weeks:
     focus: Arrays, hashing and two pointers; OOP from basics; how a design round works
     dsaTarget: 8
     tasks:
-      - { id: w1-baseline-code, track: practice, kind: check, title: "Baseline: one timed medium, 30 minutes, no hints", minutes: 30, priority: 2, link: practice }
-      - { id: w1-baseline-design, track: practice, kind: check, title: "Baseline: design a URL shortener cold, 30 minutes", minutes: 30, priority: 2, link: practice }
+      - { id: w1-baseline-code, track: practice, kind: check, title: "Baseline: one timed medium, 30 minutes, no hints", minutes: 30, priority: 2, coldFor: dsa, link: practice }
+      - { id: w1-baseline-design, track: practice, kind: check, title: "Baseline: design a URL shortener cold, 30 minutes", minutes: 30, priority: 2, coldFor: hld, link: practice }
       - { id: w1-lld-oop, track: lld, kind: study, title: "OOP pillars: encapsulation, abstraction, inheritance, polymorphism", minutes: 60, priority: 1, basics: true, guideId: lld-oop-pillars }
       - { id: w1-lld-interfaces, track: lld, kind: study, title: "Interfaces and composition over inheritance (abc.ABC, Protocol, dataclass)", minutes: 45, priority: 1, basics: true, guideId: lld-interfaces-composition }
       - { id: w1-lld-uml, track: lld, kind: study, title: "UML class diagrams: classes, associations, multiplicity", minutes: 45, priority: 2, basics: true, guideId: lld-uml-class-diagrams }
@@ -170,9 +171,37 @@ weeks:
       - { id: w12-hld-sheets, track: hld, kind: study, title: "Cheat sheets: numbers, components, trade-offs", minutes: 60, priority: 1, topicId: numbers-that-matter }
       - { id: w12-drill, track: practice, kind: drill, title: "Recognition drill: all patterns", minutes: 20, priority: 1, drillUpToWeek: 9 }
       - { id: w12-mock4, track: practice, kind: mock, title: "Mock 4: final full loop", minutes: 180, priority: 1, mockId: mock-4 }
+# What each target level needs. The must list (patterns, with their first problemsPerPattern problems, and tasks) is
+# in every plan for that level, however short. Everything else joins by its own priority when there is time;
+# a priority 1 task that is not on the must list counts as priority 2. later = joins last. notAsked = left out of
+# the plan at any length, still in the Library.
+levels:
+  - id: sde1
+    label: SDE-1
+    line: Coding first, then LLD basics and a short look at system design
+    problemsPerPattern: 2
+    patterns: [arrays-hashing, two-pointers, sliding-window, stack, binary-search, linked-list, trees, heap, intervals, backtracking, graphs, dp-1d]
+    tasks: [w2-dsa-python, w3-dsa-recursion, w1-lld-oop, w1-lld-interfaces, w2-lld-solid, w3-lld-strategy-observer, w3-lld-parking, w4-lld-lru, w1-hld-approach, w1-hld-growth, w1-hld-numbers, w4-hld-cache, w4-hld-url, w5-hld-ratelimiter, w6-mock1, w12-mock4]
+    later: [w5-lld-concurrency, w5-lld-ratelimiter, w7-lld-booking, w8-lld-pubsub]
+    notAsked: [w2-hld-transport, w3-hld-gateway, w4-hld-service, w5-hld-storage, w5-hld-replication, w6-hld-sharding, w6-hld-cap, w6-hld-id, w7-hld-queues, w7-hld-outbox, w7-hld-kv, w7-hld-feed, w8-hld-reliability, w8-hld-patterns-rw, w8-hld-chat, w8-hld-notify, w9-hld-patterns-rt, w9-hld-typeahead, w10-hld-video, w10-hld-dropbox, w10-hld-tickets, w11-hld-ride, w11-hld-payments, w11-hld-crawler]
+  - id: sde2
+    label: SDE-2
+    line: Coding, LLD with concurrency, and the four designs asked most
+    problemsPerPattern: 2
+    patterns: [arrays-hashing, two-pointers, sliding-window, stack, binary-search, linked-list, trees, heap, intervals, backtracking, graphs, dp-1d, dp-2d]
+    tasks: [w2-dsa-python, w2-lld-solid, w3-lld-strategy-observer, w3-lld-parking, w4-lld-lru, w5-lld-concurrency, w7-lld-booking, w1-hld-approach, w1-hld-numbers, w4-hld-cache, w4-hld-service, w5-hld-sql, w5-hld-replication, w6-hld-sharding, w7-hld-queues, w4-hld-url, w5-hld-ratelimiter, w7-hld-feed, w8-hld-chat, w6-mock1, w9-mock2, w12-mock4]
+  - id: senior
+    label: Senior or Staff
+    line: Deep system design first, then concurrency and the core coding patterns
+    problemsPerPattern: 2
+    patterns: [arrays-hashing, two-pointers, sliding-window, stack, binary-search, trees, heap, intervals, graphs, dp-1d]
+    tasks: [w5-lld-concurrency, w5-lld-ratelimiter, w7-lld-booking, w4-hld-service, w5-hld-sql, w5-hld-replication, w6-hld-sharding, w7-hld-queues, w7-hld-outbox, w8-hld-reliability, w9-hld-patterns-rt, w5-hld-ratelimiter, w7-hld-feed, w8-hld-chat, w10-hld-tickets, w11-hld-payments, w7-hld-kv, w8-hld-notify, w6-mock1, w9-mock2, w12-mock4]
+    later: [w2-dsa-python, w3-dsa-recursion, w1-hld-growth]
+    notAsked: [w1-lld-oop, w1-lld-interfaces, w1-lld-uml, w2-lld-logger, w2-lld-vending, w8-lld-snake]
 # Short lessons for short timelines. Each stands in for the lessons it condenses and is kept only when the
-# learner's timeline leaves at least half of their minutes out (backend/app/services/schedule.py). It is on no
+# plan leaves those lessons out: a plan has the short lesson or the full ones, never both
+# (backend/app/services/schedule.py). It is on no
 # day of days.yaml: the schedule puts it where the first condensed lesson would go. week = that lesson's week.
 condensed:
-  - { id: s-lld-patterns, week: 3, track: lld, kind: study, title: "LLD patterns in one sitting: factory, builder, decorator, adapter, state and the booking lock", minutes: 45, priority: 1, guideId: lld-patterns-essentials, condenses: [w3-lld-creational, w4-lld-wrappers, w4-lld-state-template, w4-lld-commands-trees, w5-lld-concurrency] }
+  - { id: s-lld-patterns, week: 3, track: lld, kind: study, title: "LLD patterns in one sitting: factory, builder, decorator, adapter, state and the booking lock", minutes: 45, priority: 1, guideId: lld-patterns-essentials, condenses: [w3-lld-creational, w4-lld-wrappers, w4-lld-state-template, w4-lld-commands-trees] }
   - { id: s-hld-tour, week: 2, track: hld, kind: study, title: "One order, end to end: the request-path tour", minutes: 45, priority: 1, guideId: hld-request-path-tour, condenses: [w2-hld-transport, w3-hld-gateway, w4-hld-service, w5-hld-storage, w6-hld-cap] }
