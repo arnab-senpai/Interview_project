@@ -314,6 +314,38 @@ def test_one_wanted_row_is_cheaper_with_locks() -> None:
     assert [(r[1], r[3]) for r in rows] == [("3", "2"), ("52", "10"), ("705", "40")]
 
 
+def _payout_nights(code: str, sprint: int = 3) -> dict:
+    return _rig(MODULES["who-is-in-charge"], code, "break_it", sprint)
+
+
+def test_the_payouts_get_one_goal_at_a_time() -> None:
+    # the leader dies, a follower is cut off, the leader is cut off, the leader freezes, soon a new leader
+    m = MODULES["who-is-in-charge"]
+    assert _goals(_payout_nights(m.ticket.code, 1)) == [True, False, False, False, True]
+    assert [_goals(_payout_nights(s.answer, n)) for n, s in enumerate(m.sprints, 1)] == [
+        [True, True, False, False, True], [True, True, True, False, True], [True] * 5]
+
+
+@pytest.mark.parametrize("sprint, old, new", [
+    (1, "self.ask(number, now) >= 2", "self.ask(number, now) >= 1"),  # leads alone
+    (2, " or now < self.promised", ""),  # votes for somebody else too early
+    (2, " and now < self.until", ""),  # never stops
+    (3, "self.name, self.leading)", "self.name)"),  # pays without its number
+    (3, "book.open(self.leading)", "book.open()"),  # looks before it shows the number
+])
+def test_leaving_out_one_part_of_the_election_is_caught(sprint: int, old: str, new: str) -> None:
+    code = MODULES["who-is-in-charge"].sprints[sprint - 1].answer
+    assert old in code
+    report = _payout_nights(code.replace(old, new), sprint)
+    assert not report["done"] and "paid twice" in report["title"], report["title"]
+
+
+def test_a_long_lease_is_slow_and_a_short_one_nervous() -> None:
+    m = MODULES["who-is-in-charge"]
+    rows = _rig(m, m.sprints[2].answer, "settings", m.decide.settings)["rows"]
+    assert [r[1:] for r in rows] == [["4 s", "3.3 of 6"], ["5 s", "2.1 of 6"], ["20 s", "0.0 of 6"]]
+
+
 def test_call_reports_errors_in_the_learners_code() -> None:
     assert call([], "x = (", "f")["error"]["kind"] == "syntax"
     assert "no OrderStore" in call(["def f(x): return x"], "y = 1", "f", ["@OrderStore"])["error"]["message"]

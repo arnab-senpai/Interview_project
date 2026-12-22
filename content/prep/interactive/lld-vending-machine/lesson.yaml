@@ -1,0 +1,191 @@
+# Interactive version of the vending machine guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-vending-machine
+minutes: 60
+skip: "Already designed one with the State pattern? Go straight to the last step, design it without help, and come back only for what you missed."
+
+steps:
+  - id: one-class-per-mode
+    kind: code
+    title: One class for each mode
+    goal: Let the mode decide what a button does, and not an if in every button.
+    tasks:
+      - id: idle
+        title: Nobody has paid yet
+        body: |
+          Write the class `Idle`. Each method gets the machine `m`:
+
+          - `insert(m, coin)`: adds the coin to `m.money`, puts the machine into `HasMoney()`, and returns the money so far.
+          - `select(m)`: raises a `ValueError`, because there's no money yet.
+          - `cancel(m)`: returns 0. There is nothing to give back.
+        hints:
+          - "Changing the mode is one line: `m.state = HasMoney()`."
+          - "`HasMoney` stands below `Idle` in the file. That's fine, because the line only runs later."
+        tests: [test_first_coin, test_select_without_money, test_cancel_without_money]
+      - id: has-money
+        title: There is money in the machine
+        body: |
+          Write the class `HasMoney`:
+
+          - `insert(m, coin)`: adds the coin and returns the money so far. The mode stays.
+          - `select(m)`: if the money is too little or nothing is left in stock, raises a `ValueError`, and the money stays in. If not, takes one from `m.stock`, returns the **change**, and goes back to `Idle()` with no money.
+          - `cancel(m)`: returns all the money and goes back to `Idle()`.
+        hints:
+          - "In `select`, do both checks first. Change things only after that."
+          - "`change = m.money - m.price` before you set `m.money = 0`."
+        tests: [test_buy_with_change, test_too_little_money, test_sold_out, test_cancel_gives_it_back]
+    watch:
+      picture: { kind: calls, caller: customer }
+      cases:
+        - label: Two coins, one snack
+          run: |
+            machine = Machine(price=15, stock=2)
+            machine.insert(10)
+            machine.insert(10)
+            machine.select()
+        - label: Changed my mind
+          run: |
+            machine = Machine(price=15, stock=2)
+            machine.insert(10)
+            machine.cancel()
+    words:
+      - { term: State, meaning: "One mode of an object, in its own class. It knows what each button does in this mode, and which mode comes next." }
+    after: |
+      `Machine` has no `if` about its mode. It passes every button on to the state it holds, and the state answers. That's the **State** pattern.
+
+      It looks like Strategy: an object holds another one and passes the work on. The difference is **who changes the part**. With Strategy, someone outside picks it. With State, the states themselves decide what comes next.
+
+  - id: give-change
+    kind: code
+    title: Give change
+    goal: Pay out an amount with the coins that are really in the box.
+    tasks:
+      - id: largest-first
+        title: Largest coin first
+        body: |
+          Finish `make_change(box, amount)`. `box` tells you how many coins of each value there are, such as `{10: 2, 5: 1}`. Return the list of coins, largest first.
+
+          `values` is sorted already. Take a coin as long as it fits into what is `left` **and** there's another one in the box.
+        hints:
+          - "`while left >= v and out.count(v) < box[v]:`"
+          - "Inside: `out.append(v)` and `left -= v`."
+        tests: [test_simple_change, test_not_enough_of_one, test_no_change_needed]
+      - id: all-or-nothing
+        title: All of it, or nothing
+        body: |
+          1. If the amount can't be paid out completely, return `None`, and the box stays as it was.
+          2. If it works, take the coins **out of the box**.
+        hints:
+          - "After the loop: `if left > 0: return None`."
+          - "Only then: `for v in out: box[v] -= 1`. If you do it inside the loop, a failed try has already taken coins."
+        tests: [test_impossible, test_box_gets_smaller]
+    watch:
+      picture: { kind: row, row: values, pointers: [i], counts: box, lists: [out], numbers: [left] }
+      cases:
+        - { label: "Change of 28", run: "make_change({10: 1, 5: 4, 1: 5}, 28)", expect: [10, 5, 5, 5, 1, 1, 1] }
+        - { label: "Not possible", run: "make_change({10: 1, 5: 1}, 12)", expect: null }
+    after: |
+      Money code is always built like this: **check first, then change things.** If it stops in the middle, nothing may be half done.
+
+      "Is largest first always right?" is the follow-up. No. With `{5: 1, 2: 3}` and an amount of 6, it takes the 5 and gets stuck, but 2 + 2 + 2 works. Say that you know it, and that dynamic programming finds a way whenever there is one.
+
+      And say where this belongs: in its own class, such as `CoinBox`. It has nothing to do with the modes.
+
+  - id: maintenance
+    kind: code
+    title: "Change request: maintenance"
+    goal: Add a mode without touching the modes that work.
+    builds_on: one-class-per-mode
+    tasks:
+      - id: out-of-order
+        title: A mode where nothing works
+        body: |
+          "When a technician opens the machine, customers can't use it."
+
+          Write a class `Maintenance`. `insert` and `select` raise a `ValueError`, and `cancel` returns 0.
+        hints:
+          - "It has the same three methods as the other states, or the machine can't use it."
+        tests: [test_nothing_works]
+      - id: the-key
+        title: The technician's key
+        body: |
+          Write two functions:
+
+          - `key_on(m)`: if a customer has money in the machine, it comes back first. Then the machine goes into maintenance. Returns the money that came back.
+          - `key_off(m)`: the machine can be used again.
+
+          Try to do it **without touching any class you already have**. We compare your code with the first step and tell you.
+        hints:
+          - "The machine already has a button that gives the money back, in every mode: `m.cancel()`."
+          - "`back = m.cancel()`, then `m.state = Maintenance()`, then `return back`."
+        tests: [test_key_gives_money_back, test_key_off]
+    watch:
+      picture: { kind: calls, caller: technician }
+      cases:
+        - label: Key on, while a customer pays
+          run: |
+            machine = Machine(price=15, stock=2)
+            machine.insert(10)
+            key_on(machine)
+            try:
+                machine.insert(10)
+            except ValueError:
+                pass
+    after: |
+      Think of the version with a word for the mode. There, each of the three buttons would have got one more `elif`. Forget one, and the machine takes money during a repair.
+
+      Here a new mode is one class, and you can read on **one page** what the machine does in that mode.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: The State pattern in a new problem, with no picture and no hints.
+    minutes: 25
+    plan: "Before you code, make a small table: one line for each mode, one column for each action. What does each pair do?"
+    checks:
+      - "class Order"
+      - "no-if Order"
+    after: |
+      **One good way to say it:** "I start with a table of modes and actions, because every cell needs an answer. Each line of the table becomes a class. The order holds its current state and passes `next` and `cancel` on to it. The state returns the refund and sets the next state."
+
+      Draw that table in the interview, before any code. It finds the forgotten cases, such as "cancel after delivery", in one minute.
+
+examples:
+  - id: turnstile
+    title: A turnstile at the metro
+    picture: { kind: calls, caller: person }
+    code: |
+      class Locked:
+          def card(self, gate):
+              gate.state = Open()
+              return "please go"
+
+          def push(self, gate):
+              return "blocked"
+
+      class Open:
+          def card(self, gate):
+              return "already open"
+
+          def push(self, gate):
+              gate.state = Locked()
+              return "through"
+
+      class Turnstile:
+          def __init__(self):
+              self.state = Locked()
+
+          def card(self):
+              return self.state.card(self)
+
+          def push(self):
+              return self.state.push(self)
+    run: |
+      gate = Turnstile()
+      gate.push()
+      gate.card()
+      gate.push()
+    says:
+      'return "blocked"': "The gate is locked, so pushing does nothing."
+      'return "please go"': "The card was fine. The state put **the next state** into the gate."
+      'return "through"': "**The same push, another answer.** And the gate locks itself again."
+      "return self.state.push(self)": "The turnstile only passes it on. There's no `if` in it."

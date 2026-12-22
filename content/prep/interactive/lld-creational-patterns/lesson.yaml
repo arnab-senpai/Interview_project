@@ -1,0 +1,202 @@
+# Interactive version of the creational patterns guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-creational-patterns
+minutes: 45
+skip: "Already know when to use a factory, a builder and a singleton, and when not to? Go straight to the last step, design it without help, and come back only for what you missed."
+
+steps:
+  - id: one-place-decides
+    kind: code
+    title: "Factory: one place decides"
+    goal: Stop every caller from choosing the class by itself.
+    tasks:
+      - id: registry
+        title: A table from name to class
+        body: |
+          Finish `ChannelFactory`:
+
+          1. `register(name, cls)` writes the class into the table.
+          2. `make(name)` builds a **new** object of that class and returns it.
+          3. For a name that isn't in the table, `make` raises a `ValueError` that contains the name.
+        hints:
+          - "The table is the dict `self._classes`. Store the class itself, without brackets: `self._classes[name] = cls`."
+          - "Build with brackets: `return self._classes[name]()`."
+          - "`if name not in self._classes: raise ValueError(f\"unknown channel {name}\")`"
+        tests: [test_makes_the_right_one, test_always_a_new_one, test_unknown_name]
+      - id: whatsapp
+        title: "Change request: WhatsApp"
+        body: |
+          "Some drivers want their receipt on WhatsApp."
+
+          Write `WhatsApp` with `send(to)`, which returns `"whatsapp to KA-01"`. Then register it in `standard_factory`, next to the other two. **Don't edit the factory class.**
+        hints:
+          - "One class like `Email`, and one line: `factory.register(\"whatsapp\", WhatsApp)`."
+        tests: [test_whatsapp]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: Two receipts
+          run: |
+            factory = standard_factory()
+            factory.make("email").send("KA-01")
+            factory.make("whatsapp").send("KA-02")
+    words:
+      - { term: Factory, meaning: "One place that decides which class to build. Callers say what they want, not how it's made." }
+      - { term: Registry, meaning: "A dict from a name to a class. A new kind is a new entry, and not one more `elif`." }
+    after: |
+      The choice was in three places, and now it's in one. And a wrong name fails **right there**, with a clear message, and not later with something strange.
+
+      If there's only one class to build, you don't need a factory. `Email()` is fine.
+
+  - id: step-by-step
+    kind: code
+    title: "Builder: step by step"
+    goal: Build an object with many options so that the code can be read, and check it once at the end.
+    tasks:
+      - id: chain
+        title: Steps that can be chained
+        body: |
+          Finish the steps of `BookingBuilder`: `plate(p)`, `floor(n)` and `extra(name)`. Each one remembers its value and returns the builder itself, so that you can write the next step behind it.
+
+          `build()` returns `Booking(plate, floor, extras)`. The floor is 0 if nobody chose one, and extras is a tuple.
+        hints:
+          - "Each step ends with `return self`."
+          - "`self._extras.append(name)`, and in `build`: `tuple(self._extras)`."
+        tests: [test_a_full_booking, test_defaults]
+      - id: check-at-the-end
+        title: No half-finished bookings
+        body: |
+          A booking without a plate makes no sense. And charging points are only on floors 0 and 1.
+
+          `build()` should raise a `ValueError` in both cases: there is no plate, or `"charging"` is among the extras and the floor is above 1.
+        hints:
+          - "Check in `build`, not in the steps. The floor may be chosen **after** the charging."
+        tests: [test_no_plate, test_charging_upstairs, test_order_does_not_matter]
+    watch:
+      picture: { kind: calls, caller: app }
+      cases:
+        - label: One booking
+          run: |
+            builder = BookingBuilder()
+            builder.plate("KA-01").extra("charging").floor(1)
+            builder.build()
+    words:
+      - { term: Builder, meaning: "Collects the choices one by one, checks them together, and then builds the object once." }
+    after: |
+      Compare `Booking("KA-01", 1, None, True, False, None, True)` with the chain you wrote. Which one can you check in a code review?
+
+      The better reason for a builder is the check in `build()`. Rules about **several** choices can only be checked when all of them are there. And the finished booking is frozen, so it stays right.
+
+      In Python, named arguments with defaults do much of this: `Booking(plate="KA-01", floor=1)`. Say so. In Java, where names aren't possible in a call, builders are everywhere.
+
+  - id: one-counter
+    kind: code
+    title: One counter for everybody
+    goal: Share one object, without a global that nobody can test.
+    tasks:
+      - id: share-it
+        title: Two gates, one counter
+        body: |
+          Each `Gate` builds its own `TicketCounter`. So both gates give out ticket 1.
+
+          Change `Gate` so that the counter is **handed in**: `Gate(name, counter)`. `enter()` returns a text such as `"North 1"`.
+        hints:
+          - "`def __init__(self, name, counter):` and keep both."
+          - "`return f\"{self.name} {self.counter.next()}\"`"
+        tests: [test_no_double_tickets, test_a_gate_alone]
+      - id: open-the-park
+        title: One place builds it
+        body: |
+          Write a function `open_park(names)`. It builds **one** counter and returns a list of gates that all share it.
+        hints:
+          - "Build the counter first, on its own line. Then `[Gate(name, counter) for name in names]`."
+          - "With `Gate(name, TicketCounter())` inside the list, each gate gets its own again."
+        tests: [test_open_park, test_two_parks]
+    watch:
+      picture: { kind: calls, caller: driver }
+      cases:
+        - label: Two gates
+          run: |
+            north, south = open_park(["North", "South"])
+            north.enter()
+            south.enter()
+            north.enter()
+    words:
+      - { term: Singleton, meaning: "A class that makes sure only one object of it can exist, and that everyone can reach it." }
+    after: |
+      "There must be only one" is a fact about **your program**, and not about the class. So build one where the program starts, and hand it to everybody who needs it.
+
+      The **Singleton** pattern puts the rule into the class. Then every test shares the same counter, and the order of the tests changes the results. If an interviewer asks for one, write it, and say why you'd rather pass it in.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: Factory and builder in a new problem, with no picture and no hints.
+    minutes: 25
+    plan: "Before you code, say it in two or three sentences: who decides which class is built, what is checked at the end, and what is shared?"
+    checks:
+      - "class EnemyFactory"
+      - "class LevelBuilder"
+    after: |
+      **One good way to say it:** "The factory has a table from a name to a class, so a new enemy is one entry. The level has several parts that must fit together, so I collect them in a builder and check them in `build`. The builder gets the factory handed in, so a test can use its own enemies."
+
+      The trap was in the last test: if `build()` hands out the builder's own list, the next `add` changes a level that is already finished. Give out a **copy**.
+
+examples:
+  - id: front-desk
+    title: A hotel's front desk
+    picture: { kind: calls, caller: guest }
+    code: |
+      class Plumber:
+          def come(self):
+              return "fixing the tap"
+
+      class Electrician:
+          def come(self):
+              return "fixing the lamp"
+
+      class FrontDesk:
+          def __init__(self):
+              self.staff = {"water": Plumber, "light": Electrician}
+
+          def call(self, problem):
+              return self.staff[problem]()
+    run: |
+      desk = FrontDesk()
+      desk.call("water").come()
+      desk.call("light").come()
+    says:
+      "def call(self, problem)": "The guest says **what** is wrong, and not who should come."
+      "return self.staff[problem]()": "The desk looks it up in its table and sends the right person."
+      'return "fixing the tap"': "The guest never had to know that there is a class `Plumber`."
+      'return "fixing the lamp"': "Same desk, other problem, other person. The table decides."
+
+  - id: sandwich
+    title: Ordering a sandwich
+    picture: { kind: calls, caller: guest }
+    code: |
+      class SandwichOrder:
+          def __init__(self):
+              self.bread = None
+              self.inside = []
+
+          def on(self, bread):
+              self.bread = bread
+              return self
+
+          def add(self, filling):
+              self.inside.append(filling)
+              return self
+
+          def done(self):
+              if not self.inside:
+                  raise ValueError("an empty sandwich")
+              return self.bread + " with " + " and ".join(self.inside)
+    run: |
+      order = SandwichOrder()
+      order.on("rye").add("paneer").add("mint")
+      order.done()
+    says:
+      "def on(self, bread)": "One choice at a time. Nothing is made yet."
+      "def add(self, filling)": "Each step gives back the **order itself**. So the next choice can follow at once."
+      "def done(self)": "The guest is finished. Now everything is known."
+      'return self.bread + " with "': "Checked once, then made once."

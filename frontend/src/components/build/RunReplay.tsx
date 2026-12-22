@@ -15,6 +15,7 @@ export function RunReplay({ replay, title, code }: { replay: Replay; title: stri
   const { steps } = replay;
   const step = steps[Math.min(at, steps.length - 1)];
   if (!step) return null;
+  const last = steps[steps.length - 1].clock;
   const go = (n: number) => {
     setBroken(false);
     setAt(Math.max(0, Math.min(steps.length - 1, n)));
@@ -26,7 +27,7 @@ export function RunReplay({ replay, title, code }: { replay: Replay; title: stri
         <h3>{title}</h3>
         <span className="bt-clock">
           Step {at + 1} of {steps.length}
-          {steps[steps.length - 1].clock > 0 && ` · ${step.clock.toFixed(1)} ms`}
+          {last > 0 && ` · ${last >= 2000 ? `${(step.clock / 1000).toFixed(1)} s` : `${step.clock.toFixed(1)} ms`}`}
         </span>
       </div>
       <p className="bt-say" aria-live="polite">

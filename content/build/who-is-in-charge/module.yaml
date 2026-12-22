@@ -1,0 +1,221 @@
+id: who-is-in-charge
+minutes: 150
+outcome: >-
+  You will have three workers that agree on one leader, and that pay every rider exactly once in 300 nights with crashes, loose cables
+  and frozen machines. You will also have a one-page decision about the length of a lease, and three questions answered about a system you work on.
+entry: Worker
+run:
+  button: Run 300 nights
+  unlock: The 300 nights unlock
+  ready: Every step works. Now something goes wrong in each of 300 nights.
+
+ticket:
+  title: Two workers paid the same rider
+  from: Rider support, Friday 8:15 am
+  body: |
+    Farah got her money for yesterday twice. So did other riders. We now have to ask them to pay it back, and nobody likes that call.
+
+    We have three payout workers, so that one can take over when another breaks. **It looks as if two of them worked at the same time.**
+
+    Please make sure that it can't happen again. But don't go back to a single worker. When that one died in March, nobody was paid until noon.
+  story: |
+    This is what happened last night.
+
+    ```scene
+    paid-twice
+    ```
+
+    Nothing was broken for more than half a minute, and every worker did what it was told. So who made the mistake? You don't have to know yet. The next step shows you.
+  done:
+    - "No rider is paid twice: not when a worker dies, not when a cable is loose, and not when a machine freezes."
+    - "When the worker in charge dies, another one goes on within 10 seconds."
+
+learn:
+  title: Why it's hard to know who is in charge
+  goal: See why nobody can tell a dead machine from a silent one.
+  runIntro: |
+    The program from the ticket is in the **Run it** panel. The network cable of one worker is loose tonight. Press the arrow to go one step at a time.
+
+    Watch who believes that they are the leader, and at which moment there are two of them.
+  check:
+    question: "A colleague suggests that a worker should call the old leader before it takes over: \"Are you still there?\" It takes over only if there's no answer. What does that change?"
+    options:
+      - text: Now it's safe, because a living leader would answer
+        why: "It would, if the call reached it. If the cable is loose or the machine is frozen, a living leader doesn't answer either."
+      - text: Almost nothing, because no answer still doesn't mean that it's dead
+        correct: true
+        why: "It's the same silence once more. Whatever a worker learns by asking the leader, it can't learn why there's no answer."
+      - text: It makes things worse, because calling takes time
+        why: "The time isn't the problem. The problem is that silence has several reasons, and one more call doesn't tell them apart."
+  plan:
+    intro: "You can't find out for sure if the old leader is gone. So build it in such a way that it doesn't matter."
+    steps:
+      - { sprint: sprint-1, text: "Vote: nobody becomes the leader alone." }
+      - { sprint: sprint-2, text: "Lease: the old leader stops by itself, in time." }
+      - { sprint: sprint-3, text: "Number: whoever comes too late is refused at the door." }
+  words:
+    - { term: Leader election, meaning: "Several machines agree on one of them that does a job." }
+    - { term: Heartbeat, meaning: "A regular sign of life. Here, the leader sends one every second." }
+    - { term: Network partition, meaning: "Machines are fine, but some of them can't reach each other." }
+
+sprints:
+  - id: sprint-1
+    title: Nobody leads alone
+    goal: Pay nobody twice when the leader dies, or when another worker is cut off.
+    tasks:
+      - id: vote-once
+        title: One vote for each number
+        body: |
+          Finish `vote(number, who, now)`. If `number` isn't higher than `self.number`, return `False`. Otherwise remember it in `self.number`, and return `True`.
+        hints:
+          - "`if number <= self.number: return False`"
+        tests: [test_one_vote_for_each_number, test_no_vote_for_an_old_number]
+      - id: count-votes
+        title: Count the votes
+        body: |
+          Finish `ask(number, now)`: ask yourself with `self.vote(...)`, and each worker in `self.others` with `other.vote(...)`. Return how many said yes. If one raises `Failed`, go on with the next.
+
+          As `who`, always pass your own name, `self.name`.
+        hints:
+          - "`votes = 1 if self.vote(number, self.name, now) else 0`"
+          - "The `try` goes inside the loop, around `if other.vote(number, self.name, now): votes += 1`."
+        tests: [test_all_three_votes_are_counted, test_no_answer_is_no_vote, test_your_own_vote_can_be_a_no]
+      - id: stand-for-leader
+        title: Lead with a majority
+        body: |
+          Change `stand`: take the number after `self.number`, and ask for votes with it. Only if there are at least 2, put the number into `self.leading`.
+        hints:
+          - "`number = self.number + 1` first, because `self.number` changes when you vote for yourself."
+          - "`if self.ask(number, now) >= 2: self.leading = number`"
+        tests: [test_a_majority_makes_a_leader, test_nobody_leads_alone]
+    words:
+      - { term: Majority, meaning: "More than half. Two majorities always have a member in common. Also called a quorum." }
+      - { term: Consensus, meaning: "Several machines agree on one thing, although some of them may fail." }
+    after: |
+      The first two rows are green. A worker that is cut off can't make itself the leader any more, because it gets only one vote.
+
+      But look at the third row. If the **leader** is cut off, the other two rightly elect a new one. The old one can still reach the payout book, and doesn't know that its time is over. So 485 riders were paid twice.
+
+  - id: sprint-2
+    title: Stop in time
+    goal: Pay nobody twice when the leader itself is cut off.
+    tasks:
+      - id: promise
+        title: Promise your vote
+        body: |
+          Change `vote`:
+
+          1. If `who` is `self.leader`, it only needs a number that isn't smaller than `self.number`.
+          2. Anybody else needs a higher number, **and** your promise must be over: `now` is at least `self.promised`.
+          3. If you say yes, remember the number and the leader, and promise until `now + self.LEASE`.
+        hints:
+          - "Begin with the reasons to say no: `if who == self.leader:` and inside it `if number < self.number: return False`."
+          - "Then `elif number <= self.number or now < self.promised: return False`."
+          - "The rest is for everybody who gets a yes: set `self.number`, `self.leader` and `self.promised`."
+        tests: [test_a_promise_is_kept, test_the_leader_may_ask_again, test_the_old_rules_still_count]
+      - id: renew
+        title: Ask for more time
+        body: |
+          1. In `stand`, a new leader gets its first lease: set `self.until` to `now + self.LEASE`.
+          2. Finish `renew`: ask again with the number you lead with. With at least 2 votes, set `self.until` in the same way.
+        hints:
+          - "`if self.ask(self.leading, now) >= 2:`"
+          - "Without a majority, do nothing. The old end stays."
+        tests: [test_the_lease_begins_with_the_vote, test_renew_gives_more_time, test_no_majority_no_more_time]
+      - id: stop-in-time
+        title: Stop in time
+        body: |
+          Change `in_charge`: you must have been elected, and `now` must be before `self.until`.
+        hints:
+          - "`return self.leading is not None and now < self.until`"
+        tests: [test_it_stops_when_the_lease_is_over]
+    words:
+      - { term: Lease, meaning: "A permission that ends by itself, unless it's extended in time." }
+      - { term: Clock skew, meaning: "The clocks of two machines show different times. A lease doesn't mind, as long as both run at the same speed." }
+    after: |
+      Three rows are green. A leader that is cut off can't extend its lease. It stops after 5 seconds at the latest, and only then can another one be elected.
+
+      The price is in the last row: after a crash, it now takes up to 6 seconds until somebody is in charge again. The others have to wait for the end of the promise, also if the leader is really dead.
+
+      One row is still red. If the leader freezes **after** it has checked its lease, it makes one more payment when it wakes up. That happened in 72 of 75 nights.
+
+  - id: sprint-3
+    title: Too late is refused
+    goal: Pay every rider exactly once, whatever happens.
+    carryOn: true
+    tasks:
+      - id: show-your-number
+        title: Show your number
+        body: |
+          In `pay`, hand over your number as the last argument of `book.pay(...)`. The book refuses it if it has seen a higher one.
+        hints:
+          - "`book.pay(rider, self.name, self.leading)`"
+        tests: [test_the_book_sees_your_number, test_a_late_payment_is_not_made]
+      - id: lock-the-old-one-out
+        title: Show it before you look
+        body: |
+          In `start`, hand over your number to `book.open(...)` too. The book remembers it, and then tells you who isn't paid yet.
+        hints:
+          - "`return book.open(self.leading)`"
+        tests: [test_start_shows_the_number_first]
+      - id: step-down
+        title: Step down
+        body: |
+          In `pay`, catch `Refused`. It means that there's a newer leader, so set `self.leading` to `None`.
+        hints:
+          - "Put `book.pay(...)` in a `try`, and `self.leading = None` in `except Refused:`."
+        tests: [test_it_stops_when_it_is_refused, test_it_goes_on_when_all_is_well]
+    words:
+      - { term: Fencing token, meaning: "A number that grows with each new leader. Whoever comes with an old one is refused." }
+      - { term: Process pause, meaning: "A program stands still and doesn't notice. The reason can be its memory, its machine, or a moved virtual machine." }
+    after: |
+      300 nights, and every rider was paid exactly once. The frozen leader still wakes up, and it still tries to pay. The book says no.
+
+      Look at who does what. The **vote** and the **lease** make sure that there's nearly always one leader, so that work isn't done twice and nobody waits long. But only the **number** makes it safe, because it's checked where the change is made, and at the moment when it's made.
+
+decide:
+  intro: |
+    Good engineers leave a record of why, so the next person doesn't have to guess or argue it again. Write yours in one page. A few plain sentences in each box are enough.
+
+    Use the table as evidence. It runs **your own workers** with a lease of 2, 5 and 20 seconds.
+  settings:
+    - [2]
+    - [5]
+    - [20]
+  fields:
+    - { id: context, label: "What problem are you solving?", hint: "Which job must have exactly one worker, and what happens if it has two, or none?" }
+    - { id: options, label: "Which options did you compare?", hint: "At least two values of LEASE, with their numbers. One single worker without a backup is an option too." }
+    - { id: choice, label: "What did you choose?", hint: "How many workers, how long the lease is, and who checks the number." }
+    - { id: cost, label: "What does it cost?", hint: "How long is nobody in charge after a crash? What happens if two of the three machines are down?" }
+    - { id: change, label: "What would change your mind?", hint: "For example, a job that may be done twice without harm, or one that can't wait for 5 seconds." }
+  example: |
+    **Problem.** Payouts must have exactly one worker. With none, riders wait for their money. With two, they are paid twice, as last night.
+
+    **Options.** One worker without a backup: never two, but in March nobody was paid until noon. Three workers with a lease of 2 seconds: somebody is in charge again after 4 seconds, but more than half of the short pauses cost the leader its job. 20 seconds: short pauses don't matter, but after a crash, nobody pays for 20 seconds.
+
+    **Choice.** Three workers in three buildings, and a lease of 5 seconds. The payout book checks the leader's number with each payment. We use etcd for the vote and don't write our own.
+
+    **Cost.** After a crash, payouts stand still for about 5 seconds. A third of the short pauses still lead to a new leader. That's a bit of extra work, but it does no harm, because the number protects us. If two machines are down, nobody is paid until one of them is back.
+
+    **What would change our mind.** If we saw many changes of the leader, we'd take a longer lease, up to the 10 seconds that support allows. If a job may run twice without harm, like sending the same position again, we wouldn't need the number, and perhaps not even the vote.
+
+work:
+  intro: |
+    Now look at something real. Pick a service you work on, or one you use every day. If you don't know an answer, write down who would. Finding out is the useful part.
+  warning: "Only you can see these answers, but don't paste passwords, customer data or anything your company wouldn't want outside its own systems."
+  questions:
+    - { id: single, label: "Which job must never run twice at the same time?", hint: "Nightly jobs, invoices, reminders, clean-up scripts. What makes sure that it doesn't?" }
+    - { id: pause, label: "What if that job stops for a minute, and then goes on?", hint: "Would somebody else have started by then? Which line would the first one run next?" }
+    - { id: door, label: "Who would refuse a worker that comes too late?", hint: "The database, a unique ID, or nobody? A lock in Redis alone doesn't refuse anything." }
+  look:
+    - { system: Kubernetes, setting: LeaseDuration, text: "Its own parts elect a leader with a lease of 15 seconds, as the default. The documentation of the Go library says openly that it doesn't guarantee a single active leader. So for work that must not be done twice, you still need your sprint 3.", url: "https://pkg.go.dev/k8s.io/client-go/tools/leaderelection" }
+    - { system: etcd, setting: "leases and revisions", text: "etcd grants leases, and says that a lease alone doesn't keep two clients apart. Each change has a revision, a number that only grows. That's your number, if you check it when you write.", url: "https://etcd.io/docs/v3.5/learning/why/" }
+    - { system: MongoDB, setting: electionTimeoutMillis, text: "10 seconds by default. The manual describes the choice from your table: higher values make a failover slower, and lower ones make it start more often when the network is only slow.", url: "https://www.mongodb.com/docs/manual/reference/replica-configuration/" }
+
+next:
+  canDo:
+    - Explain why silence doesn't prove that a machine is dead, and what follows from that.
+    - Say what a vote, a lease and a fencing token each protect against, and what they don't.
+    - Choose the length of a lease, and name the price of a short one and of a long one.
+  reading: { guide: shelf-kleppmann-distributed-locking, why: "The article that made fencing tokens famous. Look for the picture of the client that pauses: it's the frozen worker from your sprint 3." }
+  lesson: { guide: hld-distributed-locks, why: "The interview view of the same payouts, with a lock in Redis, and with the simpler answers you should try first." }
