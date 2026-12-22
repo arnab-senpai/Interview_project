@@ -43,6 +43,19 @@ def test_exercise_reference_passes_and_starter_fails(gid: str, ex) -> None:
         assert not before["ok"], f"{gid}/{ex.key}: the change tests pass without the change"
 
 
+def test_every_exercise_loads_where_threads_cannot_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The browser's Python has no threads. Lessons that start some must still load there, and their exercises pass."""
+    import sys
+    import threading
+
+    real = threading.Thread.start
+    monkeypatch.setattr(sys, "platform", "emscripten")
+    for gid, ex in _judged():
+        r = judge(ex.prelude, ex.reference, ex.examples, ex.tests, ex.checks)
+        assert r["ok"], f"{gid}/{ex.key}: {r['error'] or r['tests']}"
+    assert threading.Thread.start is real, "the harness must put threads back"
+
+
 PRELUDE = """
 from abc import ABC, abstractmethod
 

@@ -75,6 +75,33 @@ def test_bnpl_wrong_builds_fail_for_their_own_reason() -> None:
     assert set(no_surprise) == {"test_three_late_orders_block_bnpl"}
 
 
+def test_twitter_wrong_builds_fail_for_their_own_reason() -> None:
+    sorts_all = _fails("twitter", ("heapq.merge(*(p.newest_first() for p in self._people), key=lambda post: -post.number)",
+                                   "iter(sorted((q for p in self._people for q in p.newest_first()), key=lambda q: -q.number))"))
+    assert set(sorts_all) == {"test_many_busy_people"} and "you need 10" in sorts_all["test_many_busy_people"]
+
+    by_time = _fails("twitter", ("key=lambda post: -post.number", "key=lambda post: -post.at"))
+    assert "test_same_second" in by_time and "third" in by_time["test_same_second"]
+
+    counts_likes = _fails("twitter", ("liked_by: set[str] = field(default_factory=set)", "liked_by: list[str] = field(default_factory=list)"),
+                          ("liked_by.add(", "liked_by.append("), ("liked_by.discard(", "liked_by.remove("))
+    assert counts_likes["test_twice_counts_once"] == "likes: got 2, expected 1"
+
+
+def test_locker_wrong_builds_fail_for_their_own_reason() -> None:
+    late = _fails("locker", ("        locker.parcel = Parcel(parcel_id, self._unused_code(), self._now())  # taken before the slow message\n", "        parcel = Parcel(parcel_id, self._unused_code(), self._now())\n"),
+                  ("self._send_code(parcel_id, locker.parcel.code)", "self._send_code(parcel_id, parcel.code)"),
+                  ("            locker.parcel = None\n            raise LockerError(\"The code could not be sent\") from error\n",
+                   "            raise LockerError(\"The code could not be sent\") from error\n        locker.parcel = parcel\n"))
+    assert set(late) == {"test_two_couriers_last_locker"} and "two parcels went into it" in late["test_two_couriers_last_locker"]
+
+    any_size = _fails("locker", ("return min(free, key=lambda k: SIZES.index(k.size))", "return free[0]"))
+    assert "test_smallest_that_fits" in any_size and "expected" in any_size["test_smallest_that_fits"]
+
+    same_code = _fails("locker", ("        while (code := self._new_code()) in used:\n            pass\n        return code\n", "        return self._new_code()\n"))
+    assert set(same_code) == {"test_new_code_may_repeat", "test_an_expired_code_is_still_in_use"}
+
+
 # ---------- runs ----------
 
 @pytest.fixture()

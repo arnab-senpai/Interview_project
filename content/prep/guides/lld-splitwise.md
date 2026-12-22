@@ -294,8 +294,8 @@ In one process, a lock in `Group`. With a database, write the expense and the ba
 :::
 
 :::exercise Split by shares
-Write `SharesSplit`: each participant has a whole number of shares (2 : 1 : 1), and the amount is divided in proportion. The total must still be exact, with leftovers going to the first participants, like the other strategies.
-
+Write `SharesSplit`: each participant has a whole number of shares (2 : 1 : 1), and the amount is divided in proportion. The total must still be exact, with leftovers going to the first participants, like the other strategies. Raise `ValueError` when someone has no shares, or zero.
+--- starter python
 ```python
 @dataclass
 class SharesSplit:
@@ -304,6 +304,46 @@ class SharesSplit:
     def shares(self, amount: Paise, participants: list[str]) -> dict[str, Paise]:
         ...   # your code
 ```
+--- examples
+```python
+def test_two_to_one_to_one():
+    """Rs 10 split 2 : 1 : 1 is 5, 2.50 and 2.50"""
+    got = SharesSplit({"a": 2, "b": 1, "c": 1}).shares(1000, ["a", "b", "c"])
+    assert got == {"a": 500, "b": 250, "c": 250}, f"got {got}"
+```
+--- tests
+```python
+def test_the_leftover_goes_to_the_first():
+    """100 paise split 1 : 1 : 1 still adds up to 100, and the first person takes the extra one"""
+    got = SharesSplit({"a": 1, "b": 1, "c": 1}).shares(100, ["a", "b", "c"])
+    assert got == {"a": 34, "b": 33, "c": 33}, f"got {got}, expected 34, 33, 33"
+
+def test_every_amount_adds_up():
+    """The shares add up to the bill for every amount from 1 to 500 paise"""
+    split = SharesSplit({"a": 3, "b": 5, "c": 7})
+    for amount in range(1, 501):
+        got = split.shares(amount, ["a", "b", "c"])
+        assert sum(got.values()) == amount, f"for {amount} paise the shares add up to {sum(got.values())}"
+
+def test_bad_weights_are_refused():
+    """A missing person or zero shares raises ValueError"""
+    for weights in ({"a": 1}, {"a": 1, "b": 0}, {"a": 1, "b": -1}):
+        try:
+            SharesSplit(weights).shares(100, ["a", "b"])
+        except ValueError:
+            continue
+        raise AssertionError(f"weights {weights} for a and b should raise ValueError")
+
+def test_the_group_takes_it_unchanged():
+    """A Group works with the new split"""
+    g = Group("goa", {"a", "b"})
+    g.add_expense("a", 900, ["a", "b"], SharesSplit({"a": 1, "b": 2}))
+    assert (g.balance["a"], g.balance["b"]) == (600, -600), f"balances are {dict(g.balance)}, expected a +600 and b -600"
+```
+--- checks
+class SharesSplit
+unchanged Group
+max-method-lines SharesSplit 12
 --- hint
 It is `PercentSplit` with the total of the weights in place of 100. Check that the weights name every participant and are positive.
 --- answer
@@ -331,6 +371,60 @@ assert odd == {"a": 34, "b": 33, "c": 33} and sum(odd.values()) == 100
 
 :::exercise Delete an expense
 Write `delete_expense(group, expense_id)`. It removes the expense and undoes its effect on balances exactly, so balances are as if it had never been added. Raise `KeyError` for an unknown id.
+--- starter python
+```python
+def delete_expense(group: Group, expense_id: int) -> None:
+    ...   # your code
+```
+--- examples
+```python
+def _trip():
+    g = Group("pune", {"asha", "ben", "chen"})
+    g.add_expense("asha", 3000, ["asha", "ben", "chen"], EqualSplit())
+    return g
+
+def test_balances_go_back():
+    """After the delete, balances are as if the expense was never there"""
+    g = _trip()
+    before = dict(g.balance)
+    wrong = g.add_expense("ben", 99900, ["asha", "chen"], EqualSplit())
+    delete_expense(g, wrong.id)
+    assert dict(g.balance) == before, f"balances are {dict(g.balance)}, expected {before}"
+```
+--- tests
+```python
+def test_the_expense_is_gone():
+    """The expense leaves the list, and the others stay"""
+    g = _trip()
+    wrong = g.add_expense("ben", 500, ["asha"], EqualSplit())
+    delete_expense(g, wrong.id)
+    assert len(g.expenses) == 1, f"{len(g.expenses)} expenses are left, expected 1"
+    assert wrong.id not in [e.id for e in g.expenses], "the deleted expense is still in the list"
+
+def test_odd_paise_are_undone_exactly():
+    """An amount that does not divide evenly is undone to the paisa"""
+    g = _trip()
+    before = dict(g.balance)
+    odd = g.add_expense("chen", 1001, ["asha", "ben", "chen"], EqualSplit())
+    delete_expense(g, odd.id)
+    assert dict(g.balance) == before, "use the stored shares; working them out again can move a paisa"
+    assert sum(g.balance.values()) == 0, "balances must add up to zero"
+
+def test_an_unknown_or_deleted_id_is_refused():
+    """An unknown id, or the same id twice, raises KeyError and changes nothing"""
+    g = _trip()
+    one = g.expenses[0].id
+    delete_expense(g, one)
+    for bad in (one, 987654):
+        try:
+            delete_expense(g, bad)
+        except KeyError:
+            continue
+        raise AssertionError(f"deleting id {bad} should raise KeyError")
+    assert not any(g.balance.values()), "a refused delete changed the balances"
+```
+--- checks
+unchanged Group
 --- hint
 `add_expense` did two moves: payer up by the amount, each participant down by their share. Do the opposite of both.
 --- answer

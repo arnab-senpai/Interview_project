@@ -7,7 +7,8 @@ checks:
   - private-state Shop
   - max-method-lines Shop 25
   - no-type-check
-overlapNote: "Your code may be holding a lock while it waits for charge(). The second buyer then waits for ever."
+hangNotes:
+  test_two_buyers_last_unit: "Your code may be holding a lock while it waits for charge(). The second buyer then waits for ever."
 review:
   - { id: extend, ask: "The next request is a third way to pay: three monthly instalments. Which classes in your file change, and which stay closed?", look: "A good answer names one new class and one line where it is registered. If you had to say \"another if inside buy\", that is the first thing to refactor." }
   - { id: together, ask: "In one purchase, stock, credit and the order list all change. Point to the line where a failure would leave one of them changed and the others not.", look: "Checks come first and changes come last, in one place. Stock is taken before the payment and given back when the payment fails." }

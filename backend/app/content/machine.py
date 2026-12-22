@@ -43,7 +43,7 @@ class BuildMeta(BaseModel):
     minutes: int = Field(gt=0)
     entry: str  # the class the tests call
     checks: list[str] = []
-    overlap_note: str | None = Field(default=None, alias="overlapNote")  # why a run may hang in the overlap test
+    hang_notes: dict[str, str] = Field(default={}, alias="hangNotes")  # test -> why a run may never end there
     review: list[ReviewQuestion] = Field(min_length=2)
 
 
@@ -86,6 +86,7 @@ def check_build(b: MachineBuild) -> list[str]:
         if not listed or listed != written:
             errors.append(f"{where}/{stage}.py: every test needs a '# == Feature ==' line above it")
         names += listed
+    errors += [f"{where}: hangNotes names no test {t}" for t in b.meta.hang_notes if t not in names]
     if len(set(names)) != len(names):
         errors.append(f"{where}: two tests share a name")
     if len({q.id for q in b.meta.review}) != len(b.meta.review):
