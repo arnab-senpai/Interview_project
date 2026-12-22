@@ -227,7 +227,7 @@ def test_attempts_schedule_resolves_and_feed_readiness(client: TestClient) -> No
 
     plan = client.get("/api/prep/plan", headers=h).json()
     r = plan["readiness"]["dsa"]
-    assert r["done"] == 2 and r["total"] == 118  # six extras do not fit the default 12 weeks
+    assert r["done"] == 2 and r["total"] == sum(i.kind == "problem" for i in _level("sde2", 12).kept)
     assert r["quality"] == pytest.approx((0 + 1 + 1 + 1 + 0.6) / 5, abs=1e-3)
     week = client.get("/api/prep/week", headers=h).json()
     assert week["week"] == 1 and week["dsa"]["done"] == 2 and week["dsa"]["target"] == 8

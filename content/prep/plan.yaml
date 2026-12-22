@@ -148,7 +148,7 @@ weeks:
     dsaTarget: 12
     mixed: true
     tasks:
-      - { id: w10-lld-redo, track: lld, kind: problem, title: "Redo your 2 weakest LLD problems, timed", minutes: 150, priority: 3, link: library-lld }
+      - { id: w10-lld-bnpl, track: lld, kind: problem, title: "Machine coding: a shop with Buy Now Pay Later, 90 minutes and a review", minutes: 120, priority: 1, machineId: bnpl }
       - { id: w10-hld-video, track: hld, kind: design, title: "Timed design: video streaming", minutes: 60, priority: 3, designId: video-streaming, topicId: video-streaming }
       - { id: w10-hld-dropbox, track: hld, kind: design, title: "Timed design: file sync (Dropbox)", minutes: 60, priority: 3, designId: file-sync }
       - { id: w10-hld-tickets, track: hld, kind: design, title: "Timed design: ticket booking under a flash sale", minutes: 60, priority: 3, designId: ticket-booking, topicId: ticketmaster-flash-sale }

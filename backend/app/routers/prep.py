@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import PlainTextResponse
@@ -14,7 +14,7 @@ from backend.app.content.exercises import parse_exercises
 from backend.app.content.interactive import Lesson, get_interactive, scene_ids
 from backend.app.content.prep import Check, get_prep
 from backend.app.db.database import record_daily_activity, user_today
-from backend.app.services import checks, pace, prep, shelf, stories
+from backend.app.services import checks, machine, pace, prep, shelf, stories
 from backend.app.services.auth import require_user
 from backend.app.services.lesson_steps import StepIn, load_steps, save_step
 
@@ -624,6 +624,82 @@ def put_check_answers(run_id: str, payload: CheckAnswersIn, user: dict = Depends
 def finish_check(run_id: str, payload: CheckFinishIn, user: dict = Depends(require_user)) -> dict:
     try:
         out = checks.finish(user["id"], run_id, payload.results, payload.seconds)
+    except prep.DrillError as e:
+        _raise(e)
+        raise
+    record_daily_activity(user["id"], "plan")
+    return out
+
+
+def _machine(build_id: str):
+    b = get_prep().machine.get(build_id)
+    if not b:
+        raise HTTPException(status_code=404, detail="Unknown build")
+    return b
+
+
+class MachineSaveIn(BaseModel):
+    code: str | None = Field(default=None, max_length=40000)
+    answers: dict[str, Annotated[str, Field(max_length=4000)]] | None = None
+
+
+class MachineResultIn(BaseModel):
+    passed: dict[str, int]
+    code: str = Field(max_length=40000)
+    seconds: int = Field(ge=0, le=86400)
+
+
+class MachineFinishIn(BaseModel):
+    seconds: int = Field(ge=0, le=86400)
+
+
+@router.get("/machine")
+def list_machine(user: dict = Depends(require_user)) -> dict:
+    """The 90-minute builds, with this learner's runs."""
+    return {"builds": [machine.overview(user["id"], b) for b in get_prep().machine.values()]}
+
+
+@router.get("/machine/{build_id}")
+def get_machine(build_id: str, user: dict = Depends(require_user)) -> dict:
+    return machine.overview(user["id"], _machine(build_id))
+
+
+@router.post("/machine/{build_id}/runs", status_code=201)
+def post_machine_run(build_id: str, user: dict = Depends(require_user)) -> dict:
+    return machine.start(user["id"], _machine(build_id))
+
+
+@router.get("/machine-runs/{run_id}")
+def get_machine_run(run_id: str, user: dict = Depends(require_user)) -> dict:
+    try:
+        return machine.get_run(user["id"], run_id)
+    except prep.DrillError as e:
+        _raise(e)
+        raise
+
+
+@router.put("/machine-runs/{run_id}")
+def put_machine_run(run_id: str, payload: MachineSaveIn, user: dict = Depends(require_user)) -> dict:
+    try:
+        machine.save(user["id"], run_id, payload.code, payload.answers)
+    except prep.DrillError as e:
+        _raise(e)
+    return {"saved": True}
+
+
+@router.post("/machine-runs/{run_id}/results")
+def post_machine_result(run_id: str, payload: MachineResultIn, user: dict = Depends(require_user)) -> dict:
+    try:
+        return machine.record(user["id"], run_id, payload.passed, payload.code, payload.seconds)
+    except prep.DrillError as e:
+        _raise(e)
+        raise
+
+
+@router.post("/machine-runs/{run_id}/finish")
+def finish_machine_run(run_id: str, payload: MachineFinishIn, user: dict = Depends(require_user)) -> dict:
+    try:
+        out = machine.finish(user["id"], run_id, payload.seconds)
     except prep.DrillError as e:
         _raise(e)
         raise
