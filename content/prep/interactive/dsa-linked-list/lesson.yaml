@@ -1,0 +1,216 @@
+# Interactive version of the linked list guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-linked-list
+minutes: 50
+skip: "Already know the dummy node, reversing, and slow and fast pointers? Go straight to the last step, solve it without help, and come back only for what you missed."
+
+steps:
+  - id: cancel-a-stop
+    kind: code
+    title: Take one out
+    goal: Remove a stop by changing one arrow.
+    tasks:
+      - id: point-past
+        title: Point past it
+        body: |
+          Finish `cancel(head, order)`. Walk along the route until the **next** stop is the one to cancel. Then let the arrow point past it.
+
+          Don't worry about the first stop yet.
+        hints:
+          - "Stand one stop **before** it: `while prev.next:` and look at `prev.next.val`."
+          - "`prev.next = prev.next.next` takes the stop out. Then `return head`."
+          - "If it isn't the next one, move on: `prev = prev.next`."
+        tests: [test_in_the_middle, test_the_last_one, test_not_on_the_route]
+      - id: the-first-too
+        title: The first one, too
+        body: |
+          The first stop has no stop before it. So put one there: `dummy = Node("start", head)`, and begin with `prev = dummy`.
+
+          At the end, `head` may be the cancelled stop. What do you return instead?
+        hints:
+          - "`return dummy.next`. That's the first real stop, whichever one it is now."
+          - "With the dummy, an empty route needs no extra line either."
+        tests: [test_the_first_one, test_the_only_one, test_an_empty_route]
+    watch:
+      picture: { kind: nodes, shape: list, links: [next], pointers: [prev, dummy] }
+      cases:
+        - { label: "Cancel C", run: 'vals(cancel(chain("A", "B", "C", "D"), "C"))', expect: [A, B, D] }
+        - { label: "Cancel A, the first", run: 'vals(cancel(chain("A", "B", "C"), "A"))', expect: [B, C] }
+    words:
+      - { term: Node, meaning: "One piece of the chain. It has a value and an arrow to the next piece." }
+      - { term: Head, meaning: "The first node. It's all you get. Everything else you reach by following arrows." }
+      - { term: Dummy node, meaning: "A node that you put in front yourself, so that every real node has one before it." }
+    after: |
+      Nothing was deleted and nothing moved. One arrow changed, and nobody can find that stop any more.
+
+      The sign for a dummy node: **the first node may change**. That happens when you remove, when you insert, and when you merge two lists.
+
+  - id: turn-around
+    kind: code
+    title: Turn it around
+    goal: Reverse the arrows without losing the rest of the chain.
+    tasks:
+      - id: all-of-it
+        title: The way back
+        body: |
+          The rider drives the same route back. Finish `reverse(head)`, and return the new first stop.
+
+          For each stop `cur`, do four things:
+
+          1. Remember the rest: `nxt = cur.next`.
+          2. Turn the arrow: it points to `prev`.
+          3. `prev` is now this stop.
+          4. Go on with the rest.
+        hints:
+          - "Start with `prev = None` and `cur = head`. The loop is `while cur:`."
+          - "Inside, each line begins with what the line before has ended with: `nxt = cur.next`, `cur.next = prev`, `prev = cur`, `cur = nxt`."
+          - "When `cur` is `None`, `prev` stands on the last stop. That's the new first one."
+        tests: [test_four_stops, test_one_or_none, test_the_same_nodes]
+      - id: only-some
+        title: Only the first k
+        body: |
+          The first `k` stops are in the wrong order, and the rest is fine. Finish `reverse_first(head, k)`. `k` is at least 1.
+
+          It's the same loop, but it stops after `k` stops. Then the turned part has to be tied to the rest.
+        hints:
+          - "Let the loop count: `while cur and k:` with `k -= 1` at the end."
+          - "After the loop, `head` is the **last** stop of the turned part, and `cur` is the first of the rest."
+          - "So: `head.next = cur`. Do it only if there's a head at all."
+        tests: [test_the_first_three, test_k_is_long, test_k_is_one]
+    watch:
+      picture: { kind: nodes, shape: list, links: [next], pointers: [prev, cur, nxt] }
+      cases:
+        - { label: "All four", run: 'vals(reverse(chain("A", "B", "C", "D")))', expect: [D, C, B, A] }
+        - { label: "The first three of five", run: 'vals(reverse_first(chain("A", "B", "C", "D", "E"), 3))', expect: [C, B, A, D, E] }
+    words:
+      - { term: In place, meaning: "You change the nodes you have and make no new ones. The extra memory is O(1)." }
+    after: |
+      Now you know the most important rule for chains: **before you turn an arrow, remember where it pointed.**
+
+      If you ever get stuck, draw it. Boxes and arrows on paper, one line of code at a time. Interviewers like to see that, because it's how people who don't make mistakes work.
+
+  - id: two-walkers
+    kind: code
+    title: Two walkers
+    goal: Learn something about a chain without counting it.
+    tasks:
+      - id: the-middle
+        title: Where is the middle?
+        body: |
+          Two riders share a long route. Finish `middle(head)`: return the stop in the middle. With an even number, take the **second** of the two in the middle.
+
+          `slow` walks one stop at a time and `fast` walks two. When `fast` is at the end, `slow` has gone half the way.
+        hints:
+          - "Both start at `head`."
+          - "`fast` may only jump if there are two arrows to follow: `while fast and fast.next:`."
+        tests: [test_odd, test_even, test_very_short]
+      - id: does-it-end
+        title: Does it ever end?
+        body: |
+          By mistake, the last stop points back to an earlier one. The app follows the arrows for ever.
+
+          Finish `has_loop(head)`. Send out the same two walkers. If the route ends, `fast` gets there. If it doesn't, they're both walking in a circle, and one is faster.
+        hints:
+          - "It's the loop from `middle`, with one more line inside."
+          - "After both have moved: `if slow is fast: return True`. Use `is`, because two stops may have the same value."
+        tests: [test_a_loop, test_no_loop, test_same_values, test_points_to_itself]
+    watch:
+      picture: { kind: nodes, shape: list, links: [next], pointers: [slow, fast] }
+      cases:
+        - { label: "Middle of five", run: 'middle(chain("A", "B", "C", "D", "E")).val', expect: C }
+        - { label: "A loop back to B", run: 'has_loop(looped("ABCDE", 1))', expect: true }
+        - { label: "No loop", run: 'has_loop(chain("A", "B", "C", "D"))', expect: false }
+    after: |
+      Why do they always meet? In the circle, `fast` comes one step closer to `slow` each time. It can't jump over them, because the distance shrinks by exactly one. So it gets to zero.
+
+      A `set` of all stops you've seen would work, too. Say that first. Then say that two walkers need only O(1) memory.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem with no picture and no hints, as in an interview.
+    minutes: 25
+    plan: "Before you code, say it in one or two sentences: which three things do you do one after the other? You've already written two of them."
+    after: |
+      **One good way to say it:** "I find the middle with a slow and a fast pointer and cut the chain there. I reverse the second half. Then I weave the two halves together, one node from each in turn. Every part is one pass, so it's O(n), and I make no new nodes, so it's O(1) memory."
+
+      The line that people forget is the cut: `slow.next = None`. Without it, the first half still leads into the second, and the result is a loop.
+
+examples:
+  - id: new-wagon
+    title: One more wagon
+    picture: { kind: nodes, shape: list, value: name, links: [next], pointers: [here, new] }
+    code: |
+      class Wagon:
+          def __init__(self, name, next=None):
+              self.name = name
+              self.next = next
+
+      def add_after(engine, name, new_name):
+          here = engine
+          while here.name != name:
+              here = here.next
+          new = Wagon(new_name)
+          new.next = here.next
+          here.next = new
+          return engine
+    run: 'add_after(Wagon("engine", Wagon("coal", Wagon("milk", Wagon("post")))), "coal", "fish")'
+    says:
+      "here = here.next": "Walk along the train. There's no shortcut: a wagon knows only the one behind it."
+      "new = Wagon(new_name)": "The new wagon stands next to the train. Nothing is tied to it yet."
+      "new.next = here.next": "**First** tie the new wagon to the rest."
+      "here.next = new": "**Then** tie it to the front part. No other wagon had to move."
+    ask:
+      line: "new = Wagon(new_name)"
+      question: "Two arrows are missing. What happens if you set `here.next = new` first?"
+      options:
+        - text: "Nothing bad, the order doesn't matter"
+          why: "After that line, who still knows where the milk wagon is? Only the coal wagon knew, and you've just changed its arrow."
+        - text: "The wagons behind it are lost"
+          correct: true
+          why: "Only the coal wagon knew where the milk is. So the new wagon has to learn it first."
+        - text: "Python raises an error"
+          why: "Sadly not. The train just gets shorter, and nobody tells you."
+
+  - id: swap-two
+    title: The first two change places
+    picture: { kind: nodes, shape: list, value: name, links: [next], pointers: [first, second, rest] }
+    code: |
+      class Child:
+          def __init__(self, name, next=None):
+              self.name = name
+              self.next = next
+
+      def swap_first_two(first):
+          second = first.next
+          rest = second.next
+          second.next = first
+          first.next = rest
+          return second
+    run: 'swap_first_two(Child("Ana", Child("Ben", Child("Cem", Child("Dia")))))'
+    says:
+      "rest = second.next": "**Remember the rest.** In the next line, Ben lets go of Cem's hand."
+      "second.next = first": "Turn the arrow. Now only the name `rest` still knows where Cem is."
+      "first.next = rest": "Tie the rest on again."
+
+  - id: from-the-end
+    title: The third from the end, in one walk
+    picture: { kind: nodes, shape: list, value: name, links: [next], pointers: [front, back] }
+    code: |
+      class Page:
+          def __init__(self, name, next=None):
+              self.name = name
+              self.next = next
+
+      def from_the_end(first, k):
+          front = back = first
+          for _ in range(k):
+              front = front.next
+          while front:
+              front = front.next
+              back = back.next
+          return back
+    run: 'from_the_end(Page("1", Page("2", Page("3", Page("4", Page("5", Page("6")))))), 3)'
+    says:
+      "for _ in range(k)": "One of them gets a head start of three pages."
+      "back = back.next": "Now both walk at the same speed, so the distance stays the same."
+      "return back": "The one in front has fallen off the end. The other is exactly three behind."

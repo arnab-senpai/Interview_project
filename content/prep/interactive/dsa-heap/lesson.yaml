@@ -1,0 +1,149 @@
+# Interactive version of the heap guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-heap
+minutes: 50
+skip: "Already know heapq, top k and two heaps? Go straight to the last step, solve it without help, and come back only for what you missed."
+
+steps:
+  - id: smallest-first
+    kind: code
+    title: Always the smallest
+    goal: Take out the smallest again and again, while new ones come in.
+    tasks:
+      - id: merge-files
+        title: Put the files together
+        body: |
+          Finish `merge_cost(sizes)`. Putting two files together costs as many seconds as they are large, both added up. The result is a new file. Go on until only one is left, and return the smallest possible cost.
+
+          The best way: always take the **two smallest**.
+
+          1. Turn the list into a heap: `heapify(heap)`.
+          2. While there are at least two: take two out, add their sum to `cost`, and put the new file back in.
+        hints:
+          - "`while len(heap) > 1:`"
+          - "`a = heappop(heap)` and `b = heappop(heap)`. The second call gives you the second-smallest."
+          - "`cost += a + b`, then `heappush(heap, a + b)`."
+        tests: [test_four_files, test_new_file_may_wait, test_one_or_none, test_many_files]
+    watch:
+      picture: { kind: row, row: sizes, heaps: [heap], numbers: [cost] }
+      cases:
+        - { label: "Four files", run: "merge_cost([4, 3, 2, 6])", expect: 29 }
+        - { label: "Six files", run: "merge_cost([5, 1, 8, 2, 9, 3])", expect: 65 }
+    words:
+      - { term: Heap, meaning: "A tree inside a list. Each value is at most as large as the two below it. So the smallest is always at the top." }
+      - { term: heapq, meaning: "Python's module for it. `heappush` and `heappop` are O(log n), `heap[0]` looks at the smallest, and `heapify` builds a heap in O(n)." }
+    after: |
+      Why not sort once? Because the new files come back in between. After each merge you'd have to sort again.
+
+      A heap doesn't keep everything in order. It only promises you **the smallest one**, and that makes it cheap. Look at the picture again: left and right are often in the "wrong" order, and nobody minds.
+
+  - id: best-k
+    kind: code
+    title: The best k
+    goal: Find the top ten among a million with a list of ten.
+    tasks:
+      - id: keep-k
+        title: Keep only k
+        body: |
+          `orders` is a list of pairs `(count, name)`. Finish `top(orders, k)`: the `k` restaurants with the **most** orders, the best one first.
+
+          Keep a heap with the best `k` so far. When a new one comes, put it in. If there are now more than `k`, throw one out. Which one?
+        hints:
+          - "The worst of them has to go. In a heap of the best ones, the **smallest** is at the top, so `heappop` throws out the right one."
+          - "`heappush(best, pair)`, then `if len(best) > k: heappop(best)`."
+          - "At the end: `return sorted(best, reverse=True)`."
+        tests: [test_top_two, test_fewer_than_k, test_same_count, test_a_million_is_fine]
+    watch:
+      picture: { kind: row, row: orders, heaps: [best] }
+      cases:
+        - { label: "The best two of five", run: 'top([(30, "Dosa"), (75, "Biryani"), (12, "Momo"), (90, "Idli"), (41, "Thali")], 2)', expect: [[90, Idli], [75, Biryani]] }
+    after: |
+      It feels the wrong way round at first: for the **largest** k, you use a heap with the **smallest** on top. It's the bouncer's view: "who's the next to leave?"
+
+      Each new one costs O(log k), so all of them together cost O(n log k). And you need memory only for k, not for n. That's the sentence for the interview.
+
+      Pairs are compared by their first value, and then by the second. If the second can't be compared, put a counter in between.
+
+  - id: the-middle
+    kind: code
+    title: The one in the middle
+    goal: Know the median at any time, with two heaps.
+    tasks:
+      - id: two-halves
+        title: Two halves
+        body: |
+          Finish `medians(times)`: after each new delivery time, the median of all so far.
+
+          `low` holds the smaller half, and we want to see its **largest**. `high` holds the larger half, and we want to see its **smallest**. Python only has smallest-first, so `low` stores each number with a **minus**.
+
+          For each new time `t`:
+
+          1. Put it into `low`: `heappush(low, -t)`.
+          2. Move the largest of `low` over to `high`. Now nothing in `low` is larger than anything in `high`.
+          3. If `high` has more than `low`, move its smallest back.
+        hints:
+          - "Step 2 in one line: `heappush(high, -heappop(low))`. The minus turns the number back."
+          - "Step 3: `if len(high) > len(low): heappush(low, -heappop(high))`."
+          - "If `low` has one more, the median is its top: `-low[0]`. If both are equally long, it's `(-low[0] + high[0]) / 2`."
+        tests: [test_five_times, test_two_equal, test_falling, test_many_times]
+    watch:
+      picture: { kind: row, row: times, heaps: [low, high], lists: [out] }
+      cases:
+        - { label: "Five deliveries", run: "medians([30, 50, 20, 40, 60])", expect: [30, 40, 30, 35, 40] }
+    words:
+      - { term: Median, meaning: "The value in the middle when you sort them. With an even number, the average of the two in the middle." }
+      - { term: Max-heap, meaning: "A heap with the largest on top. In Python, people store the negative numbers in a normal heap." }
+    after: |
+      You never need the whole order. You only need the place **where the two halves meet**, and each heap shows you one side of it.
+
+      Each new time costs O(log n), and reading the median costs O(1).
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem with no picture and no hints, as in an interview.
+    minutes: 20
+    plan: "Before you code, say it in one or two sentences: which lines could be the next one, and how many are in your heap at any moment?"
+    after: |
+      **One good way to say it:** "The next line can only be the first unread line of one of the servers. So my heap holds one entry for each server: the time, the number of the server, and the place in its list. I take out the smallest, and put in the next one from the same server. With n lines and k servers, that's O(n log k)."
+
+      The number of the server is in the tuple for a second reason, too: if two times are equal, Python compares the next value, and two numbers can always be compared.
+
+examples:
+  - id: waiting-room
+    title: The waiting room of a hospital
+    picture: { kind: row, row: events, pointers: [i], heaps: [waiting], lists: [seen] }
+    code: |
+      from heapq import heappush, heappop
+
+      def treat(events):
+          waiting = []
+          seen = []
+          for i, e in enumerate(events):
+              if e == "next":
+                  seen.append(heappop(waiting))
+              else:
+                  heappush(waiting, e)
+          return seen
+    run: 'treat([4, 3, 5, "next", 1, 2, "next", "next"])'
+    says:
+      "heappush(waiting, e)": "Somebody comes in. 1 is the most urgent. **They go in at the bottom, and move up as long as they're more urgent than the one above.**"
+      "seen.append(heappop(waiting))": "The doctor is free. **The most urgent one is at the top**, no matter when they came."
+
+  - id: cheap-flights
+    title: The two cheapest flights
+    picture: { kind: row, row: prices, pointers: [i], heaps: [kept] }
+    code: |
+      from heapq import heappush, heappop
+
+      def two_cheapest(prices):
+          kept = []
+          for i, price in enumerate(prices):
+              heappush(kept, -price)
+              if len(kept) > 2:
+                  heappop(kept)
+          return sorted(-p for p in kept)
+    run: "two_cheapest([90, 40, 70, 95, 30])"
+    says:
+      "heappush(kept, -price)": "We want to throw out the **dearest**. With a minus in front, the dearest is the smallest number, and stands on top."
+      "heappop(kept)": "Three are too many. The dearest goes."
+      "return sorted(-p for p in kept)": "Take the minus away again."

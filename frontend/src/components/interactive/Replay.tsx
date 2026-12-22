@@ -1,39 +1,30 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, CornerDownLeft, RotateCcw } from "lucide-react";
-import type { CallRecording, CallsPicture, LessonExample, LineRecording, Question, RowPicture, Value } from "../../api/interactive";
+import type { BarsPicture, CallRecording, CallsPicture, LessonExample, LineRecording, LineStep, NodesPicture, Picture, Question, RowPicture, Value } from "../../api/interactive";
 import { renderInline } from "../../utils/markdown";
 import { LitCode } from "../build/LitCode";
 import { Choices } from "./Choices";
-
-/** Inside a list, a string of signs such as "[" needs its quotes to be readable. */
-const inList = (v: Value): string => (typeof v === "string" && /^[^\p{L}\p{N}]/u.test(v) ? `"${v}"` : text(v));
-
-/** A Python value, as Python would write it (plain strings without quotes). */
-export const text = (v: Value | undefined): string =>
-  v === undefined
-    ? "–"
-    : v === null
-      ? "None"
-      : v === true
-        ? "True"
-        : v === false
-          ? "False"
-          : v === "inf"
-            ? "∞"
-            : Array.isArray(v)
-              ? `[${v.map(inList).join(", ")}]`
-              : typeof v === "object"
-                ? `{${Object.entries(v).map(([k, x]) => `${k}: ${text(x)}`).join(", ")}}`
-                : String(v);
+import { BarsView, HeapView, NodesView } from "./Pictures";
+import { text } from "./values";
 
 const isDict = (v: Value | undefined): v is Record<string, Value> => !!v && typeof v === "object" && !Array.isArray(v);
 
-const namesIn = (p: RowPicture): string[] => [p.row, ...(p.window ?? []), ...p.pointers, ...p.lists, ...p.numbers, ...[p.counts, p.stack].filter((x): x is string => !!x)];
+type LinePicture = Exclude<Picture, CallsPicture>;
+
+const namesIn = (p: LinePicture): string[] => {
+  const some = (xs: Array<string | null>) => xs.filter((x): x is string => !!x);
+  if (p.kind === "row") return [p.row, ...(p.window ?? []), ...p.pointers, ...p.lists, ...p.heaps, ...p.numbers, ...some([p.counts, p.stack])];
+  if (p.kind === "bars") return [...p.bars, ...(p.now ?? []), ...p.lists, ...p.numbers, ...some([p.at])];
+  return [...p.pointers, ...p.lists, ...p.numbers];
+};
+
+/** What the nodes of a step look like, to see whether anything moved. */
+const shapeOf = (p: NodesPicture, s: LineStep) => JSON.stringify([s.nodes, s.calls, s.gave, p.pointers.map((x) => s.at?.[x]), [...p.lists, ...p.numbers].map((x) => s.vars[x])]);
 
 interface ReplayProps {
   title: string;
   code: string;
-  picture: RowPicture | CallsPicture;
+  picture: Picture;
   recording: LineRecording | CallRecording;
   says?: Record<string, string>;
   ask?: Question | null;
@@ -66,14 +57,24 @@ export function Replay({ title, code, picture, recording, says = {}, ask, askAt,
   const [i, setI] = useState(at);
   const [picked, setPicked] = useState<number | null>(null);
   const lines = useMemo(() => code.split("\n"), [code]);
-  const rows = picture.kind === "row" ? (recording as LineRecording).steps : null;
+  const rows = picture.kind !== "calls" ? (recording as LineRecording).steps : null;
   const events = picture.kind === "calls" ? (recording as CallRecording).events : null;
   const count = (rows ?? events)!.length;
   useEffect(() => setI(Math.min(at, Math.max(0, count - 1))), [recording, at, count]);
 
   // Steps where something in the picture moves. The lines between them only check or loop.
   const stops = useMemo(() => {
-    if (picture.kind !== "row" || !rows) return null;
+    if (picture.kind === "calls" || !rows) return null;
+    if (picture.kind === "nodes") {
+      let shown = "";
+      return rows.flatMap((s, n) => {
+        const now = shapeOf(picture, s);
+        const empty = !!picture.visit && s.vars[picture.visit] === null; // a call on no node: there is nothing to see
+        const stop = n === rows.length - 1 || n === askAt || (!empty && now !== shown);
+        if (!empty) shown = now;
+        return stop ? [n] : [];
+      });
+    }
     const drawn = new Set(namesIn(picture));
     return rows.flatMap((s, n) => (n === rows.length - 1 || n === askAt || s.changed.some((c) => drawn.has(c)) ? [n] : []));
   }, [picture, rows, askAt]);
@@ -98,7 +99,7 @@ export function Replay({ title, code, picture, recording, says = {}, ask, askAt,
         {head}
       </header>
       {rows ? (
-        <RowView picture={picture as RowPicture} recording={recording as LineRecording} at={n} />
+        <LineView picture={picture as LinePicture} recording={recording as LineRecording} at={n} />
       ) : (
         <CallsView picture={picture as CallsPicture} recording={recording as CallRecording} at={n} />
       )}
@@ -109,7 +110,7 @@ export function Replay({ title, code, picture, recording, says = {}, ask, askAt,
           <>
             {wrongSay && wrong === n && <p className="il-wrong">{renderInline(wrongSay)}</p>}
             {said && <p>{renderInline(said)}</p>}
-            <p className="il-fact">{rows ? <LineFact recording={recording as LineRecording} at={n} source={source} /> : <CallFact picture={picture as CallsPicture} recording={recording as CallRecording} at={n} />}</p>
+            <p className="il-fact">{rows ? <LineFact picture={picture as LinePicture} recording={recording as LineRecording} at={n} source={source} /> : <CallFact picture={picture as CallsPicture} recording={recording as CallRecording} at={n} />}</p>
           </>
         )}
         {last && recording.error && <p className="il-wrong">The run stopped here: {recording.error}</p>}
@@ -140,10 +141,10 @@ export function Replay({ title, code, picture, recording, says = {}, ask, askAt,
   );
 }
 
-function LineFact({ recording, at, source }: { recording: LineRecording; at: number; source: string }) {
+function LineFact({ picture, recording, at, source }: { picture: LinePicture; recording: LineRecording; at: number; source: string }) {
   const { vars, changed } = recording.steps[at];
   const before = at > 0 ? recording.steps[at - 1].vars : {};
-  const parts = at === 0 ? [] : changed.filter((c) => !Array.isArray(vars[c]) || (vars[c] as Value[]).length <= 8).slice(0, 3);
+  const parts = at === 0 ? [] : changed.filter((c) => (picture.kind !== "nodes" || text(vars[c]) !== text(before[c])) && (!Array.isArray(vars[c]) || (vars[c] as Value[]).length <= 8)).slice(0, 3);
   if (at === recording.steps.length - 1 && !recording.error) {
     return (
       <>
@@ -152,6 +153,10 @@ function LineFact({ recording, at, source }: { recording: LineRecording; at: num
     );
   }
   if (at === 0) return <>The run starts here.</>;
+  if (picture.kind === "nodes") {
+    const fact = nodeFact(picture, recording.steps[at - 1], recording.steps[at]);
+    if (fact) return <>{fact}</>;
+  }
   if (!parts.length) return <>This line ran: {renderInline(`\`${source.replace(/\s+#.*$/, "").trim()}\``)}. Nothing in the picture changed.</>;
   return (
     <>
@@ -178,6 +183,133 @@ function LineFact({ recording, at, source }: { recording: LineRecording; at: num
   );
 }
 
+/** What moved among the nodes: an arrow, a call or an answer. */
+function nodeFact(picture: NodesPicture, before: LineStep, now: LineStep): ReactNode {
+  const nodes = now.nodes ?? [];
+  const name = (id: Value | undefined) => (typeof id === "number" ? text(nodes[id][0]) : "None");
+  const moved = nodes.flatMap((n, id) => picture.links.flatMap((link, k) => (before.nodes?.[id] && before.nodes[id][k + 1] !== n[k + 1] ? [{ id, link, to: n[k + 1] }] : [])));
+  if (moved.length) {
+    return moved.slice(0, 2).map((m) => (
+      <span key={`${m.id}${m.link}`}>
+        <code>{m.link}</code> of {name(m.id)} now points to <b>{name(m.to)}</b>.{" "}
+      </span>
+    ));
+  }
+  const answered = Object.keys(now.gave ?? {}).filter((id) => !(id in (before.gave ?? {})));
+  if (answered.length) {
+    return (
+      <>
+        The call on {name(Number(answered[0]))} is done. It gives back <b>{text(now.gave![answered[0]])}</b>.
+      </>
+    );
+  }
+  const [was, is] = [before.calls ?? [], now.calls ?? []];
+  if (is.length > was.length) {
+    return (
+      <>
+        A new call starts, on <b>{name(is[is.length - 1])}</b>.{is.length > 1 && ` ${name(is[is.length - 2])} waits for it.`}
+      </>
+    );
+  }
+  return null;
+}
+
+/** The picture itself, and the lists and numbers under it. */
+function LineView({ picture, recording, at }: { picture: LinePicture; recording: LineRecording; at: number }) {
+  const { vars, changed } = recording.steps[at];
+  const missing = useMemo(() => {
+    const seen = new Set(recording.steps.flatMap((s) => Object.keys(s.vars)));
+    return picture.kind === "row" ? [] : namesIn(picture).filter((name) => !seen.has(name));
+  }, [recording, picture]);
+  if (picture.kind === "row") return <RowView picture={picture} recording={recording} at={at} />;
+  if (missing.length && (picture.kind === "bars" || !recording.steps[at].nodes?.length)) return <Vars missing={missing} vars={vars} changed={changed} />;
+  // A name that points to no node has nowhere to stand in the picture.
+  const nowhere = picture.kind === "nodes" ? picture.pointers.filter((p) => p in vars && vars[p] === null) : [];
+  return (
+    <div>
+      {picture.kind === "nodes" ? <NodesView picture={picture} recording={recording} at={at} /> : <BarsView picture={picture as BarsPicture} recording={recording} at={at} />}
+      <State lists={picture.lists} numbers={[...nowhere, ...picture.numbers]} vars={vars} changed={changed} />
+    </div>
+  );
+}
+
+/** The learner used other names than the picture knows: show the variables as they are. */
+function Vars({ missing, vars, changed }: { missing: string[]; vars: Record<string, Value>; changed: string[] }) {
+  return (
+    <div className="il-vars">
+      {missing.length > 0 && (
+        <p>
+          The picture looks for {missing.map((m, k) => (
+            <span key={m}>
+              {k > 0 && " and "}
+              <code>{m}</code>
+            </span>
+          ))}
+          , and your code uses other names. Here are its variables:
+        </p>
+      )}
+      <dl>
+        {Object.entries(vars).map(([k, v]) => (
+          <div key={k} data-hot={changed.includes(k)}>
+            <dt>{k}</dt>
+            <dd>{text(v)}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function State({ stack = null, lists, counts = null, numbers, vars, changed }: { stack?: string | null; lists: string[]; counts?: string | null; numbers: string[]; vars: Record<string, Value>; changed: string[] }) {
+  const chips = counts ? vars[counts] : undefined;
+  const strips = [...(stack ? [stack] : []), ...lists];
+  if (!strips.length && !counts && !numbers.length) return null;
+  return (
+    <div className="il-state">
+      {strips.map((name) => {
+        const v = vars[name];
+        return (
+          <div key={name} className="il-counts" data-hot={changed.includes(name)}>
+            <span className="il-name">{name}</span>
+            {Array.isArray(v) && v.length ? (
+              <>
+                {v.map((x, k) => (
+                  <span key={k} className="il-chip" data-square>
+                    {text(x)}
+                  </span>
+                ))}
+                {name === stack && <span className="il-empty">← top</span>}
+              </>
+            ) : (
+              <span className="il-empty">empty</span>
+            )}
+          </div>
+        );
+      })}
+      {counts && (
+        <div className="il-counts" data-hot={changed.includes(counts)}>
+          <span className="il-name">{counts}</span>
+          {isDict(chips) && Object.keys(chips).length ? (
+            Object.entries(chips).map(([k, v]) => (
+              <span key={k} className="il-chip" data-zero={v === 0}>
+                {k} <b>{text(v)}</b>
+              </span>
+            ))
+          ) : (
+            <span className="il-empty">empty</span>
+          )}
+        </div>
+      )}
+      {numbers.map((name) => (
+        <div key={name} className="il-number" data-hot={changed.includes(name)}>
+          <span className="il-name">{name}</span>
+          <b>{text(vars[name])}</b>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function RowView({ picture, recording, at }: { picture: RowPicture; recording: LineRecording; at: number }) {
   const { vars, changed } = recording.steps[at];
   const [lo, hi] = picture.window ?? [null, null];
@@ -199,27 +331,7 @@ function RowView({ picture, recording, at }: { picture: RowPicture; recording: L
   const row = vars[picture.row];
   if (missing.length || !(Array.isArray(row) || typeof row === "string")) {
     return (
-      <div className="il-vars">
-        {missing.length > 0 && (
-          <p>
-            The picture looks for {missing.map((m, k) => (
-              <span key={m}>
-                {k > 0 && " and "}
-                <code>{m}</code>
-              </span>
-            ))}
-            , and your code uses other names. Here are its variables:
-          </p>
-        )}
-        <dl>
-          {Object.entries(vars).map(([k, v]) => (
-            <div key={k} data-hot={changed.includes(k)}>
-              <dt>{k}</dt>
-              <dd>{text(v)}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
+      <Vars missing={missing} vars={vars} changed={changed} />
     );
   }
   const cells: Value[] = typeof row === "string" ? [...row] : row;
@@ -236,8 +348,6 @@ function RowView({ picture, recording, at }: { picture: RowPicture; recording: L
       ))}
     </span>
   );
-  const counts = picture.counts ? vars[picture.counts] : undefined;
-  const strips = [...(picture.stack ? [picture.stack] : []), ...picture.lists];
   return (
     <div className="il-row-view">
       <div className="il-row" ref={box} tabIndex={0} role="group" aria-label={`${picture.row}. ${marks.map((m) => `${m} is ${text(vars[m])}`).join(", ")}`}>
@@ -261,48 +371,14 @@ function RowView({ picture, recording, at }: { picture: RowPicture; recording: L
           )}
         </ol>
       </div>
-      <div className="il-state">
-        {strips.map((name) => {
-          const v = vars[name];
-          return (
-            <div key={name} className="il-counts" data-hot={changed.includes(name)}>
-              <span className="il-name">{name}</span>
-              {Array.isArray(v) && v.length ? (
-                <>
-                  {v.map((x, k) => (
-                    <span key={k} className="il-chip" data-square>
-                      {text(x)}
-                    </span>
-                  ))}
-                  {name === picture.stack && <span className="il-empty">← top</span>}
-                </>
-              ) : (
-                <span className="il-empty">empty</span>
-              )}
-            </div>
-          );
-        })}
-        {picture.counts && (
-          <div className="il-counts" data-hot={changed.includes(picture.counts)}>
-            <span className="il-name">{picture.counts}</span>
-            {isDict(counts) && Object.keys(counts).length ? (
-              Object.entries(counts).map(([k, v]) => (
-                <span key={k} className="il-chip" data-zero={v === 0}>
-                  {k} <b>{text(v)}</b>
-                </span>
-              ))
-            ) : (
-              <span className="il-empty">empty</span>
-            )}
-          </div>
-        )}
-        {picture.numbers.map((name) => (
-          <div key={name} className="il-number" data-hot={changed.includes(name)}>
-            <span className="il-name">{name}</span>
-            <b>{text(vars[name])}</b>
-          </div>
-        ))}
-      </div>
+      {picture.heaps.length > 0 && (
+        <div className="il-heaps">
+          {picture.heaps.map((h) => (
+            <HeapView key={h} name={h} now={vars[h]} before={at > 0 ? recording.steps[at - 1].vars[h] : undefined} />
+          ))}
+        </div>
+      )}
+      <State stack={picture.stack} lists={picture.lists} counts={picture.counts} numbers={picture.numbers} vars={vars} changed={changed} />
     </div>
   );
 }

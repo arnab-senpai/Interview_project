@@ -1,0 +1,220 @@
+# Interactive version of the trees guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-trees
+minutes: 50
+skip: "Already know how to combine the children's answers, and how to go level by level? Go straight to the last step, solve it without help, and come back only for what you missed."
+
+steps:
+  - id: ask-the-children
+    kind: code
+    title: Ask the children, then answer
+    goal: Solve a whole tree by thinking about one node.
+    tasks:
+      - id: total
+        title: How many orders are waiting?
+        body: |
+          Finish `total(area)`: the orders of this area and of **all** areas below it.
+
+          1. No area (`None`) has 0 orders.
+          2. Otherwise: its own orders, plus the total on the left, plus the total on the right.
+        hints:
+          - "The first line is `if area is None: return 0`."
+          - "Trust the function. `total(area.left)` really gives you the total of the left half, even though you're still writing it."
+        tests: [test_the_city, test_one_side_only, test_no_area]
+      - id: levels
+        title: How many levels?
+        body: |
+          Finish `levels(area)`: how many levels the tree has, from this area down. One area alone has 1 level.
+
+          It has the same shape as `total`. What do you do with the two answers this time?
+        hints:
+          - "The longer side counts: `max(levels(area.left), levels(area.right))`."
+          - "Plus 1, for the area itself."
+        tests: [test_three_levels, test_a_long_arm, test_empty]
+    watch:
+      picture: { kind: nodes, shape: tree, links: [left, right], visit: area }
+      cases:
+        - { label: "Total of a small city", run: 'total(Node(10, Node(40, Node(5), Node(20)), Node(25)))', expect: 100 }
+        - { label: "Levels, with a long arm", run: 'levels(Node(1, Node(2, None, Node(3)), Node(4)))', expect: 3 }
+    words:
+      - { term: Root, meaning: "The node at the top. It's all you get." }
+      - { term: Leaf, meaning: "A node with nothing below it." }
+      - { term: Height, meaning: "The number of levels. In a well-balanced tree of a million nodes it's only about 20." }
+    after: |
+      You never thought about the whole tree. You thought about **one** area that has two answers from below.
+
+      Most tree problems start with this question: "If somebody gave me the answer for the left and for the right side, how would I get mine?"
+
+      Each node is visited once, so it's O(n) time. The memory is the number of calls that wait at the same moment, and that's the height.
+
+  - id: give-one-keep-one
+    kind: code
+    title: Give one thing, keep another
+    goal: See when your parent needs something else than the final answer.
+    tasks:
+      - id: the-bend
+        title: The longest way through the city
+        body: |
+          An order can be handed on from any area to any other, along the lines. Finish `longest_way(root)`: the number of lines on the **longest** way.
+
+          Such a way goes up one side, bends, and goes down the other. If it bends at an area, its length is `left + right`, the levels on both sides.
+
+          In `down(area)`:
+
+          1. Get the levels of both sides, as before.
+          2. If the bend here is longer than `best`, remember it.
+          3. Return what the **parent** needs. Is that `best`?
+        hints:
+          - "`left = down(area.left)` and `right = down(area.right)`."
+          - "`best = max(best, left + right)`."
+          - "The parent can only go down **one** of your sides: `return 1 + max(left, right)`."
+        tests: [test_through_the_top, test_not_through_the_top, test_one_arm, test_one_area]
+    watch:
+      picture: { kind: nodes, shape: tree, links: [left, right], visit: area, numbers: [best] }
+      cases:
+        - { label: "The bend is at the top", run: 'longest_way(Node(1, Node(2, Node(4), Node(5)), Node(3)))', expect: 3 }
+        - { label: "The bend is further down", run: 'longest_way(Node(1, Node(2, Node(3, Node(4)), Node(5, None, Node(6)))))', expect: 4 }
+    words:
+      - { term: nonlocal, meaning: "Says that `best` is the variable of the function outside. Without it, Python would make a new one." }
+    after: |
+      The function **gives back** a height and **keeps** the longest way. These are two different things, and that's the point of this step.
+
+      The same trick solves "Is the tree balanced?" (give the height, keep a yes or no) and "Which path has the greatest sum?" (give the best way down, keep the best bend).
+
+  - id: level-by-level
+    kind: code
+    title: Level by level
+    goal: Read a tree row by row, with a queue.
+    tasks:
+      - id: rows
+        title: One list for each level
+        body: |
+          The planning screen shows the city, then its halves, then their areas. Finish `rows(root)`: a list with one list of values for each level.
+
+          At the start of each round, the queue holds exactly **one** level. So take out just as many as are in it now.
+        hints:
+          - "`queue = deque([root])`, and then `while queue:`."
+          - "Inside: `row = []`, then `for _ in range(len(queue)):`. The length is read once, before the children come in."
+          - "In the inner loop: `area = queue.popleft()`, put its value into `row`, and put its children at the end of the queue if there are any."
+        tests: [test_three_rows, test_gaps, test_nothing]
+      - id: from-the-right
+        title: What do you see from the right?
+        body: |
+          Finish `right_side(root)`: the last value of each level, from top to bottom. You have `rows`. Use it.
+        hints:
+          - "`return [row[-1] for row in rows(root)]`"
+        tests: [test_right_side, test_left_is_longer]
+    watch:
+      picture: { kind: nodes, shape: tree, links: [left, right], pointers: [area], lists: [queue, row] }
+      cases:
+        - { label: "Three levels", run: 'rows(Node(1, Node(2, Node(4), Node(5)), Node(3, None, Node(6))))', expect: [[1], [2, 3], [4, 5, 6]] }
+    words:
+      - { term: DFS, meaning: "Depth-first search. It goes all the way down on one side first. Recursion does that by itself." }
+      - { term: BFS, meaning: "Breadth-first search. It goes level by level, and needs a queue." }
+    after: |
+      How do you choose between the two?
+
+      - The answer is **built from below** (a sum, a height, "is it balanced?"): recursion.
+      - The question says **level, row, nearest** or **shallowest**: a queue.
+
+      Use `deque` for the queue. `popleft` is O(1), but `pop(0)` on a list moves all the others along.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem with no picture and no hints, as in an interview.
+    minutes: 20
+    plan: "Before you code, say it in one or two sentences: what does an area need to know, and does it come from above or from below?"
+    after: |
+      **One good way to say it:** "Each area needs to know the largest value on the way from the top. So I hand it down as a second parameter. If the area has at least that much, I count it. Then I ask both sides with the new largest value and add up the counts. Each node is visited once, so it's O(n), and the memory is the height."
+
+      In the first two steps, information came **up**, in the return value. Here it also goes **down**, in a parameter. With these two directions you can solve most tree problems.
+
+examples:
+  - id: oldest
+    title: The oldest person in a family
+    picture: { kind: nodes, shape: tree, value: age, links: [left, right], visit: person }
+    code: |
+      class Person:
+          def __init__(self, age, left=None, right=None):
+              self.age = age
+              self.left = left
+              self.right = right
+
+      def oldest(person):
+          if person is None:
+              return 0
+          a = oldest(person.left)
+          b = oldest(person.right)
+          return max(person.age, a, b)
+    run: 'oldest(Person(44, Person(70, Person(91), Person(88)), Person(67)))'
+    says:
+      "a = oldest(person.left)": "**I don't look for it myself.** I ask the left side and wait."
+      "b = oldest(person.right)": "Then I ask the right side, and wait again."
+      "return max(person.age, a, b)": "Both answers are here. Now my own answer is easy, and it goes to whoever asked me."
+
+  - id: mobile
+    title: Does the mobile hang straight?
+    picture: { kind: nodes, shape: tree, value: grams, links: [left, right], visit: part, numbers: [worst] }
+    code: |
+      class Part:
+          def __init__(self, grams, left=None, right=None):
+              self.grams = grams
+              self.left = left
+              self.right = right
+
+      def worst_tilt(root):
+          worst = 0
+          def weight(part):
+              nonlocal worst
+              if part is None:
+                  return 0
+              left = weight(part.left)
+              right = weight(part.right)
+              worst = max(worst, abs(left - right))
+              return part.grams + left + right
+          weight(root)
+          return worst
+    run: 'worst_tilt(Part(1, Part(2, Part(5), Part(9)), Part(14)))'
+    says:
+      "worst = max(worst, abs(left - right))": "**Keep.** The difference between the two sides here. It's what we want to know in the end."
+      "return part.grams + left + right": "**Give.** The part above doesn't care about our tilt. It has to carry our weight."
+    ask:
+      line: "worst = max(worst, abs(left - right))"
+      when: "part == 2"
+      question: "This part has a tilt of 4. What does the part above it need from us?"
+      options:
+        - text: "Our tilt"
+          why: "It couldn't do anything with it. To see whether it hangs straight itself, it compares weights."
+        - text: "Our whole weight"
+          correct: true
+          why: "So the function gives back the weight, and the tilt is only written down on the side."
+        - text: "Both, as a pair"
+          why: "That works too, but the part above would only pass the tilt on. A variable outside is simpler."
+
+  - id: first-big-room
+    title: The nearest room that is big enough
+    picture: { kind: nodes, shape: tree, value: seats, links: [left, right], pointers: [room], lists: [queue] }
+    code: |
+      from collections import deque
+
+      class Room:
+          def __init__(self, seats, left=None, right=None):
+              self.seats = seats
+              self.left = left
+              self.right = right
+
+      def nearest(door, people):
+          queue = deque([door])
+          while queue:
+              room = queue.popleft()
+              if room.seats >= people:
+                  return room.seats
+              for next_room in (room.left, room.right):
+                  if next_room:
+                      queue.append(next_room)
+          return 0
+    run: 'nearest(Room(5, Room(10, Room(20, Room(80)), Room(25)), Room(15, Room(30), Room(60))), 30)'
+    says:
+      "room = queue.popleft()": "Who came first is looked at first. So the rooms near the door come before the rooms further away."
+      "queue.append(next_room)": "The rooms behind this one go to the **end** of the queue."
+      "return room.seats": "The first one that fits is also the nearest. We don't have to look any further."

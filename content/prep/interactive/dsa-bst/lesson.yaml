@@ -1,0 +1,187 @@
+# Interactive version of the binary search tree guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-bst
+minutes: 45
+skip: "Already know the search rule, checking with limits, and in-order? Go straight to the last step, solve it without help, and come back only for what you missed."
+
+steps:
+  - id: left-or-right
+    kind: code
+    title: Left or right?
+    goal: Find a value without looking at most of the tree.
+    tasks:
+      - id: find
+        title: Find a fee
+        body: |
+          Finish `find(root, fee)`: return the node with this delivery fee, or `None`.
+
+          At each node, one comparison tells you where to go. Smaller fees are on the left, larger ones on the right.
+        hints:
+          - "`node = root`, and then `while node:`."
+          - "`if fee == node.val: return node`. Otherwise `node = node.left if fee < node.val else node.right`."
+        tests: [test_find, test_not_there]
+      - id: insert
+        title: Put a new one in
+        body: |
+          A new restaurant charges ₹35. Finish `insert(root, fee)`: hang a new `Node(fee)` where a search would have ended, and return the root. No fee comes twice.
+
+          Search for it as before, but stop at the last node **before** `None`.
+        hints:
+          - "If the tree is empty, the new node is the root: `return Node(fee)`."
+          - "On the way: if you want to go left and `node.left` is `None`, that's the place. `node.left = Node(fee)`, then `return root`."
+          - "The right side works in the same way."
+        tests: [test_insert, test_insert_many, test_into_an_empty_tree]
+    watch:
+      picture: { kind: nodes, shape: tree, links: [left, right], pointers: [node] }
+      cases:
+        - { label: "Find 35", run: 'val(find(fees(), 35))', expect: 35 }
+        - { label: "Insert 45", run: 'in_order(insert(fees(), 45))', expect: [10, 20, 30, 35, 40, 45, 50, 60] }
+    words:
+      - { term: Binary search tree (BST), meaning: "A tree with a rule: everything on the left of a node is smaller, and everything on the right is larger." }
+      - { term: Balanced, meaning: "Both sides are about equally high everywhere. Then a million values need only about 20 steps." }
+    after: |
+      This is binary search, but in a shape that you can change cheaply.
+
+      How fast is it? It's **O(height)**, not automatically O(log n). If the fees arrive in sorted order, each one hangs on the right of the last, and your tree is a chain. Real databases use trees that keep themselves balanced. In an interview, say "O(h), and that's O(log n) if it's balanced".
+
+  - id: limits-from-above
+    kind: code
+    title: Limits from above
+    goal: Check the rule for the whole tree, not only for neighbours.
+    tasks:
+      - id: is-sorted-right
+        title: Is this tree in order?
+        body: |
+          Finish `in_order_ok(node, low, high)`: `True` if every value below is **between** `low` and `high`, and the rule holds everywhere.
+
+          1. An empty tree is fine.
+          2. If `node.val` isn't between the limits, it's wrong.
+          3. Ask both sides, with new limits. On the left, nothing may be larger than you. On the right, nothing may be smaller.
+        hints:
+          - "`if not low < node.val < high: return False`"
+          - "Left side: `in_order_ok(node.left, low, node.val)`. Your own value is the new upper limit."
+          - "Both sides have to be right: `return left and right`."
+        tests: [test_a_good_tree, test_neighbours_look_fine, test_deep_mistake, test_equal_is_wrong]
+    watch:
+      picture: { kind: nodes, shape: tree, links: [left, right], visit: node, numbers: [low, high] }
+      cases:
+        - { label: "A 35 in the wrong half", run: 'in_order_ok(Node(30, Node(20, Node(10), Node(35)), Node(50)))', expect: false }
+        - { label: "All in order", run: 'in_order_ok(Node(30, Node(20, Node(10), Node(25)), Node(50)))', expect: true }
+    after: |
+      The mistake that most people make is to compare each node only with its two children. Then the 35 looks fine, because it's larger than the 20 above it. But it's in the **left** half of the 30.
+
+      A limit from far above still counts at the bottom. So it has to travel down, as a parameter.
+
+  - id: from-left-to-right
+    kind: code
+    title: From left to right
+    goal: Get the values in sorted order, without sorting.
+    tasks:
+      - id: all-fees
+        title: All fees, from cheap to expensive
+        body: |
+          Finish `all_fees(node, out)`. It puts every value of the tree into the list `out`, in sorted order.
+
+          Everything smaller is on the left, and everything larger is on the right. So when is it your own turn?
+        hints:
+          - "First the whole left side, then you, then the whole right side."
+          - "`all_fees(node.left, out)`, `out.append(node.val)`, `all_fees(node.right, out)`."
+        tests: [test_sorted, test_empty_and_one]
+      - id: smallest-gap
+        title: The two closest fees
+        body: |
+          Finish `smallest_gap(root)`: the smallest difference between any two fees. There are at least two.
+
+          In a sorted list, the closest two are always **neighbours**. So you don't need to compare everything with everything.
+        hints:
+          - "Get the sorted list first: `out = []`, then `all_fees(root, out)`."
+          - "`return min(b - a for a, b in zip(out, out[1:]))`"
+        tests: [test_gap, test_gap_across_the_root]
+    watch:
+      picture: { kind: nodes, shape: tree, links: [left, right], visit: node, lists: [out] }
+      cases:
+        - { label: "Seven fees", run: 'collected(fees())', expect: [10, 20, 30, 35, 40, 50, 60] }
+    words:
+      - { term: In-order, meaning: "First the left side, then the node itself, then the right side. In a BST, that gives sorted values." }
+    after: |
+      Keep this sentence: **"In-order of a BST is sorted."** It turns many tree problems into problems about a sorted list.
+
+      It's also a second way to check a tree. Walk through it in-order, and every value has to be larger than the one before.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem with no picture and no hints, as in an interview.
+    minutes: 20
+    plan: "Before you code, say it in one or two sentences: in which order do you visit the nodes, and when can you stop?"
+    after: |
+      **One good way to say it:** "In-order gives me the fees from cheap to expensive, so the k-th one I visit is the answer. I use a stack instead of recursion, because then I can stop as soon as I have it. I go left as far as I can and put each node on the stack. I take one off, count it, and go on with its right side. It's O(h + k) time."
+
+      With a list of all values, `out[k - 1]` is right, too. Say that version first. Then offer to stop early.
+
+examples:
+  - id: smallest-shoe
+    title: The smallest shoe in the shop
+    picture: { kind: nodes, shape: tree, value: size, links: [left, right], pointers: [shelf] }
+    code: |
+      class Shelf:
+          def __init__(self, size, left=None, right=None):
+              self.size = size
+              self.left = left
+              self.right = right
+
+      def smallest(shelf):
+          while shelf.left:
+              shelf = shelf.left
+          return shelf.size
+    run: 'smallest(Shelf(41, Shelf(38, Shelf(36, None, Shelf(37)), Shelf(39)), Shelf(44, Shelf(42), Shelf(46))))'
+    says:
+      "while shelf.left": "Is there anything smaller? It could only be on the left."
+      "shelf = shelf.left": "**One step to the left**, and the whole right side is out of the game. We never look at it."
+      "return shelf.size": "Nothing on the left, so nothing is smaller."
+
+  - id: tall-lorry
+    title: How tall may the lorry be?
+    picture: { kind: nodes, shape: tree, value: height, links: [left, right], visit: road, numbers: [limit] }
+    code: |
+      class Road:
+          def __init__(self, height, left=None, right=None):
+              self.height = height
+              self.left = left
+              self.right = right
+
+      def tallest(road, limit):
+          if road is None:
+              return 0
+          limit = min(limit, road.height)
+          if road.left is None and road.right is None:
+              return limit
+          a = tallest(road.left, limit)
+          b = tallest(road.right, limit)
+          return max(a, b)
+    run: 'tallest(Road(40, Road(28, Road(45), Road(38)), Road(35, Road(30), Road(42))), 99)'
+    says:
+      "limit = min(limit, road.height)": "**The limit travels down.** This bridge can only make it lower."
+      "return limit": "The end of a road. The lowest bridge on the whole way decides, not the last one."
+      "return max(a, b)": "The lorry takes the better of the two roads."
+
+  - id: formula
+    title: Read a formula aloud
+    picture: { kind: nodes, shape: tree, value: sign, links: [left, right], visit: part, lists: [words] }
+    code: |
+      class Part:
+          def __init__(self, sign, left=None, right=None):
+              self.sign = sign
+              self.left = left
+              self.right = right
+
+      def read(part, words):
+          if part is None:
+              return
+          read(part.left, words)
+          words.append(part.sign)
+          read(part.right, words)
+    run: 'read(Part("+", Part("a"), Part("-", Part("b"), Part("c"))), [])'
+    says:
+      "read(part.left, words)": "First, everything on my left."
+      "words.append(part.sign)": "**Now me.** Everything on my left has been read."
+      "read(part.right, words)": "Then everything on my right."
