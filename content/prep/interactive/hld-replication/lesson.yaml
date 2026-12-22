@@ -1,0 +1,178 @@
+# Interactive version of the replication guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-replication
+minutes: 50
+skip: "Already know replication lag, failover and quorums? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: read-your-writes
+    kind: code
+    title: I just changed that
+    goal: Let copies answer most questions, and still show people their own changes.
+    tasks:
+      - id: remember
+        title: Remember how far the log was
+        body: |
+          All writes go to the leader. `leader.write(key, value)` returns the **position** of the write in the log: 1, 2, 3 and so on.
+
+          Finish `write(user, key, value)`: write to the leader, and remember for this user the position of their last write.
+        hints:
+          - "`self.last[user] = self.leader.write(key, value)`"
+        tests: [test_write_goes_to_the_leader]
+      - id: choose
+        title: Is the copy far enough?
+        body: |
+          Finish `read(user, key)`. Every copy has a number `position`: this is how much of the log it has.
+
+          1. Take the first copy that has at least the user's last write, and read from it.
+          2. If there's none, read from the leader.
+
+          Someone who has never written may read from any copy.
+        hints:
+          - "`need = self.last.get(user, 0)`"
+          - "`for copy in self.copies: if copy.position >= need: return copy.read(key)`"
+        tests: [test_own_write_is_seen, test_others_use_a_copy, test_a_copy_that_caught_up]
+    watch:
+      picture: { kind: calls, caller: app }
+      cases:
+        - label: Asha moves house
+          run: |
+            leader = Leader()
+            copy = Copy(leader)
+            leader.write("address", "Andheri")
+            copy.catch_up()
+            router = Router(leader, [copy])
+            router.write("asha", "address", "Powai")
+            router.read("asha", "address")
+            router.read("ravi", "address")
+            copy.catch_up()
+            router.read("asha", "address")
+    words:
+      - { term: Leader and follower, meaning: "The leader takes all writes. Followers copy its log and answer reads. A follower is also called a replica." }
+      - { term: Replication lag, meaning: "How far a copy is behind the leader. Usually milliseconds, and sometimes seconds." }
+      - { term: Read your own writes, meaning: "The promise that people see their own changes at once." }
+    after: |
+      Ravi may see Asha's old address for half a second, and nobody is hurt. Asha herself sees the new one at once.
+
+      That's the real skill here: not "always fresh" and not "always fast", but asking for **each read** who would notice.
+
+      A simpler version is often good enough: for five seconds after a write, send this user's reads to the leader.
+
+  - id: when-the-leader-dies
+    kind: settings
+    title: When the leader dies
+    goal: Lose no order, stop for as short as possible, and never have two leaders.
+    settings:
+      controls:
+        - id: confirm
+          label: "\"Order saved\" is said when the order is on"
+          options: [[leader, "the leader"], [one, "the leader and one of two copies"], [both, "the leader and both copies"]]
+          start: leader
+        - id: detect
+          label: A copy becomes the new leader
+          options: [[hand, "when an engineer decides, after about 4 minutes"], [slow, "by itself, after 20 seconds of silence"], [fast, "by itself, after 2 seconds of silence"]]
+          start: hand
+        - id: fence
+          label: The old leader
+          options: [["no", "is left alone"], ["yes", "is locked out first"]]
+          start: "no"
+      predict:
+        question: "\"Saved\" is said as soon as the order is on the leader. The copies are half a second behind. The leader dies. What happens to the orders of the last half second?"
+        options:
+          - text: "They come later, when the copies catch up"
+            why: "From whom? The only machine that had them is dead."
+          - text: "They're gone, although the customers read \"saved\""
+            correct: true
+            why: "About 10 orders at dinner. The payments went through, but Thali doesn't know the orders."
+      goals:
+        - { result: lost, atMost: 0, text: "none" }
+        - { result: stopped, atMost: 90, text: "at most 90 seconds" }
+        - { result: split, atMost: 0, text: "none" }
+      done: "Two machines know every order, a short pause of the network does nothing, and there's only one leader at any time."
+      field: "Why not wait for both copies? And why not switch over after 2 seconds?"
+      example: |
+        If I wait for both copies, then one broken copy stops all orders. More machines would make us less reliable. With one of two, each order is on two machines, and one of the copies may fail. Two seconds is too short, because a busy network is sometimes silent for longer. Then we'd replace a leader that is alive, and each time that costs us 40 seconds. And before the new leader starts, the old one is locked out, so it can't come back and take orders.
+
+  - id: ask-more-than-one
+    kind: settings
+    title: No leader at all
+    goal: Choose how many machines must answer, so that you always meet the newest value.
+    settings:
+      controls:
+        - id: w
+          label: A write is done when it's on
+          options: [[1, "1 of 3 machines"], [2, "2 of 3 machines"], [3, "all 3 machines"]]
+          start: 1
+        - id: r
+          label: A read asks
+          options: [[1, "1 machine"], [2, "2 machines, and takes the newer answer"], [3, "all 3 machines, and takes the newest answer"]]
+          start: 1
+      goals:
+        - { result: stale, atMost: 0, text: "none" }
+        - { result: writes, atMost: 0, text: "none" }
+        - { result: reads, atMost: 0, text: "none" }
+      done: "Two and two. Two groups of two out of three always share at least one machine."
+      field: "Say the rule in one sentence, and then why two and two is the usual choice."
+      example: |
+        If the machines that took the write and the machines that answer the read are together more than all machines, they must share at least one, and that one has the newest value. With three machines, two and two is enough for that, and any one machine may be broken.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "All our data is on one database server. Reads are slow at dinner, and if this machine dies, we're closed. What do you do?"
+      minutes: 2
+      points:
+        - "I added copies: one leader for writes, and followers for reads."
+        - "I said that copies are a little behind, and what a user would notice."
+        - "I made sure that people see their own changes."
+        - "I said when an order counts as saved, and what could be lost."
+        - "I said who notices that the leader is dead, and how long it takes."
+        - "I said how to avoid two leaders."
+        - "I said that a copy is not a backup."
+      example: |
+        I'd add two copies. One machine stays the leader and takes all writes. The copies follow its log and answer reads such as menus and old orders. That takes the load off at dinner.
+
+        Copies are a little behind, usually less than a second. For a menu nobody cares. But if I change my address and still see the old one, I'll change it again. So after a write I remember its position in the log, and this user reads only from a copy that has got that far, or from the leader.
+
+        For the crash: an order counts as saved when it's on the leader and on one of the two copies. If I only waited for the leader, half a second of orders would be gone, about ten at dinner. If I waited for both, one broken copy would stop everything.
+
+        When the leader is silent for about 20 seconds, the copy that has got furthest takes over. Before that, the old leader is locked out, so there are never two. We're closed for about a minute.
+
+        And I'd still make backups. If someone deletes a table by mistake, the copies delete it too, a moment later.
+
+examples:
+  - id: recipe-book
+    title: Two books in one kitchen
+    picture: { kind: calls, caller: kitchen }
+    code: |
+      class Chef:
+          def __init__(self):
+              self.lines = []
+
+          def change(self, line):
+              self.lines.append(line)
+
+      class Helper:
+          def __init__(self, chef):
+              self.chef = chef
+              self.lines = []
+
+          def newest(self):
+              return self.lines[-1] if self.lines else "nothing yet"
+
+          def copy(self):
+              self.lines = list(self.chef.lines)
+    run: |
+      chef = Chef()
+      helper = Helper(chef)
+      chef.change("two spoons of salt")
+      helper.copy()
+      chef.change("one spoon of salt")
+      helper.newest()
+      helper.copy()
+      helper.newest()
+    says:
+      "self.lines.append(line)": "Only the chef changes recipes."
+      "self.lines = list(self.chef.lines)": "The helper copies the chef's book, line by line. Now the two are the same."
+      "return self.lines[-1]": "The helper answers from their own book. **Compare it with the chef's.**"

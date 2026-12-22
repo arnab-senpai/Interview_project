@@ -1,0 +1,171 @@
+# Interactive version of the DNS and CDN guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-dns-cdn
+minutes: 45
+skip: "Already know TTLs, cache headers and origin shields? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: shelf-in-every-city
+    kind: code
+    title: A shelf in every city
+    goal: Write the few lines that make a CDN work.
+    tasks:
+      - id: keep-a-copy
+        title: Fetch once, serve many
+        body: |
+          `EdgeCache` stands in Kolkata, and `self.origin` is Thali's server in Mumbai. Finish `get(path, now)`:
+
+          1. If there's no copy of `path`, get one: `self.origin.fetch(path)` returns the body and how many seconds it may be kept. Remember both in `self.copies`, and return the body.
+          2. If there is a copy, return it without asking Mumbai.
+        hints:
+          - "`body, max_age = self.origin.fetch(path)`"
+          - "`self.copies[path] = (body, now + max_age)`. Keep the moment when it gets too old, not the number of seconds."
+        tests: [test_second_customer_is_a_hit, test_each_photo_has_its_own_copy]
+      - id: too-old
+        title: Copies get old
+        body: |
+          A copy may only be used **before** its time is up. After that, fetch it again.
+
+          And a `max_age` of 0 means "never keep this", for example for a customer's cart. Every request must go to Mumbai.
+        hints:
+          - "`if path in self.copies and now < self.copies[path][1]:`"
+          - "With `<`, a `max_age` of 0 works by itself. Do you see why?"
+        tests: [test_old_copies_are_fetched_again, test_never_keep_a_cart]
+    watch:
+      picture: { kind: calls, caller: phone }
+      cases:
+        - label: Three customers, one of them late
+          run: |
+            edge = EdgeCache(Origin(max_age=60))
+            edge.get("/biryani.jpg", 0)
+            edge.get("/biryani.jpg", 30)
+            edge.get("/biryani.jpg", 90)
+    words:
+      - { term: CDN, meaning: "Servers in many cities that keep copies of your files, close to your users." }
+      - { term: Origin, meaning: "Your own server, where the real file is." }
+      - { term: Hit and miss, meaning: "A hit is answered from the copy. A miss has to go to the origin." }
+    after: |
+      That's a CDN in ten lines. Nobody copies files to Kolkata in advance. The **first** customer there waits, and everyone after that gets the copy.
+
+      What it buys: a round trip from Kolkata to Mumbai takes about 60 ms, and to a server in Kolkata about 12 ms. A new connection needs three round trips before the first byte. So that's 180 ms against 36.
+
+  - id: how-long
+    kind: settings
+    title: How long may a copy stay?
+    goal: Take the load off Mumbai, and still show a new photo within minutes.
+    settings:
+      controls:
+        - id: max_age
+          label: A copy may stay for
+          options: [[60, "1 minute"], [300, "5 minutes"], [86400, "1 day"], [31536000, "1 year"]]
+          start: 300
+        - id: name
+          label: When a restaurant changes a photo
+          options: [[same, "The file keeps its name"], [new, "The new photo gets a new name"]]
+          start: same
+        - id: shield
+          label: When an edge has no copy, it asks
+          options: [["no", "Mumbai directly"], ["yes", "One shared cache first (a shield)"]]
+          start: "no"
+      predict:
+        question: "Every copy may stay for a year, and a restaurant puts a new photo into the same file. What do customers in Kolkata see?"
+        options:
+          - text: "The new photo, because the file in Mumbai changed"
+            why: "The edge doesn't know that it changed. You told it that its copy is good for a year, so it doesn't ask."
+          - text: "The old photo, perhaps for a year"
+            correct: true
+            why: "Nobody tells the edge. A long time is only safe if the bytes behind a name never change."
+          - text: "An error, because the two files differ"
+            why: "Nobody compares them. The edge just gives out its copy."
+      goals:
+        - { result: terabytes, atMost: 1, text: "at most 1 TB a day" }
+        - { result: stale, atMost: 2, text: "within 2 minutes" }
+        - { result: rush, atMost: 100, text: "at most 100" }
+      done: "Mumbai is quiet, and new photos appear in a minute. The trick was not the right number of seconds. It was the name."
+      field: "Explain it as you would in an interview: how long do copies stay, and how does a new photo get out?"
+      example: |
+        Photos never change behind their name. A new photo gets a new name, with a hash in it, so copies can stay for a year. The menu tells the app which name to load, and the menu itself is kept for only one minute. So a new photo shows up within about a minute. In front of Mumbai there's one shared cache, so a photo that is new for 40 cities is fetched once and not 40 times.
+
+  - id: move-house
+    kind: settings
+    title: When the address changes
+    goal: Choose how long the world may remember your address, before you need to move.
+    settings:
+      controls:
+        - id: ttl
+          label: The address may be remembered for
+          options: [[10, "10 seconds"], [60, "1 minute"], [300, "5 minutes"], [3600, "1 hour"], [86400, "1 day"]]
+          start: 3600
+        - id: change
+          label: Who changes the address in an outage?
+          options: [[120, "An engineer, in about 2 minutes"], [30, "A health check, in about 30 seconds"]]
+          start: 120
+      predict:
+        question: "Mumbai is down. An engineer changes the address to Hyderabad after 2 minutes. Phones may remember the old one for an hour. When does the last customer get through?"
+        options:
+          - text: "After 2 minutes"
+            why: "That's when the record changed. But phones and networks still remember the old answer and don't ask again."
+          - text: "After about an hour"
+            correct: true
+            why: "Someone looked the address up just before the change, and keeps it for the full hour."
+      goals:
+        - { result: outage, atMost: 300, text: "at most 5 minutes" }
+        - { result: lookups, atMost: 5, text: "at most 5" }
+      done: "One minute it is. It's a promise you can't take back, so choose it before the outage."
+      field: "Why not 10 seconds, and why not a day?"
+      example: |
+        The remembering time is a promise I can't take back early. In the worst case, a customer waits for the time it takes to change the record plus one full TTL. With one minute that's about three minutes. With ten seconds it would be faster, but every phone would ask again and again, and some networks ignore such short times anyway. For a planned move I'd lower it a day before and raise it afterwards.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "Our app is fast in Mumbai, but customers in Kolkata say that menus take forever. The servers are fine. What would you do?"
+      minutes: 2
+      points:
+        - "I asked, or said, what is slow: the distance, and how many round trips there are."
+        - "I put photos on a CDN, close to the customers."
+        - "I said how long copies stay, and how a changed photo gets out."
+        - "I said what must never be cached for everybody, such as a cart."
+        - "I said what still goes to Mumbai, and how to make that better."
+        - "I used at least one number: milliseconds, terabytes, or a hit rate."
+        - "I named one thing that can go wrong, such as old copies or a rush on the origin."
+      example: |
+        The servers are fine, so it's probably the distance. Kolkata to Mumbai is about 60 ms for a round trip, and a new connection needs three before the first byte. A menu has 20 photos on the first screen.
+
+        So I'd put the photos on a CDN. Then they come from Kolkata, at about 12 ms. Photos get a new name whenever they change, so copies can stay for a year. The menu holds the names and is kept for a minute, so a new photo shows up within about a minute.
+
+        That also takes the load off Mumbai. Photos are about 12 terabytes a day, and with a 95% hit rate Mumbai serves less than one. An extra shared cache in front of Mumbai stops 40 cities from fetching the same new photo at once.
+
+        Carts and orders are personal, so they're never kept at the edge. Those requests still go to Mumbai, but the secure connection can start at the edge, which saves round trips.
+
+        I'd measure again from a phone in Kolkata, and not from our office.
+
+examples:
+  - id: corner-shop
+    title: A corner shop and its supplier
+    picture: { kind: calls, caller: customer }
+    code: |
+      class Supplier:
+          def order(self, item):
+              return "a box of " + item
+
+      class Shop:
+          def __init__(self, supplier):
+              self.supplier = supplier
+              self.shelf = {}
+
+          def buy(self, item):
+              if item in self.shelf:
+                  return "from the shelf"
+              self.shelf[item] = self.supplier.order(item)
+              return "it took three days"
+    run: |
+      shop = Shop(Supplier())
+      shop.buy("saffron")
+      shop.buy("saffron")
+    says:
+      "def buy(self, item)": "A customer asks for something."
+      'return "it took three days"': "The first customer had to wait. But now there's a box on the shelf."
+      'return "from the shelf"': "The second customer takes it off the shelf. Nobody called the supplier."
+      "def order(self, item)": "**Not on the shelf.** The shop has to order it, and this customer waits."
