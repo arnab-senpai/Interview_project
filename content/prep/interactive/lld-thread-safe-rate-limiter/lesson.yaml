@@ -1,0 +1,149 @@
+# Interactive version of the rate limiter guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-thread-safe-rate-limiter
+minutes: 60
+skip: "Already know token buckets and one lock per key? Go straight to the last step, solve it without help, and come back only for what you missed."
+
+steps:
+  - id: the-bucket
+    kind: code
+    title: A bucket for one client
+    goal: Allow a short rush, and limit what comes after it.
+    tasks:
+      - id: take
+        title: Take a token
+        body: |
+          Finish `try_take(now)`:
+
+          1. Since `self.last`, `now - self.last` seconds have passed. For each of them there are `self.per_second` new tokens, but never more than `self.size` in total.
+          2. Remember `now` in `self.last`.
+          3. If there's at least one whole token, take it and return `True`. If not, return `False`.
+        hints:
+          - "`min(self.size, self.tokens + passed * self.per_second)`"
+          - "Don't round. Half a token stays for the next time."
+        tests: [test_ten_at_once, test_then_five_a_second, test_never_more_than_full]
+      - id: older-time
+        title: The time that came too late
+        body: |
+          A thread looks at the clock at second 4. Then another thread gets ahead of it and is done with second 5. Now the first one comes, with `now = 4`.
+
+          `4 - 5` is minus one, and your bucket **loses** tokens. Make sure that this can't happen: no time has passed then, and `self.last` never goes back.
+        hints:
+          - "`passed = max(0, now - self.last)`"
+          - "`self.last = max(self.last, now)`"
+        tests: [test_a_late_thread]
+      - id: how-long
+        title: When may I come back?
+        body: |
+          A friendly server tells you when it makes sense to try again. Finish `wait_for(now)`: how many seconds until there's **one** token? 0 if there is one now. It must not change the bucket.
+        hints:
+          - "What's missing is `1 - tokens`. Divide it by `self.per_second`."
+          - "You need the refill twice now. Put it into a method of its own that only calculates and changes nothing."
+        tests: [test_come_back_later, test_asking_changes_nothing]
+    watch:
+      picture: { kind: calls, caller: server }
+      cases:
+        - label: Room for two, one a second
+          run: |
+            bucket = Bucket(2, 1, 0)
+            for second in (0, 0, 0, 1, 1.5, 2):
+                bucket.try_take(second)
+    words:
+      - { term: Token bucket, meaning: "Tokens come in at a steady rate, and each request takes one. The size is the rush you allow." }
+      - { term: Monotonic clock, meaning: "A clock that never goes back. In Python it's time.monotonic()." }
+    after: |
+      Two numbers for two questions: the size says how much **at once**, and the rate says how much **in the long run**.
+
+      Say in the interview which clock you'd use. The normal one is sometimes corrected, and then it jumps. For "how much time has passed", take the one that only goes forward.
+
+  - id: one-for-each
+    kind: code
+    title: A bucket for each client
+    goal: Be exact with many threads, and let nobody wait for a stranger.
+    tasks:
+      - id: each-client
+        title: Get it, or make it
+        body: |
+          Finish `allow(name, now)`:
+
+          1. Get the client's bucket from `self.clients`. If there's none, make `Bucket(self.size, self.per_second, now)` and put it there.
+          2. Take a token, and return the answer. Hold the **bucket's own** lock for that: `with bucket.lock:`.
+        hints:
+          - "`bucket = self.clients.get(name)`, and then `if bucket is None:`"
+          - "`with bucket.lock: return bucket.try_take(now)`"
+        tests: [test_each_client_has_a_bucket, test_the_same_bucket_again, test_under_its_own_lock]
+      - id: first-two
+        title: Two first requests
+        body: |
+          A new client sends two requests at the same moment. Both get `None`. Only one of them may make the bucket.
+
+          Hold `self.lock` when you add one, and **look again** as soon as you have it: perhaps somebody was faster. But clients who already have a bucket must not need this lock.
+        hints:
+          - "`if bucket is None:` then `with self.lock:` and inside it `self.clients.get(name)` once more."
+          - "Only if it's still `None`, make a new one."
+        tests: [test_two_first_requests, test_known_clients_do_not_wait]
+      - id: forget
+        title: "Change request: the list only grows"
+        body: |
+          After a year there are millions of buckets, most of them from clients who never came back.
+
+          A full bucket is worth nothing: if you throw it away and the client comes back, they get a new one that's just as full. Finish `forget_idle(now)`: remove every bucket for which `bucket.is_full(now)` is true. Hold `self.lock`, and for each bucket its own.
+        hints:
+          - "`for name in self.clients.names():` gives you a copy of the list, so you can remove while you go through it."
+          - "Always in the same order: first the limiter's lock, then the bucket's."
+        tests: [test_forget_full_buckets, test_nobody_wins_anything]
+    watch:
+      picture: { kind: calls, caller: threads }
+      cases:
+        - label: Two first requests
+          run: |
+            limiter = Limiter(1, 1)
+            another_request(limiter, "asha", 0, [])
+            limiter.allow("asha", 0)
+    after: |
+      Look, lock, **look again**: you'll need this whenever something is made only once. In Java, `ConcurrentHashMap.computeIfAbsent` does it for you.
+
+      If you look very closely, there's still a tiny gap: `forget_idle` could remove a bucket that another thread has just fetched. Then this one token is taken from a bucket that nobody sees any more. The client gets in once too often, after a long silence. Say it, and say that you accept it, or how you'd close it: mark a removed bucket as dead, and whoever finds a dead one fetches again.
+
+      **"And with ten servers?"** Then a lock in one program doesn't help. The buckets move into a shared store such as Redis, and refilling and taking become one step there.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: Another limiter, with other rules, and without help.
+    minutes: 25
+    plan: "Before you code, say it in three or four sentences: what do you remember for each user, when does something stop counting, and in which order do you ask your questions?"
+    after: |
+      **One good way to say it:** "For each user I keep the times of the recent wrong tries, and until when the account is locked. The first question is always whether it's locked. Then a right password deletes everything. A wrong one throws out the old times, adds its own, and locks if there are enough. The time comes from outside, so I can test ten minutes without waiting. With many threads I'd take one lock for each user, because all three steps belong together."
+
+      Why times here, and not a bucket? Because the rule says "three within ten minutes", and that's exact. The list never has more than three entries, so it costs nothing. For "1,000 a minute" you'd take the bucket.
+
+      One thought for the interviewer: whoever knows your name can lock you out on purpose. That's why real systems also look at where the tries come from.
+
+examples:
+  - id: free-samples
+    title: Two free samples a day
+    picture: { kind: calls, caller: visitor }
+    code: |
+      class Stall:
+          def __init__(self):
+              self.day = 0
+              self.given = 0
+
+          def sample(self, day, clock):
+              if day != self.day:
+                  self.day = day
+                  self.given = 0
+              if self.given == 2:
+                  return "enough for today"
+              self.given = self.given + 1
+              return "here you are"
+    run: |
+      stall = Stall()
+      stall.sample(1, "23:58")
+      stall.sample(1, "23:59")
+      stall.sample(1, "23:59")
+      stall.sample(2, "00:00")
+      stall.sample(2, "00:01")
+    says:
+      "return \"enough for today\"": "Two today, so that's it. The rule works."
+      "return \"here you are\"": "The stall counts for each day. At midnight it forgets everything."

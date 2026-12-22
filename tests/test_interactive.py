@@ -222,3 +222,12 @@ def test_a_trie_is_drawn_by_its_letters():
     d = next(k for k, r in enumerate(rows) if r[0] == "d")
     assert rows[0][2:] == [d] and [rows[k][0] for k in rows[d][2:]] == ["da", "do"]
     assert any(s["vars"].get("node") == "dos" for s in steps), "a node is named after its letters"
+
+
+def test_an_object_can_say_how_it_is_shown():
+    from backend.app.content import replay
+
+    class Hold:
+        shown = property(lambda self: "asha (paid)")
+
+    assert replay._plain({"C1": Hold(), "C2": object()}) == {"C1": "asha (paid)", "C2": "object"}

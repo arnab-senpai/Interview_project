@@ -1,0 +1,209 @@
+# Interactive version of the concurrency guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-concurrency
+minutes: 65
+skip: "Already know races, lock order and bounded queues? Go straight to the last step, solve it without help, and come back only for what you missed."
+
+steps:
+  - id: the-lost-car
+    kind: code
+    title: The car that nobody counted
+    goal: Count every car, even if two come at the same moment.
+    tasks:
+      - id: lock-it
+        title: Read and write in one go
+        body: |
+          Use `self.lock` in `Counter.car_entered`, so that no other gate can come between reading and writing.
+        hints:
+          - "`with self.lock:` and both lines under it. If only the writing is inside, the old number was already read outside."
+        tests: [test_one_gate, test_two_gates, test_the_lock_opens_again]
+      - id: own-tally
+        title: Or don't share at all
+        body: |
+          The safest way to share something is **not to share it**. In `Tallies`, every gate has a `Number` of its own, and nobody else writes to it. So no lock is needed.
+
+          1. In `__init__`, make a `Number()` for each gate in `self.numbers`.
+          2. `car_entered(gate)` adds 1 to this gate's number.
+          3. `total()` adds them all up.
+        hints:
+          - "`self.numbers = {gate: Number() for gate in gates}`"
+          - "`mine = self.numbers[gate]`, and then `mine.write(mine.read() + 1)`."
+        tests: [test_every_gate_counts_alone, test_the_sum]
+    watch:
+      picture: { kind: calls, caller: gates }
+      cases:
+        - label: Two cars at the same moment
+          run: |
+            number = Number(41)
+            counter = Counter(number)
+            one_more_car(counter, number)
+            counter.car_entered()
+    words:
+      - { term: Thread, meaning: "One line of work in your program. Several can run at the same time and see the same data." }
+      - { term: Race condition, meaning: "The result depends on who is faster." }
+      - { term: Critical section, meaning: "The lines that nobody may interrupt." }
+    after: |
+      In the replay, `__enter__` is the lock closing, and `__exit__` is the lock opening. Look at where the second car's `read` comes. Without the lock it's between the first car's `read` and `write`. With it, the second car comes only after `__exit__`.
+
+      "Doesn't Python do that by itself, with the GIL?" No. The GIL protects Python's own insides. Between your `read` and your `write`, another thread can still get its turn.
+
+      Ask in this order: **Do I have to share it?** If not, each one gets their own. If it's a single number, many languages have a ready-made one that counts safely, such as `AtomicLong` in Java. And for everything else there's the lock.
+
+  - id: two-wallets
+    kind: code
+    title: Two locks, and nothing moves
+    goal: Move money between two wallets without anyone waiting forever.
+    tasks:
+      - id: both-locks
+        title: Lock both wallets
+        body: |
+          `transfer` looks at the balance and changes two wallets. All of that belongs together.
+
+          Take both locks, `source.lock` and `target.lock`, **before** you look at the balance. Then the rest stays as it is.
+        hints:
+          - "Two `with` blocks, one inside the other."
+          - "The `return False` can stay inside. `with` opens the locks in any case."
+        tests: [test_money_moves, test_not_enough]
+      - id: same-order
+        title: Always in the same order
+        body: |
+          Now make sure that nobody waits forever: lock the wallet with the **smaller number** first, whichever way the money goes.
+
+          And one more trap: if `source` and `target` are the same wallet, you'd wait for yourself. Then there's nothing to move. Return whether there's enough money in it.
+        hints:
+          - "`first, second = sorted((source, target), key=lambda w: w.number)`"
+          - "`if source is target: return source.balance >= amount`, before the first lock."
+        tests: [test_there_and_back, test_to_yourself]
+    words:
+      - { term: Deadlock, meaning: "Each has something that the other one needs, and nobody lets go." }
+    after: |
+      A deadlock needs a **circle**: A waits for B, and B waits for A. If all of them lock in the same order, there can't be a circle.
+
+      Any fixed order will do: a number, a name, a place in a list. Only **one** thing matters, that everyone keeps to it.
+
+      Is there another way? You can take the second lock with a time limit, let go of everything if it doesn't work, and try again a moment later. That's useful if you don't know beforehand which locks you'll need. But the fixed order is simpler, so say that first.
+
+  - id: the-printer
+    kind: code
+    title: The printer is jammed
+    goal: Hand work to somebody slower, without waiting and without an endless pile.
+    tasks:
+      - id: queue
+        title: A queue with a limit
+        body: |
+          Finish `ReceiptQueue`:
+
+          - `offer(receipt)` adds it at the end and returns `True`. If there are already `self.limit` receipts, it returns `False` and changes nothing.
+          - `take()` removes the oldest and returns it. If there's none, it returns `None`.
+
+          Many gates call `offer` at the same time. So both methods look **and** change while they hold `self.lock`.
+        hints:
+          - "In both: `with self.lock:` first, and everything else under it."
+          - "`self.receipts.pop(0)` takes out the oldest."
+        tests: [test_first_in_first_out, test_full, test_looking_and_changing_together]
+      - id: no-room
+        title: And if it's full?
+        body: |
+          Finish `Gate.car_left(receipt)`. Offer the receipt to the queue. If there's no room, send it with `self.sms.send(receipt)`. The car gets away in both cases.
+        hints:
+          - "`if self.queue.offer(receipt): return` and after it the SMS."
+        tests: [test_nothing_is_lost, test_sms_without_the_lock]
+    watch:
+      picture: { kind: calls, caller: cars }
+      cases:
+        - label: Room for one receipt
+          run: |
+            queue = ReceiptQueue(1)
+            gate = Gate(queue, Sms())
+            gate.car_left("KA-01")
+            gate.car_left("KA-02")
+            queue.take()
+    words:
+      - { term: Producer and consumer, meaning: "One makes work, the other does it, and a queue stands between them." }
+      - { term: Backpressure, meaning: "The full queue tells the producer: slow down, or do something else." }
+      - { term: Thread pool, meaning: "A fixed number of workers with a queue in front of them, instead of a new thread for each job." }
+    after: |
+      What to do when it's full is a decision, and it's worth saying aloud: wait, refuse, or take another way. For a gate, waiting would be the worst.
+
+      **The follow-up in interviews:** "And if `take` should *wait* until something comes?" Then the thread sleeps, and `offer` wakes it up. In Python that's a `Condition`. One trap comes with it: after waking up, check **again**, with `while not self.receipts:` and not with `if`. Another worker may have been faster.
+
+      And how do you stop the printer in the evening? Put a special receipt into the queue that means "go home".
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A small design that many people use at once, without help.
+    minutes: 30
+    plan: "Before you code, say it in three or four sentences: what do they share, which steps belong together, what happens when it's full, and what must not happen while the lock is closed?"
+    after: |
+      **One good way to say it:** "The free boats, the boats that are out and the people waiting belong together, so one lock protects all three. Looking for a boat and taking it is one step under the lock. If a boat comes back and somebody waits, it goes straight to them. If it became free first, somebody else could snatch it. The waiting list has a limit. And I tell people after the lock is open again, because the network is slow."
+
+      In a real interview, somebody may now ask: "And if Ravi doesn't come to fetch the boat?" Then you need a time limit. That's exactly what the cinema lesson is about.
+
+examples:
+  - id: whiteboard
+    title: Who counted the guests?
+    picture: { kind: calls, caller: party }
+    code: |
+      class Whiteboard:
+          def __init__(self, guests):
+              self.guests = guests
+
+          def look(self):
+              return self.guests
+
+          def wipe_and_write(self, number):
+              self.guests = number
+
+      class Helper:
+          def __init__(self, board):
+              self.board = board
+              self.in_mind = None
+
+          def look(self):
+              self.in_mind = self.board.look()
+
+          def write(self):
+              self.board.wipe_and_write(self.in_mind + 1)
+    run: |
+      board = Whiteboard(41)
+      meena = Helper(board)
+      anil = Helper(board)
+      meena.look()
+      anil.look()
+      meena.write()
+      anil.write()
+    says:
+      "self.in_mind = self.board.look()": "Now the number is in somebody's head. It can be old by the time they write."
+      "self.guests = number": "**Two guests came, and the board went up by one.** Anil wrote what was right a moment ago."
+  - id: order-rail
+    title: The rail with three clips
+    picture: { kind: calls, caller: guests }
+    code: |
+      class Rail:
+          def __init__(self):
+              self.orders = []
+
+          def clip(self, order):
+              if len(self.orders) == 3:
+                  return "full"
+              self.orders.append(order)
+              return "clipped"
+
+      class Waiter:
+          def __init__(self, rail):
+              self.rail = rail
+
+          def order(self, dish):
+              if self.rail.clip(dish) == "full":
+                  return "sorry, 20 minutes"
+              return "coming"
+    run: |
+      waiter = Waiter(Rail())
+      waiter.order("dosa")
+      waiter.order("idli")
+      waiter.order("vada")
+      waiter.order("puri")
+    says:
+      "return \"clipped\"": "The waiter doesn't wait for the cook. They clip the order on and go back to the guests."
+      "return \"full\"": "No clip is free. The cook can't keep up, and **now the waiter knows it**."
+      "return \"sorry, 20 minutes\"": "That's not nice, but it's honest, and nothing piles up."

@@ -1,0 +1,161 @@
+# Interactive version of the movie booking guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-movie-booking
+minutes: 70
+skip: "Already solved this one in an interview? Go straight to the last step, design it without help, and come back only for what you missed."
+
+steps:
+  - id: hold-the-seats
+    kind: code
+    title: Hold first, then pay
+    goal: Keep the seats for somebody while they pay, all of them or none.
+    tasks:
+      - id: all-or-nothing
+        title: All four seats, or none
+        body: |
+          `hold` in the editor takes one seat after the other. If the third is gone, the first two are already taken, and nobody can sit there.
+
+          1. Change it: first look at **all** seats, and take them only if all are free.
+          2. Remember the hold in `self.holds` under its number.
+        hints:
+          - "Two loops instead of one: the first only looks and raises `SeatTaken`, and the second only takes."
+          - "`self.holds[hold.number] = hold`"
+        tests: [test_hold_two, test_all_or_nothing]
+      - id: confirm
+        title: The money is there, or it isn't
+        body: |
+          Finish `confirm(number, paid)`:
+
+          1. Take the hold out of `self.holds`. If it isn't there, raise a `ValueError`. So a second answer from the payment company does nothing.
+          2. If `paid` is `True`, set `hold.paid` to `True`.
+          3. If not, its seats are free again.
+        hints:
+          - "`hold = self.holds.pop(number, None)`"
+          - "`for name in hold.seats: self.seats[name] = None`"
+        tests: [test_paid, test_not_paid, test_confirm_works_once]
+    watch:
+      picture: { kind: calls, caller: app }
+      cases:
+        - label: Two friends, and one seat too few
+          run: |
+            show = Show(["C1", "C2", "C3"])
+            number = show.hold("ravi", ["C3"])
+            try:
+                show.hold("asha", ["C2", "C3"])
+            except SeatTaken:
+                pass
+            show.confirm(number, True)
+    after: |
+      "Look at all, then take all" is a small pattern of its own. You need it whenever half a result is worse than none.
+
+      What did you leave out? There's no class `Movie`, no `Screen`, no `Row`. They have no rules in this task. And the price is a function that somebody hands you. Say so, and go on to what's difficult.
+
+  - id: ten-minutes
+    kind: code
+    title: Ten minutes, without a timer
+    goal: Free the seats of people who never come back.
+    tasks:
+      - id: expired
+        title: Does this hold still count?
+        body: |
+          Change `is_free(name, now)`. A seat is free if nobody has it, **or** if its hold isn't paid and is over. It's over from second `hold.until` on.
+
+          Nothing else in `hold` has to change.
+        hints:
+          - "`hold = self.seats[name]`, and then two reasons with `or` between them."
+          - "`not hold.paid and hold.until <= now`"
+        tests: [test_free_again_after_ten_minutes, test_paid_seats_stay]
+      - id: too-late
+        title: Paid too late
+        body: |
+          Asha pays after eleven minutes. Perhaps Ravi has her seats by now. So `confirm` has to look at the time, too: if the hold is over, raise `SeatTaken` and **touch no seat**.
+        hints:
+          - "Right after the `if hold is None`: `if hold.until <= now: raise SeatTaken(...)`."
+        tests: [test_paid_too_late, test_the_next_one_keeps_the_seat]
+    after: |
+      No timer, no clean-up job, and still nobody can block a seat for longer than ten minutes. This is called **lazy expiry**. You've seen it in the bucket that fills up only when somebody asks, and in the CDN's copies.
+
+      Asha has paid and gets no seats. What now? That's a question for the business, and you should ask it: give the money back, or give her the seats if they happen to be still free. Only one thing is impossible: selling them twice.
+
+  - id: two-at-once
+    kind: code
+    title: Friday evening
+    goal: Many people at once, and nobody waits for somebody else's payment.
+    tasks:
+      - id: lock-both
+        title: Lock the two short steps
+        body: |
+          Hold `self.lock` while you call `self.seats.hold`, and again while you call `self.seats.confirm`.
+
+          And return the truth: `False` if a seat was taken (`SeatTaken`) or the bank said no, and `True` if it's booked.
+        hints:
+          - "`try:` around everything, and `except SeatTaken: return False`."
+          - "At the end, `return paid`."
+        tests: [test_hold_and_confirm_locked, test_booked_or_not, test_card_refused]
+      - id: pay-outside
+        title: Pay outside
+        body: |
+          `self.bank.pay(user)` takes three minutes. Make sure that the lock is **open** during that time. The seats are safe all the same, because they're held.
+        hints:
+          - "Two separate `with self.lock:` blocks, and the payment between them."
+        tests: [test_nobody_waits_for_the_bank]
+    watch:
+      picture: { kind: calls, caller: app }
+      cases:
+        - label: Asha books two seats
+          run: |
+            clock = Clock()
+            show = Show(Seats(["C3", "C4", "C5"]), Bank(clock), clock)
+            show.book("asha", ["C3", "C4"])
+    after: |
+      The sentence for the interview: "**I hold the lock for microseconds, and the seats for minutes.** The lock protects the step, and the hold protects the customer."
+
+      **The follow-up is certain:** "And with ten servers?" Each server has a lock of its own, so they don't see each other. Then the database has to do it, with one update: "set these seats to held, but only if they're free or their hold is over". If it changed four rows, you have all four. If it changed three, undo it.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: The same kind of problem in another place, without help.
+    minutes: 35
+    plan: "Before you code, say it in three or four sentences: what can be taken, for how long, what must never be left half done, and what happens when somebody comes too late?"
+    after: |
+      **One good way to say it:** "What can be taken is one court for one hour. A booking has several of them, all on the same court, all or nothing. It counts if it's paid or if its time isn't over yet, and that's one small method that everybody asks. I look through the courts in their order and take the first on which all hours are free. When somebody cancels, I check that the hours are really still theirs. With many threads, one lock for the club would be enough, and the payment stays outside."
+
+      Cinema seats, tennis courts, hotel rooms, train tickets, doctor's appointments: it's always the same question. **What** is taken, for **how long**, and **who** decides when two want it?
+
+examples:
+  - id: book-pile
+    title: Books for the holidays
+    picture: { kind: calls, caller: library }
+    code: |
+      class Shelf:
+          def __init__(self, *books):
+              self.books = list(books)
+
+          def has(self, book):
+              return book in self.books
+
+          def take(self, book):
+              self.books.remove(book)
+
+      class Reader:
+          def __init__(self, shelf):
+              self.shelf = shelf
+              self.bag = []
+
+          def borrow(self, wanted):
+              for book in wanted:
+                  if not self.shelf.has(book):
+                      return "none of them"
+              for book in wanted:
+                  self.shelf.take(book)
+                  self.bag.append(book)
+              return "all of them"
+    run: |
+      shelf = Shelf("part 1", "part 2", "atlas")
+      asha = Reader(shelf)
+      asha.borrow(["part 1", "part 2", "part 3"])
+      asha.borrow(["part 1", "part 2"])
+    says:
+      "return book in self.books": "First only look. Nothing leaves the shelf yet."
+      "return \"none of them\"": "Part 3 is out. The other two are still on the shelf, and somebody else can have them."
+      "self.books.remove(book)": "All are there. Only now are they taken."
