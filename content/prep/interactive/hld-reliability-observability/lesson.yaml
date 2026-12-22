@@ -1,0 +1,116 @@
+# Interactive version of the reliability guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-reliability-observability
+minutes: 50
+skip: "Already know error budgets and what should wake somebody up? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: how-reliable
+    kind: settings
+    title: 43 minutes a month
+    goal: Keep the promise of 99.9 percent without paying for more than you need.
+    settings:
+      controls:
+        - id: servers
+          label: Each service runs on
+          options: [[1, "1 server"], [2, "2 servers"], [4, "4 servers"]]
+          start: 1
+        - id: tips
+          label: If the service for tips doesn't answer
+          options: [[wait, "the page waits, and then shows an error"], [skip, "the page opens without tips after 200 ms"]]
+          start: wait
+        - id: pay
+          label: Payments go
+          options: [[one, "through one company"], [two, "through a second one if the first is down"]]
+          start: one
+        - id: release
+          label: New versions go
+          options: [[all, "to all servers at once"], [few, "to a few servers first, and back by themselves if errors rise"]]
+          start: all
+      predict:
+        question: "To place an order, five services have to work, one after the other. Each one works 99.9 percent of the time. How often does ordering work?"
+        options:
+          - text: "99.9 percent, as each of them does"
+            why: "Only if they all failed at the same moment. But each one has its own bad minutes."
+          - text: "About 99.5 percent"
+            correct: true
+            why: "The bad minutes add up: five times 43 minutes are more than three and a half hours a month."
+          - text: "99.99 percent, because there are several"
+            why: "More servers for the **same** job help. More services that are **all** needed hurt."
+      goals:
+        - { result: down, atMost: 43, text: "at most 43 minutes" }
+        - { result: cost, atMost: 260000, text: "at most Rs 2.6 lakh" }
+      done: "You didn't get there with the most servers. You asked what's really needed for an order, and took away the rest."
+      field: "Why did two more servers for each service help so little in the end?"
+      example: |
+        Two servers for the same job rarely break at the same moment, so the second one takes away almost all of that part. The third and fourth have hardly anything left to do. What was left didn't come from broken machines. It came from us, with bad versions on all servers at once, and from others, like the payment company. More servers don't help against either: they all get the same bad version, and they all call the same company.
+
+  - id: who-wakes-up
+    kind: code
+    title: What wakes somebody up?
+    goal: Ring when customers suffer, and stay quiet when they don't.
+    tasks:
+      - id: burn
+        title: How fast is the budget burning?
+        body: |
+          `self.minutes` holds a pair `(requests, errors)` for each minute, the newest last. `self.allowed` is the share that may go wrong, for example `0.001` for 99.9 percent.
+
+          Finish `burn(last)`: take the last `last` minutes together, work out the share of errors, and divide it by `self.allowed`. **1** means: just as fast as allowed. **10** means: ten times too fast.
+
+          With no requests at all, it's 0.
+        hints:
+          - "`part = self.minutes[-last:]`"
+          - "Add up all requests and all errors first, and divide only then."
+        tests: [test_burn, test_quiet_minutes]
+      - id: ring
+        title: When does it ring?
+        body: |
+          Finish `rings()`. It returns `True` only if **both** are true:
+
+          - Over the last 60 minutes, the budget is burning at least **10** times too fast. So it's serious.
+          - Over the last 5 minutes, too. So it's **still** going on.
+        hints:
+          - "`return self.burn(60) >= 10 and self.burn(5) >= 10`"
+        tests: [test_short_hiccup, test_real_trouble, test_over_already, test_small_but_long]
+    watch:
+      picture: { kind: calls, caller: clock }
+      cases:
+        - label: Two bad minutes out of five
+          run: |
+            alarm = Alarm(0.001)
+            for minute in range(3):
+                alarm.minute(1000, 0)
+            for minute in range(2):
+                alarm.minute(1000, 40)
+            alarm.rings()
+    words:
+      - { term: SLO, meaning: "The promise that you make to yourself, as a number: 99.9 percent of orders work, counted over a month." }
+      - { term: Error budget, meaning: "What may go wrong without breaking the promise. With 99.9 percent, that's 0.1 percent, or 43 minutes a month." }
+      - { term: Burn rate, meaning: "How fast the budget is being used up. At 10, a month's budget is gone in three days." }
+    after: |
+      Look at what this alarm does **not** know: how busy the processors are, how full the disk is, how many servers are running. If one server dies and nobody notices, nobody has to get up for it.
+
+      **Wake people up for what customers feel**, and put the causes on a dashboard for the person who's just been woken. Four numbers for each service belong there: how long it takes, how much comes in, how much fails, and how full it is. Google calls them the four golden signals.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "It's 8 p.m., and orders are failing. How do you find out, and what have you built so that it doesn't get worse?"
+      minutes: 2
+      points:
+        - "I named a goal as a number, and what it's counted on."
+        - "I said what rings, and that it's something customers feel."
+        - "I gave each call to another service a time limit, with a value."
+        - "I said who may try again, how often, and with what pause."
+        - "I said what is left out first when a part fails."
+        - "I said what we do when too much comes in."
+        - "I said how somebody finds the cause."
+      example: |
+        Our goal is that 99.9 percent of orders work, counted over a month. That's 43 bad minutes. An alarm rings when we use them up ten times too fast, over the last hour and also over the last five minutes. So it rings after a few minutes of real trouble, and not for every hiccup.
+
+        So that it doesn't get worse, every call to another service has a time limit. If the payment company normally answers in 300 milliseconds, we wait one second and not thirty. We try once more after a short random pause, only at one place in the chain, and only because each payment has a key, so nobody pays twice. If half of the calls fail, we stop calling for 15 seconds.
+
+        Some parts may be missing. Without the tips, the page opens all the same. And if more comes in than we can handle, we turn away a few at the door at once, so that the others get through.
+
+        Whoever is woken up looks at four numbers for each service: how long, how much, how many errors, how full. Then they open one failed order. It carries a number through all services, so you see in which one it got stuck. And if there was a new version in the last hour, it goes back first, and we look for the reason after that.

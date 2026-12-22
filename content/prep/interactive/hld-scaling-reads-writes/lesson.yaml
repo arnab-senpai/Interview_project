@@ -1,0 +1,158 @@
+# Interactive version of the guide on scaling reads and writes. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-scaling-reads-writes
+minutes: 45
+skip: "Already know what to try first when a database can't keep up? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: big-evening
+    kind: settings
+    title: The big evening
+    goal: Get through the evening with one database, and show nobody a price that's long out of date.
+    settings:
+      controls:
+        - id: keep
+          label: A copy of the dish page is kept
+          options: [[0, "not at all"], [5, "for 5 seconds"], [600, "for 10 minutes"]]
+          start: 0
+        - id: refill
+          label: When a copy is too old
+          options: [[all, "everybody who comes asks the database"], [one, "one asks, and the others get the old copy for a moment"]]
+          start: all
+        - id: likes
+          label: A like is written
+          options: [[each, "at once"], [gather, "together with the others, once a second per server"]]
+          start: each
+        - id: copies
+          label: Copies of the database for reading
+          options: [[0, "none"], [4, "4"]]
+          start: 0
+      predict:
+        question: "20,000 people a second like the same dish. The database can take 100,000 reads a second. Is that a problem?"
+        options:
+          - text: "No, 20,000 is far less than 100,000"
+            why: "That number is for reads, on many different rows. Here, everybody **writes**, and to the same row."
+          - text: "Yes, because all of them want to change the same row"
+            correct: true
+            why: "Only one can change a row at a time. The others queue up behind it. About 1,000 a second get through."
+      goals:
+        - { result: reads, atMost: 70, text: "at most 70%" }
+        - { result: row, atMost: 70, text: "at most 70%" }
+        - { result: old, atMost: 30, text: "at most 30 s" }
+        - { result: cost, atMost: 0, text: "none" }
+      done: "One database is enough for the whole evening, and it's almost bored."
+      field: "Why did four more copies of the database not help with the likes?"
+      example: |
+        A copy only answers reads. Every write has to go to the leader, and after that to each copy as well. So four copies mean the same writes five times. What helped was fewer writes: each of the 40 servers gathers likes for a second and then writes one line, "plus 500". From 20,000 writes a second, 40 are left. The price is that the number on the page is a second old, and that a second of likes is lost if a server crashes. For likes, that's fine. For orders, I'd never do it.
+
+  - id: gather
+    kind: code
+    title: Gather, and then write once
+    goal: Turn thousands of small writes into a few large ones.
+    tasks:
+      - id: basket
+        title: Into the basket
+        body: |
+          Finish `add(dish, now)`: count the like in `self.waiting`, a dictionary from a dish to a number. **Don't** call `self.save` for each like.
+
+          When there are `self.most` likes in the basket, call `flush(now)`. It hands the whole dictionary to `self.save` once, and then starts with an empty one.
+        hints:
+          - "`self.waiting[dish] = self.waiting.get(dish, 0) + 1`"
+          - "`if sum(self.waiting.values()) >= self.most: self.flush(now)`"
+          - "In `flush`: `batch, self.waiting = self.waiting, {}` and then `self.save(batch)`."
+        tests: [test_one_write_for_many, test_empty_after_writing]
+      - id: clock
+        title: Not too long, either
+        body: |
+          Late at night, only one like comes in an hour. It mustn't wait until the basket is full.
+
+          `tick(now)` is called again and again. If something is in the basket and the last writing was at least `self.seconds` ago, call `flush(now)`. Remember in `self.last` when you last wrote.
+
+          An empty basket is never written.
+        hints:
+          - "`if self.waiting and now - self.last >= self.seconds:`"
+          - "Set `self.last = now` in `flush`, so that it counts for both ways."
+        tests: [test_after_a_second, test_nothing_to_write]
+      - id: failed
+        title: The database doesn't answer
+        body: |
+          If `self.save` raises an `OSError`, the likes must not be gone. Put them back into the basket, and try again with the next `tick` or `add`.
+        hints:
+          - "`except OSError:` and then `self.waiting = batch`. Nothing can have come in between."
+        tests: [test_save_fails]
+    watch:
+      picture: { kind: calls, caller: people }
+      cases:
+        - label: Three likes make one write
+          run: |
+            basket = Basket(Database().save, most=3, seconds=1)
+            basket.add("dosa", 0.0)
+            basket.add("idli", 0.1)
+            basket.add("dosa", 0.2)
+            basket.add("dosa", 0.3)
+            basket.tick(1.3)
+    after: |
+      Two limits, "full" or "too old", and whichever comes first: you'll find this pattern everywhere. Databases write their log that way, Kafka sends messages that way, and the network does it with small packets.
+
+      **What do you pay for it?** If the server crashes, what's in the basket is gone. So always say what it's for. Likes: fine. Orders: never.
+
+      "And if one server has to count **all** likes of a star?" Then split the row: `dosa#1` to `dosa#10`. Each write picks one of them at random, and whoever reads adds up ten numbers.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "Your database can't keep up any more. What do you do, and in what order?"
+      minutes: 2
+      points:
+        - "I first asked if it's the reads or the writes, with a number."
+        - "I started with the cheapest thing, such as a missing index."
+        - "For reads, I named a cache, and how old a copy may be."
+        - "I said what happens when a popular copy runs out."
+        - "I said what copies of the database are good for, and what not."
+        - "For writes, I gathered or put them in a queue before I split anything."
+        - "I named the key by which I'd split, and why."
+      example: |
+        First I'd look at which side it is. A good server does roughly 100,000 simple reads a second, and 10,000 to 20,000 small writes. That's a rough number, and I'd measure it.
+
+        Before anything else, I look at the slowest queries. Often an index is missing, and then the problem is solved after lunch.
+
+        If it's the reads: most people look at the same few dishes. So I put a cache in front, and a copy lives for five seconds. When a popular one runs out, only one request goes to the database, and the others get the old copy for a moment. When a price changes, I delete the copy. For everything that a cache can't do, such as long reports, I add copies of the database. They're a little behind, so whoever has just changed something reads from the leader.
+
+        If it's the writes, copies don't help, because each of them has to write everything as well. First I ask what can wait. That goes into a queue, or is gathered and written together. Only when one machine really isn't enough do I split the data, by customer, because almost every question is about one customer. I'd do that last, because it makes everything else harder.
+
+examples:
+  - id: post-office
+    title: A letter box and a postman
+    picture: { kind: calls, caller: street }
+    code: |
+      class SortingOffice:
+          def __init__(self):
+              self.trips = 0
+              self.letters = 0
+
+          def arrive(self, letters):
+              self.trips += 1
+              self.letters += len(letters)
+
+      class LetterBox:
+          def __init__(self, office):
+              self.office = office
+              self.inside = []
+
+          def post(self, letter):
+              self.inside.append(letter)
+
+          def collect(self):
+              bag, self.inside = self.inside, []
+              self.office.arrive(bag)
+    run: |
+      box = LetterBox(SortingOffice())
+      box.post("to asha")
+      box.post("to ravi")
+      box.post("to meena")
+      box.collect()
+    says:
+      "self.inside.append(letter)": "Posting a letter is quick. Nobody drives to the sorting office for it."
+      "bag, self.inside = self.inside, []": "The postman takes everything that's in it, and leaves an empty box."
+      "self.letters += len(letters)": "Three letters, and one trip."
