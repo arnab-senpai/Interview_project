@@ -646,6 +646,10 @@ export interface CheckOverview {
   title: string;
   summary: string;
   minutes: number;
+  /** A full online assessment, as opposed to a baseline or checkpoint. */
+  assessment: boolean;
+  /** What the learner wanted to do differently after their last assessment. */
+  lastNote: string | null;
   items: Array<{ id: string; kind: CheckItem["kind"]; minutes: number; title: string | null; difficulty: string | null }>;
   task: PrepTask | null;
   runs: CheckRunSummary[];
@@ -675,6 +679,10 @@ export interface CheckRun {
   items: CheckItem[];
   /** What to do with the result; only once it is finished. */
   after: string | null;
+  assessment: boolean;
+  /** Where the time went, once an assessment is finished. */
+  review: string[] | null;
+  note: string | null;
   confidence: PrepConfidence | null;
 }
 
@@ -792,6 +800,8 @@ export const prepApi = {
   checkRun: (id: string) => fetchJson<CheckRun>(`/api/prep/check-runs/${encodeURIComponent(id)}`),
   saveCheckAnswers: (runId: string, answers: Record<string, WrittenAnswer>) =>
     fetchJson<{ saved: boolean }>(`/api/prep/check-runs/${encodeURIComponent(runId)}/answers`, { method: "PUT", body: j({ answers }) }),
+  saveCheckNote: (id: string, note: string) =>
+    fetchJson<{ saved: boolean }>(`/api/prep/check-runs/${id}/note`, { method: "PUT", body: j({ note }) }),
   finishCheck: (runId: string, results: Record<string, PrepResult>, seconds: number) =>
     fetchJson<CheckRun>(`/api/prep/check-runs/${encodeURIComponent(runId)}/finish`, { method: "POST", body: j({ results, seconds }) }),
   scoreRound: (runId: string, roundId: string, body: RoundScores) =>

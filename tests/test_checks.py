@@ -47,13 +47,13 @@ def test_every_check_task_opens_a_page_with_questions() -> None:
 
 def test_a_check_picks_unseen_problems_and_hides_their_pattern(client: TestClient) -> None:
     h, uid = _learner(client, "check-pick")
-    run = _start(client, h, "checkpoint-1")
+    run = _start(client, h, "assessment-1")
     problems = [i["problem"] for i in run["items"]]
     assert len({p["id"] for p in problems}) == 2 and all(p["difficulty"] == "medium" for p in problems)
     assert all(p["patternTitle"] is None and p["primerId"] is None for p in problems)
     planned = set(schedule.for_plan(prep.get_plan(uid)).item_week)
     assert not planned & {p["id"] for p in problems}, "a short plan leaves other problems to pick from"
-    assert _start(client, h, "checkpoint-1")["id"] == run["id"], "coming back keeps the same questions"
+    assert _start(client, h, "assessment-1")["id"] == run["id"], "coming back keeps the same questions"
 
 
 def test_answers_are_kept_and_finishing_logs_the_attempt_and_ticks_the_task(client: TestClient) -> None:
@@ -147,3 +147,47 @@ def test_mixed_problems_hide_their_pattern_until_logged(client: TestClient) -> N
     assert logged["patternTitle"] == title
     days = client.get(f"/api/prep/week?n={found[0]}", headers=h).json()["days"]
     assert [i["patternTitle"] for d in days for i in d["items"] if i.get("id") == found[1]] == [title]
+
+
+# ---------- online assessments ----------
+
+def test_time_review_says_where_the_time_went() -> None:
+    check = get_prep().checks["assessment-2"]  # 15, 35 and 35 minutes
+
+    def review(first: int, second: int, third: int, results: str) -> str:
+        names = {"c": "clean", "f": "failed"}
+        answers = {k: {"seconds": m * 60} for k, m in zip(("first", "second", "third"), (first, second, third))}
+        total = (first + second + third) * 60
+        return " ".join(checks.time_review(check, answers, dict(zip(answers, (names[r] for r in results))), total))
+
+    assert "Question 2 took 65 minutes, and question 3 got 10" in review(15, 65, 10, "cff")
+    assert "Question 3 took 60 minutes and stayed open" in review(10, 18, 60, "ccf")
+    assert "hardly opened question 3" in review(20, 45, 1, "ccf")
+    assert "All solved with 25 minutes left" in review(10, 25, 30, "ccc")
+    assert "5 minutes over" in review(15, 40, 40, "ccc")
+    assert "about as planned" in review(15, 35, 35, "ccc")
+
+
+def test_an_assessment_ends_with_a_review_and_its_note_opens_the_next(client: TestClient) -> None:
+    h, uid = _learner(client, "assessed")
+    assert client.get("/api/prep/checks/assessment-1", headers=h).json()["lastNote"] is None
+    run = _start(client, h, "assessment-1")
+    url = f"/api/prep/check-runs/{run['id']}"
+    assert run["assessment"] and run["review"] is None
+    assert client.put(f"{url}/note", headers=h, json={"note": "too early"}).status_code == 400
+    client.put(f"{url}/answers", headers=h, json={"answers": {"first": {"text": "x", "seconds": 4800}, "second": {"text": "", "seconds": 300}}})
+    done = client.post(f"{url}/finish", headers=h, json={"results": {"first": "clean", "second": "failed"}, "seconds": 5100}).json()
+    assert "Question 1 took 80 minutes, and question 2 got 5" in done["review"][0]
+    assert client.put(f"{url}/note", headers=h, json={"note": " Read both first. "}).status_code == 200
+    assert client.get(url, headers=h).json()["note"] == "Read both first."
+    assert client.get("/api/prep/checks/assessment-3", headers=h).json()["lastNote"] == "Read both first."
+    assert client.get("/api/prep/checks/checkpoint-2", headers=h).json()["lastNote"] is None
+
+
+def test_assessments_have_two_or_three_problems_from_week_four_on() -> None:
+    content = get_prep()
+    sets = [c for c in content.checks.values() if c.assessment]
+    assert len(sets) == 4
+    for c in sets:
+        assert c.minutes == 90 and 2 <= len(c.items) <= 3 and all(i.kind == "problem" for i in c.items)
+        assert content.tasks[content.check_tasks[c.id]][0] >= 4

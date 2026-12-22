@@ -95,7 +95,7 @@ weeks:
       - { id: w5-hld-storage, track: hld, kind: study, title: "Layer 5: storage engines and indexes", minutes: 45, priority: 3, guideId: hld-storage-engines }
       - { id: w5-hld-replication, track: hld, kind: study, title: "Layer 5: replication", minutes: 60, priority: 1, guideId: hld-replication }
       - { id: w5-hld-ratelimiter, track: hld, kind: design, title: "Timed design: rate limiter, 45 minutes", minutes: 60, priority: 1, designId: rate-limiter, topicId: distributed-rate-limiter }
-      - { id: w5-cp1, track: practice, kind: check, title: "Checkpoint 1: two unseen mediums from the patterns so far in 50 minutes, out loud", minutes: 50, priority: 1, checkId: checkpoint-1 }
+      - { id: w5-assessment-1, track: practice, kind: check, title: "Online assessment 1: two unseen mediums, 90 minutes", minutes: 90, priority: 1, checkId: assessment-1 }
   - week: 6
     phase: Core
     focus: Backtracking and tries; LLD problems; partitioning and consistency
@@ -125,7 +125,7 @@ weeks:
     dsaTarget: 12
     tasks:
       - { id: w8-lld-pubsub, track: lld, kind: problem, guideId: lld-pubsub, title: "Pub-sub message queue", minutes: 90, priority: 3, language: java, javaReason: "Producers and consumers on different threads; BlockingQueue and executors are the natural tools." }
-      - { id: w8-lld-snake, track: lld, kind: problem, guideId: lld-snake-ladder, title: "Snake and ladder", minutes: 60, priority: 3 }
+      - { id: w8-assessment-2, track: practice, kind: check, title: "Online assessment 2: an easy one and two mediums, 90 minutes", minutes: 90, priority: 2, checkId: assessment-2 }
       - { id: w8-hld-reliability, track: hld, kind: study, guideId: hld-reliability-observability, title: "Layer 7: reliability and observability", minutes: 60, priority: 3 }
       - { id: w8-hld-patterns-rw, track: hld, kind: study, guideId: hld-scaling-reads-writes, title: "Patterns: scaling reads, scaling writes", minutes: 60, priority: 2 }
       - { id: w8-hld-chat, track: hld, kind: design, title: "Timed design: chat, 45 minutes", minutes: 60, priority: 1, designId: chat, topicId: whatsapp-chat }
@@ -136,7 +136,7 @@ weeks:
     focus: 2-D DP and bits; the last LLD problems; real-time and contention patterns
     dsaTarget: 12
     tasks:
-      - { id: w9-lld-library, track: lld, kind: problem, guideId: lld-atm, title: "Library management or ATM", minutes: 75, priority: 3 }
+      - { id: w9-assessment-3, track: practice, kind: check, title: "Online assessment 3: three mediums, 90 minutes", minutes: 90, priority: 2, checkId: assessment-3 }
       - { id: w9-lld-food, track: lld, kind: problem, guideId: lld-food-delivery, title: "Food delivery", minutes: 90, priority: 3 }
       - { id: w9-hld-patterns-rt, track: hld, kind: study, guideId: hld-realtime-contention-jobs, title: "Patterns: real-time updates, contention, long-running jobs", minutes: 90, priority: 3 }
       - { id: w9-hld-typeahead, track: hld, kind: design, title: "Timed design: typeahead, 45 minutes", minutes: 60, priority: 2, designId: typeahead }
@@ -174,6 +174,7 @@ weeks:
       - { id: w12-lld-notes, track: lld, kind: study, title: "Review your LLD notes and class diagrams", minutes: 60, priority: 2, link: notes }
       - { id: w12-hld-sheets, track: hld, kind: study, title: "Cheat sheets: numbers, components, trade-offs", minutes: 60, priority: 1, topicId: numbers-that-matter }
       - { id: w12-drill, track: practice, kind: drill, title: "Recognition drill: all patterns", minutes: 20, priority: 1, drillUpToWeek: 9 }
+      - { id: w12-assessment-4, track: practice, kind: check, title: "Online assessment 4: a medium and a hard, 90 minutes", minutes: 90, priority: 2, checkId: assessment-4 }
       - { id: w12-mock4, track: practice, kind: mock, title: "Mock 4: final full loop", minutes: 180, priority: 1, mockId: mock-4 }
 # What each target level needs. The must list (patterns, with their first problemsPerPattern problems, and tasks) is
 # in every plan for that level, however short. Everything else joins by its own priority when there is time;
@@ -185,7 +186,7 @@ levels:
     line: Coding first, then LLD basics and a short look at system design
     problemsPerPattern: 2
     patterns: [arrays-hashing, two-pointers, sliding-window, stack, binary-search, linked-list, trees, heap, intervals, backtracking, graphs, dp-1d]
-    tasks: [w2-dsa-python, w3-dsa-recursion, w1-lld-oop, w1-lld-interfaces, w2-lld-solid, w3-lld-strategy-observer, w3-lld-parking, w4-lld-lru, w1-hld-approach, w1-hld-growth, w1-hld-numbers, w4-hld-cache, w4-hld-url, w5-hld-ratelimiter, w2-behavioral, w4-stories, w7-project, w6-mock1, w12-mock4]
+    tasks: [w2-dsa-python, w3-dsa-recursion, w1-lld-oop, w1-lld-interfaces, w2-lld-solid, w3-lld-strategy-observer, w3-lld-parking, w4-lld-lru, w1-hld-approach, w1-hld-growth, w1-hld-numbers, w4-hld-cache, w4-hld-url, w5-hld-ratelimiter, w2-behavioral, w4-stories, w7-project, w5-assessment-1, w6-mock1, w12-mock4]
     later: [w5-lld-concurrency, w5-lld-ratelimiter, w7-lld-booking, w8-lld-pubsub]
     notAsked: [w2-hld-transport, w3-hld-gateway, w4-hld-service, w5-hld-storage, w5-hld-replication, w6-hld-sharding, w6-hld-cap, w6-hld-id, w7-hld-queues, w7-hld-outbox, w7-hld-kv, w7-hld-feed, w8-hld-reliability, w8-hld-patterns-rw, w8-hld-chat, w8-hld-notify, w9-hld-patterns-rt, w9-hld-typeahead, w10-hld-video, w10-hld-dropbox, w10-hld-tickets, w11-hld-ride, w11-hld-payments, w11-hld-crawler]
   - id: sde2
@@ -201,7 +202,7 @@ levels:
     patterns: [arrays-hashing, two-pointers, sliding-window, stack, binary-search, trees, heap, intervals, graphs, dp-1d]
     tasks: [w5-lld-concurrency, w5-lld-ratelimiter, w7-lld-booking, w4-hld-service, w5-hld-sql, w5-hld-replication, w6-hld-sharding, w7-hld-queues, w7-hld-outbox, w8-hld-reliability, w9-hld-patterns-rt, w5-hld-ratelimiter, w7-hld-feed, w8-hld-chat, w10-hld-tickets, w11-hld-payments, w7-hld-kv, w8-hld-notify, w2-behavioral, w4-stories, w7-project, w6-mock1, w9-mock2, w12-mock4]
     later: [w2-dsa-python, w3-dsa-recursion, w1-hld-growth]
-    notAsked: [w1-lld-oop, w1-lld-interfaces, w1-lld-uml, w2-lld-logger, w2-lld-vending, w8-lld-snake]
+    notAsked: [w1-lld-oop, w1-lld-interfaces, w1-lld-uml, w2-lld-logger, w2-lld-vending]
 # Short lessons for short timelines. Each stands in for the lessons it condenses and is kept only when the
 # plan leaves those lessons out: a plan has the short lesson or the full ones, never both
 # (backend/app/services/schedule.py). It is on no
