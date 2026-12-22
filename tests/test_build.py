@@ -248,6 +248,39 @@ def test_waiting_for_more_machines_costs_time_and_orders() -> None:
     assert [r[1] for r in rows] == ["0.2 ms", "3.6 ms", "25.4 ms"]
 
 
+def _fifth_machine(code: str, sprint: int = 3) -> dict:
+    return _rig(MODULES["split-it-up"], code, "break_it", sprint)
+
+
+def test_the_split_gets_one_goal_at_a_time() -> None:
+    # four machines share, the fifth gets its share, few orders move, none get lost, nobody waits long
+    m = MODULES["split-it-up"]
+    assert "100%" in _fifth_machine(m.ticket.code, 1)["title"]
+    assert [_goals(_fifth_machine(s.answer, n)) for n, s in enumerate(m.sprints, 1)] == [
+        [True, False, False, False, False], [True, True, True, False, False], [True] * 5]
+
+
+@pytest.mark.parametrize("old, new, title", [
+    ("        old.close(part)\n", "", "miss orders"),                           # an order comes in after the last look
+    ("        self.copy_from(done, part, new)\n", "", "miss orders"),           # orders from the first copy stay behind
+    ("return False  # the app tries again in a moment", "pass", "miss orders"),  # says yes while the part is closed
+    ("BATCH = 50", "BATCH = 5000", "waited up to"),                             # one long copy
+    ("        done = self.copy_from(0, part, new)\n        old.close(part)\n",
+     "        old.close(part)\n        done = self.copy_from(0, part, new)\n", "waited up to"),  # closed for the whole copy
+])
+def test_leaving_out_one_part_of_the_move_is_caught(old: str, new: str, title: str) -> None:
+    code = MODULES["split-it-up"].sprints[2].answer
+    assert old in code
+    report = _fifth_machine(code.replace(old, new))
+    assert not report["done"] and title in report["title"], report["title"]
+
+
+def test_too_few_parts_leave_the_new_machine_empty() -> None:
+    m = MODULES["split-it-up"]
+    rows = _rig(m, m.sprints[2].answer, "settings", m.decide.settings)["rows"]
+    assert [r[1] for r in rows] == ["0%", "24%", "18%", "20%"] and [r[3] for r in rows] == ["0 ms", "2.5 s", "2.0 s", "6.1 s"]
+
+
 def test_call_reports_errors_in_the_learners_code() -> None:
     assert call([], "x = (", "f")["error"]["kind"] == "syntax"
     assert "no OrderStore" in call(["def f(x): return x"], "y = 1", "f", ["@OrderStore"])["error"]["message"]
