@@ -1,0 +1,214 @@
+id: safe-change
+minutes: 140
+outcome: >-
+  You will have a tool that brings changes to 40 servers in small steps, stops the bad ones by itself, and lets the good ones through. You will also
+  have a one-page decision about how long it waits, and three questions answered about a system you work on.
+entry: Rollout
+run:
+  button: Make twelve changes
+  unlock: The twelve changes unlock
+  ready: Every step works. Now twelve changes come, four of them are bad, and nobody knows which.
+
+ticket:
+  title: One rule took every server to 100% CPU
+  from: Farah, after the outage, Thursday 2:15 pm
+  body: |
+    At 1:31 pm, I sent out a new rule for addresses. A minute later, **all 40 servers** were at 100% CPU, and nobody could order for a quarter of an hour.
+
+    The tests had passed, and two people had read the rule. I'm sorry about the mistake, but I don't think that being more careful is the answer. The next one will come, from me or from somebody else.
+
+    Can we change the way in which changes get to the servers?
+  story: |
+    This is how it went.
+
+    ```scene
+    rule-goes-out
+    ```
+
+    The mistake was in one line. So why did it hit every customer? You don't have to know yet. The next step shows you.
+  done:
+    - "A new change reaches one server first, and never all at once."
+    - "A bad change is stopped by a program, before many customers notice it."
+    - "Good changes aren't stopped for nothing, and are everywhere within an hour."
+
+learn:
+  title: Why one line hit everybody
+  goal: See what makes a small mistake big.
+  runIntro: |
+    The program from the ticket is in the **Run it** panel. It sends out the slow rule. Press the arrow to go one step at a time.
+
+    Look at two things: how many servers have the change when the trouble begins, and how long it takes to get rid of it.
+  check:
+    question: "A colleague suggests more tests, so that a bad rule never gets out. Is that enough?"
+    options:
+      - text: Yes, if the tests are really good
+        why: "Good tests find many mistakes, and you should have them. But real customers do things that nobody thought of, and there will always be one that slips through."
+      - text: No, one will slip through, and it must not hit everybody
+        correct: true
+        why: "Tests make bad changes rare. Small steps make them small. You need both, because rare still happens."
+      - text: No, it's better to make fewer changes
+        why: "Then each change gets bigger, with more things in it that can go wrong. And when it does, it's harder to find out which part it was."
+  plan:
+    intro: "You can't know in advance which change is bad. But you can find out on one server instead of forty."
+    steps:
+      - { sprint: sprint-1, text: "Small steps: one server first, then a few, then all." }
+      - { sprint: sprint-2, text: "Look and undo: watch the servers with the change, and put the old version back." }
+      - { sprint: sprint-3, text: "Be fair: compare with the others, and wait until you know enough." }
+  words:
+    - { term: Rollout, meaning: "Bringing a change to all servers." }
+    - { term: Blast radius, meaning: "How much is hit when something goes wrong." }
+    - { term: Configuration, meaning: "Settings and rules that a program reads while it's running. They can break a system just like code." }
+
+sprints:
+  - id: sprint-1
+    title: Small steps
+    goal: Have a change on one server only for the first ten minutes.
+    tasks:
+      - id: a-few-first
+        title: One server first
+        body: |
+          Change `new_servers`. It should return only the first few servers. How many, it says in `self.WAVES`, at position `self.wave`.
+        hints:
+          - "`self.WAVES[self.wave]` is a number, for example 1."
+          - "`return self.fleet.names[:self.WAVES[self.wave]]`"
+        tests: [test_the_first_wave_is_one_server, test_the_waves_come_from_the_setting]
+      - id: next-wave
+        title: Wait, and then go on
+        body: |
+          Finish `tick`: if `self.WAIT` minutes have passed since `self.since`, go to the next wave.
+
+          1. Add 1 to `self.wave`.
+          2. Call `self.install_wave(now)`.
+        hints:
+          - "`if now - self.since >= self.WAIT:`"
+          - "You don't have to check for the last wave. `install_wave` sets `self.change` to `None` after it, and then `tick` stops at the top."
+        tests: [test_nothing_happens_before_the_wait_is_over, test_wave_after_wave, test_the_next_change]
+    words:
+      - { term: Wave, meaning: "A group of servers that get a change at the same time." }
+      - { term: Canary, meaning: "The first, very small group. If it gets sick, the others are spared." }
+      - { term: Bake time, meaning: "How long you wait after a wave, so that a problem has time to show." }
+    after: |
+      No change is on more than one server for the first ten minutes. The bad ones did much less harm: about 14,000 failed requests instead of 66,000.
+
+      But that's still a lot. A person had to notice the problem and put the old version back, and that took a quarter of an hour. And "a rounding mistake" went to **all 40 servers**. It only fails for 5% of the requests, so there was no alarm.
+
+      You go in small steps now, but nobody looks where you're going.
+
+  - id: sprint-2
+    title: Look and undo
+    goal: Let no bad change get everywhere, and put the old version back without a person.
+    tasks:
+      - id: judge-it
+        title: Judge the change
+        body: |
+          Finish `judge`: ask the fleet for the health of `self.new_servers()` since `self.since`. If its `rate` is above `self.LIMIT`, return `"bad"`. Otherwise return `"good"`.
+        hints:
+          - "`new = self.fleet.health(self.new_servers(), self.since)`"
+          - "`return \"bad\" if new.rate > self.LIMIT else \"good\"`"
+        tests: [test_one_sick_server_is_enough, test_a_healthy_change_is_good, test_only_this_wave_counts]
+      - id: put-back
+        title: Put the old version back
+        body: |
+          Finish `undo`: install `self.old` on each of the new servers. Then set `self.change` to `None`, because no change is on its way any more.
+        hints:
+          - "`for server in self.new_servers():` and in it, `self.fleet.install(server, self.old)`."
+        tests: [test_the_old_version_comes_back, test_undo_ends_the_rollout]
+      - id: first-judge
+        title: Judge first, then go on
+        body: |
+          Change `tick`: if `judge()` says `"bad"`, call `undo()`. Only if it doesn't, think about the next wave.
+        hints:
+          - "`if self.judge() == \"bad\":` and `self.undo()`. Then the `if` below it becomes an `elif`."
+        tests: [test_a_bad_change_is_undone_at_once, test_bad_in_the_last_minute, test_a_good_change_still_gets_everywhere]
+    words:
+      - { term: Rollback, meaning: "Putting the version from before back." }
+      - { term: Error rate, meaning: "The share of requests that fail. For customers, a request that takes far too long has failed as well." }
+    after: |
+      All four bad changes were stopped on the first server. **111 requests** failed instead of 66,000, and nobody had to get up for it.
+
+      But now, 3 of 8 good changes were stopped for nothing. Two of them came while the payment partner had a problem, and that made errors on all servers. The third one came on a quiet night, when a single error was already too many.
+
+      That sounds harmless. But a tool that cries wolf gets switched off, and then you're back at the beginning.
+
+  - id: sprint-3
+    title: Be fair
+    goal: Let all good changes through, and still stop every bad one.
+    tasks:
+      - id: compare
+        title: Compare with the others
+        body: |
+          Change `judge`:
+
+          1. Ask for the health of `self.old_servers()` as well, since the same minute.
+          2. The change is bad if the rate of the new servers is more than **twice** the rate of the old ones, plus `0.01`.
+        hints:
+          - "`old = self.fleet.health(self.old_servers(), self.since)`"
+          - "`new.rate > 2 * old.rate + 0.01`"
+        tests: [test_a_bad_time_for_everybody, test_much_worse_than_the_others, test_worse_even_in_a_bad_time]
+      - id: not-yet
+        title: Say when you don't know
+        body: |
+          1. In `judge`, return `"unknown"` if the new servers have had fewer than `self.ENOUGH` requests.
+          2. In `tick`, begin the next wave only if the verdict is `"good"`.
+        hints:
+          - "`if new.requests < self.ENOUGH: return \"unknown\"` comes before you compare."
+          - "`elif verdict == \"good\" and now - self.since >= self.WAIT:`"
+        tests: [test_too_few_to_judge, test_enough_after_a_while, test_wait_when_you_dont_know, test_go_on_when_you_know]
+    words:
+      - { term: Control group, meaning: "Those without the change. Only by comparing with them can you say what the change has done." }
+      - { term: False alarm, meaning: "An alarm without a real problem. Too many of them, and nobody listens any more." }
+    after: |
+      Twelve changes: four bad ones, stopped on the first server, and eight good ones, everywhere within 40 minutes. A few more requests failed than before, 332 instead of 111. That's what it costs to be sure.
+
+      Look at what you didn't do. You didn't make people more careful, and you didn't make fewer changes. You made a mistake **cheap**, and that's why the team can go on changing things without fear.
+
+      One thing is left to the last wave: when all servers have the change, there's nobody to compare with. That's why the waves before it matter so much.
+
+decide:
+  intro: |
+    Good engineers leave a record of why, so the next person doesn't have to guess or argue it again. Write yours in one page. A few plain sentences in each box are enough.
+
+    Use the table as evidence. It runs **your own rollout** with waits of 2, 10 and 30 minutes.
+  settings:
+    - [2]
+    - [10]
+    - [30]
+  fields:
+    - { id: context, label: "What problem are you solving?", hint: "Which change went wrong, how many servers had it, and for how long? Two or three sentences." }
+    - { id: options, label: "Which options did you compare?", hint: "At least two waiting times, with the harm of the bad changes and the time of the good ones." }
+    - { id: choice, label: "What did you choose?", hint: "The waves, the wait, what you compare, and what happens when it's bad." }
+    - { id: cost, label: "What does it cost?", hint: "How long does a small repair take now? What do you do if it's really urgent?" }
+    - { id: change, label: "What would change your mind?", hint: "For example, a problem that only shows after hours, or a change that can't be undone." }
+  example: |
+    **Problem.** A new rule for addresses went to all 40 servers within a second. It was slow for some addresses, and for a quarter of an hour, nobody could order.
+
+    **Options.** With a wait of 2 minutes, one bad change went to all 40 servers, because it only does harm after 8 minutes. With 10 minutes, no bad change got further than one server, and the slowest good one took 40 minutes. With 30 minutes, it was just as safe, but the slowest one took an hour and a half.
+
+    **Choice.** Four waves with 1, 4, 12 and 40 servers, and 10 minutes between them. We compare with the servers that don't have the change yet. If it's bad, the old version comes back by itself. This also holds for rules and settings, not only for code.
+
+    **Cost.** Each change takes at least half an hour. For an emergency, there's a fast way with a wait of one minute. Two people have to agree, and we look at each case afterwards.
+
+    **What would change our mind.** If a problem shows only after hours, like a slowly filling memory, 10 minutes aren't enough. Then we'd leave the first server alone with a change overnight.
+
+work:
+  intro: |
+    Now look at something real. Pick a service you work on, or one you use every day. If you don't know an answer, write down who would. Finding out is the useful part.
+  warning: "Only you can see these answers, but don't paste passwords, customer data or anything your company wouldn't want outside its own systems."
+  questions:
+    - { id: once, label: "What can reach all servers at once?", hint: "Not only code. Think of settings, feature flags, rules, certificates, and a database that everybody uses." }
+    - { id: back, label: "How do you get back, and how long does it take?", hint: "When did somebody last do it? Would it also work if the servers hardly react?" }
+    - { id: who, label: "Who notices that a change is bad?", hint: "A program, a person, or a customer? Do they see the servers with the change apart from the others?" }
+  look:
+    - { system: Argo Rollouts, setting: steps, text: "Your `WAVES` and your `WAIT`, for Kubernetes: `setWeight` says how much gets the new version, and `pause` says for how long. A pause without a time waits until a person says go on.", url: "https://argo-rollouts.readthedocs.io/en/stable/features/canary/" }
+    - { system: Kubernetes, setting: minReadySeconds, text: "How long a new pod has to run without a crash before it counts as available. The default is 0, so the next one follows at once. A plain Deployment doesn't look at your error rate.", url: "https://kubernetes.io/docs/concepts/workloads/controllers/deployment/" }
+    - { system: AWS CodeDeploy, setting: automatic rollback, text: "Your `undo`. You can let it put the last good version back when a deployment fails, or when an alarm that you've chosen goes off. The alarm is your `judge`, so choose one that sees the new servers.", url: "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-groups-configure-advanced-options.html" }
+
+next:
+  canDo:
+    - Say how far a mistake in a change can get, and make that smaller.
+    - Build a rollout that watches the new servers and puts the old version back.
+    - Tell a bad change from a bad moment, and say honestly when you don't know yet.
+  reading: { guide: shelf-cloudflare-2019-outage, why: "The real story behind this ticket. Look for the difference between how they released software and how they released rules." }
+  lesson: { guide: hld-reliability-observability, why: "The interview view: what to measure, when to alert, and how reliable a system has to be." }
+  drills:
+    - { drill: waf-rule-cpu, title: "The rule update that ate every CPU", why: "You're on call when such a rule goes out to every server. Find it, and stop it quickly." }
