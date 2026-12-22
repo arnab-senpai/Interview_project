@@ -1,9 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-<<<<<<< Updated upstream
-import { Boxes, Code2, Flag, Layers } from "lucide-react";
-=======
-import { BookMarked, Boxes, Code2, Compass, Cpu, Flag, Layers, ScrollText, Siren } from "lucide-react";
->>>>>>> Stashed changes
+import { Boxes, Code2, Cpu, Flag, Layers } from "lucide-react";
 import { api, type CaseStudyIndexItem } from "../api/client";
 import { prepApi, type PrepDsa, type PrepGuide, type PrepTask } from "../api/prep";
 import type { StudyPathResponse } from "../content/types";

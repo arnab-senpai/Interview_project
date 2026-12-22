@@ -46,11 +46,7 @@ function splitLayers(body: string): { learn: string; notes: string } | null {
   return { learn: body.slice(0, at), notes: body.slice(at) };
 }
 
-<<<<<<< Updated upstream
-const TRACK_LABEL: Record<PrepGuide["track"], string> = { dsa: "DSA", lld: "LLD", hld: "HLD", behavioral: "Behavioural", shelf: "Outside reading" };
-=======
-const TRACK_LABEL: Record<PrepGuide["track"], string> = { dsa: "DSA", lld: "LLD", hld: "HLD", behavioral: "Behavioural", cs: "Computer science", shelf: "Engineer's shelf" };
->>>>>>> Stashed changes
+const TRACK_LABEL: Record<PrepGuide["track"], string> = { dsa: "DSA", lld: "LLD", hld: "HLD", behavioral: "Behavioural", cs: "Computer science", shelf: "Outside reading" };
 
 function useWide(query = "(min-width: 1100px)"): boolean {
   const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
