@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.content import judge_harness
-from backend.app.content.interactive import INTERACTIVE_DIR, RECORDER, get_interactive, load_lesson, scene_ids
+from backend.app.content.interactive import INTERACTIVE_DIR, RECORDER, get_interactive, load_lesson, recorder_call, scene_ids
 from backend.app.content.prep import get_prep
 
 LESSONS = get_interactive()
@@ -21,9 +21,7 @@ DSA, LLD, HLD = "dsa-sliding-window", "lld-strategy-observer", "hld-gateway-rate
 
 
 def record(step, code: str, case) -> dict:
-    row = step.watch.picture.kind == "row"
-    args = [case.run, step.watch.rule.model_dump() if step.watch.rule else None] if row else [case.run]
-    out = judge_harness.call([step.kit, RECORDER], code, "record_lines" if row else "record_calls", args)
+    out = judge_harness.call([step.kit, RECORDER], code, *recorder_call(step.watch.picture, case.run, step.watch.rule))
     assert out["error"] is None, out["error"]
     return out["value"]
 
@@ -62,7 +60,7 @@ def test_replays_of_the_answer(lesson, step):
     for case in step.watch.cases:
         out = record(step, step.answer, case)
         assert out["error"] is None
-        if step.watch.picture.kind == "row":
+        if step.watch.picture.kind != "calls":
             assert out["value"] == case.expect
             assert out["wrong"] is None, "the rule must not blame a right answer"
             p = step.watch.picture
@@ -93,6 +91,30 @@ def test_an_endless_loop_stops():
     code = "def f():\n    n = 0\n    while True:\n        try:\n            n += 1\n        except Exception:\n            pass\n"
     out = judge_harness.call([RECORDER], code, "record_lines", ["f()"])["value"]
     assert "never ends" in out["error"]
+
+
+LIST = {"value": "val", "links": ["next"], "visit": None}
+TREE = {"value": "val", "links": ["left", "right"], "visit": "node"}
+
+
+def test_nodes_are_drawn_with_their_arrows():
+    step = step_of("dsa-linked-list", "turn-around")
+    lost = step.answer.replace("        nxt = cur.next\n        cur.next = prev", "        cur.next = prev\n        nxt = cur.next", 1)
+    good, bad = (judge_harness.call([step.kit, RECORDER], code, "record_lines", ['reverse(chain("A", "B", "C"))', None, LIST])["value"]["steps"]
+                 for code in (step.answer, lost))
+    assert good[0]["nodes"] == [["A", 1], ["B", 2], ["C", None]]
+    assert good[-1]["nodes"] == [["A", None], ["B", 0], ["C", 1]] and good[-1]["at"]["prev"] == 2
+    assert bad[-1]["nodes"] == [["A", None], ["B", 2], ["C", None]], "the lost nodes stay in the picture"
+
+
+def test_a_tree_shows_who_waits_and_what_came_back():
+    code = "def depth(node):\n    if node is None:\n        return 0\n    return 1 + max(depth(node.left), depth(node.right))\n"
+    kit = step_of("dsa-trees", "ask-the-children").kit
+    steps = judge_harness.call([kit, RECORDER], code, "record_lines", ["depth(Node(1, Node(2)))", None, TREE])["value"]["steps"]
+    assert max(len(s["calls"]) for s in steps) == 2
+    first = next(s for s in steps if s["gave"])
+    assert first["calls"] == [0, 1] and first["gave"] == {1: 1}, "the lower node answers first, while the upper one waits"
+    assert steps[-1]["gave"] == {1: 1, 0: 2} and steps[-1]["line"] == 4
 
 
 def test_a_crash_that_is_handled_is_drawn_as_a_crash():

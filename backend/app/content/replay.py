@@ -8,6 +8,7 @@ and in the learner's browser inside Pyodide (their own code), on top of judge_ha
 """
 
 import sys
+from collections import deque
 
 LEARNER = "<your code>"  # judge_harness.CODE_FILE
 MAX_STEPS = 600
@@ -18,20 +19,20 @@ class _TooLong(BaseException):
     """A BaseException, so that an `except Exception` in the learner's code can't swallow it."""
 
 
-def _plain(value, depth=0):
-    """A copy of a value that JSON can carry."""
+def _plain(value, depth=0, name=lambda v: type(v).__name__):
+    """A copy of a value that JSON can carry. `name` says how to write any other object."""
     if value is None or isinstance(value, (bool, int, str)):
         return value
     if isinstance(value, float):
         return round(value, 3) if value == value and abs(value) != float("inf") else str(value)
     if depth < 3:
         if isinstance(value, dict):
-            return {str(k): _plain(v, depth + 1) for k, v in list(value.items())[:MAX_ITEMS]}
+            return {str(k): _plain(v, depth + 1, name) for k, v in list(value.items())[:MAX_ITEMS]}
         if isinstance(value, (set, frozenset)):
-            return sorted((_plain(v, depth + 1) for v in value), key=str)[:MAX_ITEMS]
-        if isinstance(value, (list, tuple)):
-            return [_plain(v, depth + 1) for v in value[:MAX_ITEMS]]
-    return type(value).__name__
+            return sorted((_plain(v, depth + 1, name) for v in value), key=str)[:MAX_ITEMS]
+        if isinstance(value, (list, tuple, deque)):
+            return [_plain(v, depth + 1, name) for v in list(value)[:MAX_ITEMS]]
+    return name(value)
 
 
 def _error(exc):
@@ -51,18 +52,77 @@ def _run(tracer, work):
         sys.settrace(before)
 
 
-def record_lines(call, rule=None, scope=None):
+class _Nodes:
+    """The nodes of a linked list or a tree, as {value, links, visit}: what they hold, and where their arrows point.
+
+    A node that nothing points to any more stays in the picture: losing one is a mistake worth seeing.
+    """
+
+    def __init__(self, spec):
+        self.value, self.links, self.visit = spec["value"], spec["links"], spec.get("visit")
+        self.ids, self.known, self.gave = {}, [], {}
+
+    def has(self, obj):
+        return all(hasattr(obj, x) for x in (self.value, *self.links)) and not isinstance(obj, type)
+
+    def label(self, obj):
+        return _plain(getattr(obj, self.value)) if self.has(obj) else type(obj).__name__
+
+    def meet(self, obj):
+        todo = [obj]
+        while todo:
+            node = todo.pop()
+            if node is None or id(node) in self.ids or not self.has(node) or len(self.known) >= MAX_ITEMS:
+                continue
+            self.ids[id(node)] = len(self.known)
+            self.known.append(node)  # kept, so that its id is not used again
+            todo += [getattr(node, x) for x in reversed(self.links)]
+
+    def drawing(self, frame):
+        """Every node with its links, which variable points where, and which calls are open."""
+        for v in frame.f_locals.values():
+            self.meet(v)
+        for node in list(self.known):
+            for x in self.links:
+                self.meet(getattr(node, x))
+        calls, up = [], frame
+        while self.visit and up is not None and up.f_code.co_filename == LEARNER:
+            at = self.ids.get(id(up.f_locals.get(self.visit)))
+            if at is not None:
+                calls.insert(0, at)
+            up = up.f_back
+        return {
+            "nodes": [[_plain(getattr(n, self.value)), *(self.ids.get(id(getattr(n, x))) for x in self.links)] for n in self.known],
+            "at": {k: self.ids[id(v)] for k, v in frame.f_locals.items() if id(v) in self.ids},
+            "calls": calls,
+            "gave": dict(self.gave),
+        }
+
+
+def record_lines(call, rule=None, nodes=None, scope=None):
     """Runs one call, such as "longest([1, 2])". A rule {var, valid} finds the step where var changed while valid was false."""
     ns = globals() if scope is None else scope
+    drawn = _Nodes(nodes) if nodes else None
+    plain = (lambda v: _plain(v, 0, drawn.label)) if drawn else _plain
+    waiting = {}  # frames whose line is still running because it called another function
     steps, open_step, last = [], {}, {}
     state = {"wrong": None}
 
+    def begin(frame, line):
+        if len(steps) >= MAX_STEPS:
+            raise _TooLong
+        step = {"line": line, "vars": {}, "changed": []}
+        steps.append(step)
+        open_step[id(frame)] = step
+
     def close(frame):
         """The line that ran last in this frame is over: note what the variables are now."""
+        if id(frame) in waiting:
+            begin(frame, waiting.pop(id(frame)))  # it called something, and only now it's done
         step = open_step.pop(id(frame), None)
         if step is None:
             return
-        now = {k: _plain(v) for k, v in frame.f_locals.items() if not callable(v)}
+        now = {k: plain(v) for k, v in frame.f_locals.items() if not callable(v)}
         was = last.get(id(frame), {})
         # A helper shows its caller's variables too, so the picture doesn't disappear while it runs.
         up = frame.f_back
@@ -70,6 +130,8 @@ def record_lines(call, rule=None, scope=None):
         step["vars"] = {**outer, **now}
         step["changed"] = [k for k in now if k not in was or was[k] != now[k]]
         last[id(frame)] = {**outer, **now}
+        if drawn:
+            step.update(drawn.drawing(frame))
         if rule and state["wrong"] is None and rule["var"] in step["changed"] and rule["var"] in was:
             try:
                 if not eval(rule["valid"], {}, dict(frame.f_locals)):  # noqa: S307 - the lesson's own rule
@@ -78,22 +140,28 @@ def record_lines(call, rule=None, scope=None):
                 pass  # the learner named things differently: no hint is better than a wrong one
 
     def tracer(frame, event, arg):
-        if frame.f_code.co_filename != LEARNER or frame.f_code.co_name.startswith("<"):
+        if frame.f_code.co_filename != LEARNER or frame.f_code.co_name.startswith(("<", "__init__")):
             return None
-        if event == "line":
+        if event == "call":
+            up = frame.f_back
+            if up is not None and id(up) in open_step:
+                line = open_step[id(up)]["line"]
+                close(up)  # the caller's picture as it is before the call
+                waiting[id(up)] = line
+        elif event == "line":
             close(frame)
-            if len(steps) >= MAX_STEPS:
-                raise _TooLong
-            step = {"line": frame.f_lineno, "vars": {}, "changed": []}
-            steps.append(step)
-            open_step[id(frame)] = step
+            begin(frame, frame.f_lineno)
         elif event == "return":
             close(frame)
             last.pop(id(frame), None)
+            node = drawn.ids.get(id(frame.f_locals.get(drawn.visit))) if drawn and drawn.visit else None
+            if node is not None and arg is not None:
+                drawn.gave[node] = plain(arg)
+                steps[-1]["gave"] = dict(drawn.gave)
         return tracer
 
     value, error = _run(tracer, lambda: eval(call, ns))  # noqa: S307 - the lesson's own call
-    return {"steps": steps, "value": _plain(value), "error": error, "wrong": state["wrong"]}
+    return {"steps": steps, "value": plain(value), "error": error, "wrong": state["wrong"]}
 
 
 def record_calls(script, scope=None):

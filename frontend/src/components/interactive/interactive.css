@@ -52,6 +52,44 @@
 .il-vars dl > div[data-hot="true"] { background: var(--accent-soft); }
 .il-vars dd { margin: 0; overflow-wrap: anywhere; }
 
+/* Nodes and arrows: linked lists, trees and heaps */
+.il-graph { overflow-x: auto; }
+.il-graph:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.il-graph svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.il-graph text { font-family: var(--font-ui, inherit); font-size: 14px; font-weight: 600; text-anchor: middle; fill: var(--ink-primary); }
+.il-node > rect { fill: var(--bg-surface-solid); stroke: var(--border-strong, var(--ink-muted)); stroke-width: 1.5; }
+.il-node[data-tone="at"] > rect, .il-node[data-tone="open"] > rect { stroke: var(--accent); }
+.il-node[data-tone="open"] > rect { stroke-dasharray: 4 3; }
+.il-node[data-tone="now"] > rect { fill: var(--accent); stroke: var(--accent); }
+.il-node[data-tone="now"] > text { fill: var(--bg-surface-solid); }
+.il-gave rect { fill: var(--success-bg); stroke: var(--success); }
+.il-gave text { font-size: 12.5px; fill: var(--success); }
+.il-arrow, .il-none { fill: none; stroke: var(--ink-muted); stroke-width: 1.75; }
+.il-graph marker path { fill: context-stroke; }
+.il-arrow[data-hot="true"], .il-none[data-hot="true"] { stroke: var(--accent); stroke-width: 2.5; }
+.il-graph .il-at { font-family: var(--font-mono); font-size: 13px; fill: var(--ink-secondary); }
+.il-graph .il-at[data-hot="true"] { fill: var(--accent); }
+.il-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin: 8px 0 0 !important; font-size: 12.5px !important; color: var(--ink-secondary); }
+.il-key span::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 5px; border: 1.5px solid var(--accent); border-radius: 50%; vertical-align: -2px; }
+.il-key [data-tone="now"]::before { background: var(--accent); }
+.il-key [data-tone="open"]::before { border-style: dashed; }
+.il-key [data-tone="gave"]::before { width: 20px; border-color: var(--success); border-radius: 7px; background: var(--success-bg); }
+.il-heaps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.il-heap { flex: 1 1 200px; padding: 8px 12px; border: 1.5px solid var(--border-soft); border-radius: var(--radius-md); }
+
+/* Bars over a line of time */
+.il-track, .il-ticks { display: grid; grid-template-columns: 74px 1fr; gap: 10px; padding-right: 14px; }
+.il-track { padding-top: 6px; }
+.il-track + .il-track { border-top: 1px dashed var(--border-soft); }
+.il-track > .il-name { padding-top: 5px; overflow-wrap: anywhere; }
+.il-track > div, .il-ticks > div { position: relative; }
+.il-bar { container-type: inline-size; position: absolute; height: 25px; border: 1.5px solid var(--border-strong, var(--ink-muted)); border-radius: 6px; background: var(--bg-surface-solid); font-size: 12px; line-height: 22px; text-align: center; white-space: nowrap; }
+.il-bar[data-now="true"] { border-color: var(--accent); background: var(--accent-soft); }
+@container (max-width: 34px) { .il-bar b { display: none; } }
+.il-moment { position: absolute; inset: -4px auto -2px; border-left: 2px solid var(--accent); }
+.il-ticks > div { height: 20px; margin-top: 4px; border-top: 1px solid var(--border-soft); }
+.il-ticks > div span { position: absolute; top: 3px; transform: translateX(-50%); font-size: 11.5px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+
 /* Objects and the calls between them */
 .il-cast { display: grid; grid-template-columns: repeat(var(--il-cols), minmax(0, 1fr)); align-items: stretch; }
 .il-actor { display: flex; flex-direction: column; gap: 3px; min-height: 64px; margin: 0 4px; padding: 8px 9px; border: 1.5px solid var(--border-soft); border-radius: var(--radius-md); background: var(--bg-surface-solid); font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }

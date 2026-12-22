@@ -8,7 +8,8 @@ import CodeEditor from "../exercise/CodeEditor";
 import { Results } from "../exercise/ExerciseJudge";
 import { callPython, judge, pythonLoaded, type JudgeFinding, type JudgeOutcome } from "../exercise/judgeClient";
 import { LessonText } from "./LessonText";
-import { Replay, text } from "./Replay";
+import { Replay } from "./Replay";
+import { text } from "./values";
 import type { StepProps } from "./InteractiveLesson";
 import { clockText, useClock } from "./useClock";
 
@@ -222,7 +223,7 @@ function OwnReplay({ watch, code, kit, recorder }: { watch: Watch; code: string;
   const [problem, setProblem] = useState<string | null>(null);
   const [at, setAt] = useState(0);
   const [jump, setJump] = useState(0);
-  const row = watch.picture.kind === "row";
+  const row = watch.picture.kind !== "calls";
 
   useEffect(() => {
     let live = true;
@@ -234,7 +235,7 @@ function OwnReplay({ watch, code, kit, recorder }: { watch: Watch; code: string;
           prelude: [kit, recorder],
           code,
           function: row ? "record_lines" : "record_calls",
-          args: row ? [c.run, watch.rule] : [c.run],
+          args: row ? [c.run, watch.rule, watch.picture.kind === "nodes" ? watch.picture : null] : [c.run],
         });
         if (!live) return;
         if (r.kind === "result" && r.result.value) out.push(r.result.value);

@@ -1,0 +1,178 @@
+# Interactive version of the intervals guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-intervals
+minutes: 45
+skip: "Already know merging, counting overlaps and earliest end first? Go straight to the last step, solve it without help, and come back only for what you missed."
+
+steps:
+  - id: busy-blocks
+    kind: code
+    title: One block out of many
+    goal: Turn overlapping times into clean blocks.
+    tasks:
+      - id: merge
+        title: When is the kitchen busy?
+        body: |
+          Finish `busy(slots)`. Each slot is `[start, end]`, in minutes after 6 p.m. Where slots overlap, the kitchen has one long busy block. Return the blocks.
+
+          1. Go through the slots **sorted by start**.
+          2. If the slot starts before the last block ends, make that block longer.
+          3. Otherwise it's a new block.
+        hints:
+          - "`for start, end in sorted(slots):`"
+          - "The last block is `blocks[-1]`, and its end is `blocks[-1][1]`. Check first that there is one: `if blocks and start <= blocks[-1][1]:`."
+          - "A new block: `blocks.append([start, end])`."
+        tests: [test_two_blocks, test_not_sorted]
+      - id: edges
+        title: Inside, and touching
+        body: |
+          Two cases that break many solutions:
+
+          - A short slot lies completely **inside** a long one. What's the end of the block then?
+          - One slot ends at 40, and the next starts at 40. Here, that counts as **one** block.
+        hints:
+          - "The end only moves if the new one is later: `blocks[-1][1] = max(blocks[-1][1], end)`."
+          - "Touching is one block, so compare with `<=`."
+        tests: [test_inside, test_touching, test_none]
+    watch:
+      picture: { kind: bars, bars: [slots, blocks], now: [start, end] }
+      cases:
+        - { label: "Five slots", run: "busy([[50, 70], [0, 20], [10, 30], [60, 90], [38, 47]])", expect: [[0, 30], [38, 47], [50, 90]] }
+        - { label: "One inside another", run: "busy([[0, 60], [10, 20], [55, 80]])", expect: [[0, 80]] }
+    words:
+      - { term: Interval, meaning: "A start and an end." }
+      - { term: Overlap, meaning: "Two intervals overlap if each one starts before the other one ends." }
+    after: |
+      Sorting did the real work. After it, a new slot can only touch the **last** block, never an earlier one. So one look is enough, and the whole thing is O(n log n).
+
+      In the interview, ask whether touching counts as overlapping. It's one character in the code, and it shows that you think about edges.
+
+  - id: how-many-at-once
+    kind: code
+    title: How many at once?
+    goal: Count overlaps by walking along the time.
+    tasks:
+      - id: peak
+        title: Riders at the peak
+        body: |
+          Finish `most_at_once(shifts)`: the largest number of riders who work at the same time.
+
+          1. Make a list of **moments**: `(start, 1)` when a rider comes, and `(end, -1)` when one goes.
+          2. Sort it, walk through, and add up.
+        hints:
+          - "`moments = sorted([(s, 1) for s, e in shifts] + [(e, -1) for s, e in shifts])`"
+          - "`for t, change in moments:`, then `working += change` and `best = max(best, working)`."
+        tests: [test_three_at_once, test_all_apart]
+      - id: hand-over
+        title: One goes, one comes
+        body: |
+          One shift ends at 60, and another starts at 60. That needs **one** rider, not two. Which of the two moments has to come first?
+        hints:
+          - "The one who goes comes first. Look at how Python sorts `(60, -1)` and `(60, 1)`."
+          - "If you use pairs `(time, change)`, it's right by itself, because -1 is smaller than 1. If you use something else, sort so that the -1 comes first."
+        tests: [test_hand_over, test_many_shifts]
+    watch:
+      picture: { kind: bars, bars: [shifts], at: t, numbers: [working, best] }
+      cases:
+        - { label: "Four riders", run: "most_at_once([[0, 60], [20, 80], [40, 100], [90, 120]])", expect: 3 }
+        - { label: "A hand-over at 60", run: "most_at_once([[0, 60], [60, 120]])", expect: 1 }
+    words:
+      - { term: Sweep line, meaning: "You move along the time from left to right, and stop only where something changes." }
+    after: |
+      Between two moments nothing changes, so you don't have to look there. That's why it doesn't matter whether the times are minutes or milliseconds.
+
+      The same few lines answer "How many meeting rooms do we need?" and "How many servers were busy at most?"
+
+  - id: who-ends-first
+    kind: code
+    title: Who ends first?
+    goal: Fit in as many as possible, and find the right rule for it.
+    tasks:
+      - id: most-jobs
+        title: As many deliveries as possible
+        body: |
+          One rider, and many deliveries with fixed times. Finish `most_jobs(jobs)`: how many can one rider do, if they can't overlap? One may start at the moment when another ends.
+
+          Take the delivery that **ends first**. Then the next one that fits and ends first, and so on.
+        hints:
+          - "Sort by the end: `sorted(jobs, key=lambda job: job[1])`."
+          - "Remember when the rider is free again: `if start >= free: count += 1` and `free = end`."
+        tests: [test_five_jobs, test_a_long_one_is_a_trap, test_a_short_one_is_a_trap, test_no_jobs]
+    watch:
+      picture: { kind: bars, bars: [jobs], now: [start, end], numbers: [free, count] }
+      cases:
+        - { label: "Five deliveries", run: "most_jobs([[0, 60], [10, 30], [25, 50], [35, 55], [55, 80]])", expect: 3 }
+    after: |
+      Why is this rule right? Of all deliveries that you could do first, this one leaves the **most time** for the rest. If a perfect plan starts with another one, swap it for this one. Nothing gets worse. That argument is called an **exchange argument**, and it's worth saying aloud.
+
+      So the question "sort by what?" has two answers. To **merge**, sort by start. To **choose as many as possible**, sort by end.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem with no picture and no hints, as in an interview.
+    minutes: 20
+    plan: "Before you code, say it in one or two sentences: which three groups of blocks are there, and what do you do with each?"
+    after: |
+      **One good way to say it:** "The blocks are sorted already, so I don't sort again. There are three groups. Blocks that end before the new one starts stay as they are. Blocks that overlap are swallowed: the new one takes the smaller start and the larger end. Then comes the new block, and after it, everything that starts later. That's one pass, O(n)."
+
+      Adding it to the list and merging as in step 1 is right, too, but it's O(n log n). Say it first, then say why you can do better.
+
+examples:
+  - id: clash
+    title: Can one person see all the talks?
+    picture: { kind: bars, bars: [talks], now: [start, end], numbers: [free_at] }
+    code: |
+      def clash(talks):
+          free_at = 0
+          for start, end in sorted(talks):
+              if start < free_at:
+                  return f"clash at {start}"
+              free_at = end
+          return "all of them"
+    run: "clash([[60, 90], [0, 30], [80, 110], [30, 50]])"
+    says:
+      "for start, end in sorted(talks)": "Go through them **by their start**. In any other order you'd have to compare each with all others."
+      "if start < free_at": "Does it start before the last one is over?"
+      "free_at = end": "It fits. From now on, only this end matters. Everything earlier is history."
+
+  - id: bus
+    title: How full does the bus get?
+    picture: { kind: row, row: changes, pointers: [i], numbers: [on_board, most] }
+    code: |
+      def fullest(changes):
+          on_board = 0
+          most = 0
+          for i, change in enumerate(changes):
+              on_board += change
+              most = max(most, on_board)
+          return most
+    run: "fullest([5, 3, -2, 6, -7, 1])"
+    says:
+      "on_board += change": "At each stop, only the **change** counts: plus for getting on, minus for getting off."
+      "most = max(most, on_board)": "Is it fuller than ever before?"
+
+  - id: shortest-first
+    title: The shortest film first
+    picture: { kind: bars, bars: [films, seen], now: [start, end] }
+    code: |
+      def shortest_first(films):
+          seen = []
+          for start, end in sorted(films, key=lambda f: f[1] - f[0]):
+              if all(end <= s or start >= e for s, e in seen):
+                  seen.append([start, end])
+          return len(seen)
+    run: "shortest_first([[0, 50], [45, 65], [60, 110]])"
+    says:
+      "for start, end in sorted(films": "The rule sounds clever: take the **shortest** first, because it uses the least time."
+      "seen.append([start, end])": "It doesn't overlap with anything we have. Take it."
+    ask:
+      line: "seen.append([start, end])"
+      question: "The short film is in. How many films will this person see in the end?"
+      options:
+        - text: "Three"
+          why: "Both others overlap with the short one, so they don't fit any more."
+        - text: "One, although two would be possible"
+          correct: true
+          why: "The short film sits exactly where the other two meet. The rule sounded good, and it's wrong."
+        - text: "Two"
+          why: "Two would be possible, the first and the last. But the short one is already in, and it blocks both."

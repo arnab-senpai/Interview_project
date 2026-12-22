@@ -57,11 +57,12 @@ class Row(_Strict):
     counts: str | None = None  # a dict to show as chips
     stack: str | None = None  # a list whose end is the top
     lists: list[str] = Field(default_factory=list)  # more lists or sets to show
+    heaps: list[str] = Field(default_factory=list)  # heapq lists, drawn as the trees they stand for
     numbers: list[str] = Field(default_factory=list)
 
     @property
     def names(self) -> list[str]:
-        return [self.row, *(self.window or ()), *self.pointers, *self.lists, *self.numbers,
+        return [self.row, *(self.window or ()), *self.pointers, *self.lists, *self.heaps, *self.numbers,
                 *(n for n in (self.counts, self.stack) if n)]
 
 
@@ -72,7 +73,39 @@ class Calls(_Strict):
     caller: str  # the name for whoever runs the script
 
 
-Picture = Row | Calls
+class Nodes(_Strict):
+    """A linked list or a tree: objects of the code and the arrows between them."""
+
+    kind: Literal["nodes"]
+    shape: Literal["list", "tree"]
+    value: str = "val"  # the attribute written into a node
+    links: list[str] = Field(min_length=1)  # the attributes that point to other nodes; for a tree, left and right
+    pointers: list[str] = Field(default_factory=list)  # variables that hold a node
+    visit: str | None = None  # the parameter of a recursive function: shows open calls, and what each node gave back
+    lists: list[str] = Field(default_factory=list)
+    numbers: list[str] = Field(default_factory=list)
+
+    @property
+    def names(self) -> list[str]:
+        return [*self.pointers, *self.lists, *self.numbers, *([self.visit] if self.visit else [])]
+
+
+class Bars(_Strict):
+    """Lists of [start, end] as bars over one line of time."""
+
+    kind: Literal["bars"]
+    bars: list[str] = Field(min_length=1)  # the lists, from top to bottom
+    now: tuple[str, str] | None = None  # the bar being looked at, by its start and end
+    at: str | None = None  # a moment to mark
+    lists: list[str] = Field(default_factory=list)
+    numbers: list[str] = Field(default_factory=list)
+
+    @property
+    def names(self) -> list[str]:
+        return [*self.bars, *(self.now or ()), *self.lists, *self.numbers, *([self.at] if self.at else [])]
+
+
+Picture = Row | Nodes | Bars | Calls
 
 
 class Option(_Strict):
@@ -105,7 +138,7 @@ class Example(_Strict):
     id: str = Field(pattern=ID)
     title: str
     code: str
-    run: str  # a call for a row, a script for calls
+    run: str  # a script for calls, one call for every other picture
     picture: Picture = Field(discriminator="kind")
     says: dict[str, str] = Field(default_factory=dict)  # text in a line -> what that line is for
     ask: Ask | None = None
@@ -116,7 +149,7 @@ class Example(_Strict):
 class Case(_Strict):
     label: str
     run: str
-    expect: Any = None  # what the call should return (row pictures)
+    expect: Any = None  # what the call should return (every picture but calls)
 
 
 class Rule(_Strict):
@@ -211,8 +244,15 @@ class Lesson(_Strict):
         return {**self.model_dump(by_alias=True, mode="json"), "recorder": RECORDER}
 
 
+def recorder_call(picture: Picture, run: str, rule: Rule | None = None) -> tuple[str, list]:
+    """The function of replay.py that fits a picture, and what to give it."""
+    if picture.kind == "calls":
+        return "record_calls", [run]
+    return "record_lines", [run, rule.model_dump() if rule else None, picture.model_dump() if picture.kind == "nodes" else None]
+
+
 def _record(ex: Example) -> None:
-    fn, args = ("record_lines", [ex.run]) if ex.picture.kind == "row" else ("record_calls", [ex.run])
+    fn, args = recorder_call(ex.picture, ex.run)
     out = judge_harness.call([RECORDER], ex.code, fn, args)
     if out["error"] or out["value"]["error"]:
         raise ValueError(f"example {ex.id} does not run: {out['error'] or out['value']['error']}")

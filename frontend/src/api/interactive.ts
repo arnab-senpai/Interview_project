@@ -14,6 +14,31 @@ export interface RowPicture {
   /** A list whose end is the top. */
   stack: string | null;
   lists: string[];
+  /** heapq lists, drawn as the trees they stand for. */
+  heaps: string[];
+  numbers: string[];
+}
+
+/** A linked list or a tree: objects of the code, and the arrows between them. */
+export interface NodesPicture {
+  kind: "nodes";
+  shape: "list" | "tree";
+  value: string;
+  links: string[];
+  pointers: string[];
+  /** The parameter of a recursive function: shows the open calls, and what each node gave back. */
+  visit: string | null;
+  lists: string[];
+  numbers: string[];
+}
+
+/** Lists of [start, end] as bars over one line of time. */
+export interface BarsPicture {
+  kind: "bars";
+  bars: string[];
+  now: [string, string] | null;
+  at: string | null;
+  lists: string[];
   numbers: string[];
 }
 
@@ -23,11 +48,27 @@ export interface CallsPicture {
   caller: string;
 }
 
+export type Picture = RowPicture | NodesPicture | BarsPicture | CallsPicture;
+
 export type Value = null | boolean | number | string | Value[] | { [key: string]: Value };
+
+/** A node: its value, then the number of the node behind each link. */
+export type NodeRow = [Value, ...Array<number | null>];
+
+export interface LineStep {
+  line: number;
+  vars: Record<string, Value>;
+  changed: string[];
+  /** Only for a picture of nodes: which variable is at which node, the open calls, and the answers so far. */
+  nodes?: NodeRow[];
+  at?: Record<string, number>;
+  calls?: number[];
+  gave?: Record<string, Value>;
+}
 
 /** What backend/app/content/replay.py records. */
 export interface LineRecording {
-  steps: Array<{ line: number; vars: Record<string, Value>; changed: string[] }>;
+  steps: LineStep[];
   value: Value;
   error: string | null;
   /** The first step that broke the lesson's rule. */
@@ -49,7 +90,7 @@ export interface LessonExample {
   id: string;
   title: string;
   code: string;
-  picture: RowPicture | CallsPicture;
+  picture: Picture;
   says: Record<string, string>;
   ask: Question | null;
   askAt: number | null;
@@ -57,7 +98,7 @@ export interface LessonExample {
 }
 
 export interface Watch {
-  picture: RowPicture | CallsPicture;
+  picture: Picture;
   cases: Array<{ label: string; run: string; expect: Value }>;
   rule: { var: string; valid: string; say: string } | null;
 }

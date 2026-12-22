@@ -1,0 +1,166 @@
+# Interactive version of the greedy guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-greedy
+minutes: 45
+skip: "Already know the farthest reach, dropping a bad start, and how to break a greedy rule? Go straight to the last step, solve it without help, and come back only for what you missed."
+
+steps:
+  - id: how-far
+    kind: code
+    title: How far can you get?
+    goal: Replace a tree of choices with one number.
+    tasks:
+      - id: reach
+        title: Does the scooter arrive?
+        body: |
+          At each hub, the scooter gets a new battery. `power[i]` says how many hubs further it can go **at most** from hub `i`. Finish `can_arrive(power)`: does it get from the first hub to the last?
+
+          Don't try the routes. Keep one number: `far`, the furthest hub you can get to so far.
+
+          1. If hub `i` is further than `far`, nobody ever gets there. Return `False`.
+          2. Otherwise, hub `i` may take you further: up to `i + power[i]`.
+        hints:
+          - "`for i, p in enumerate(power):`, then `if i > far: return False`."
+          - "`far = max(far, i + p)`"
+        tests: [test_arrives, test_gets_stuck, test_zero_is_no_problem, test_long_route]
+    watch:
+      picture: { kind: row, row: power, pointers: [i, far], numbers: [far] }
+      cases:
+        - { label: "It arrives", run: "can_arrive([2, 3, 1, 1, 4])", expect: true }
+        - { label: "It gets stuck", run: "can_arrive([3, 2, 1, 0, 4, 1])", expect: false }
+    words:
+      - { term: Greedy, meaning: "Take what is best right now, and never go back on it." }
+    after: |
+      From the first hub there may be thousands of routes. You didn't look at any of them. **All that matters about the past is one number.**
+
+      That's how a greedy solution begins: "What do I really need to know about everything so far?"
+
+  - id: break-the-rule
+    kind: code
+    title: Break the rule
+    goal: Learn to distrust a rule, and to find the case that breaks it.
+    tasks:
+      - id: big-first
+        title: The biggest voucher first
+        body: |
+          Thali pays back money in vouchers, and wants to use as few as possible. A colleague says: "Easy. Always take the **biggest** that still fits."
+
+          Write that rule: `big_first(vouchers, amount)` returns how many vouchers it uses. There's always a voucher of 1, so it always works out.
+        hints:
+          - "`for v in sorted(vouchers, reverse=True):`"
+          - "How many of this one fit? `count += amount // v`, and what's left is `amount % v`."
+        tests: [test_big_first]
+      - id: first-loss
+        title: Find the amount where it loses
+        body: |
+          `fewest(vouchers, amount)` is ready. It tries everything, so it's slow, but always right.
+
+          Finish `first_loss(vouchers, limit)`: the smallest amount from 1 to `limit` where the rule needs **more** vouchers than necessary. If there's none, return `None`.
+        hints:
+          - "`for amount in range(1, limit + 1):`, and compare the two functions."
+        tests: [test_it_loses, test_normal_money_is_fine]
+    watch:
+      picture: { kind: row, row: vouchers, numbers: [amount, count] }
+      cases:
+        - { label: "30 with 1, 15 and 25", run: "big_first([1, 15, 25], 30)", expect: 6 }
+    after: |
+      With vouchers of 1, 15 and 25, the rule pays 30 as 25 and five ones. That's six vouchers, and two would do: 15 and 15. With normal money it never goes wrong, and that's why the rule feels so right.
+
+      Do this in interviews: say the rule, then say "let me try to break it with a small case". If you can't break it, say why it must be right. If you can, you need dynamic programming.
+
+  - id: best-stretch
+    kind: code
+    title: Drop a bad start
+    goal: Find the best stretch of days in one pass.
+    tasks:
+      - id: stretch
+        title: The best stretch
+        body: |
+          `days` has a rider's profit for each day, and it can be negative. Finish `best_stretch(days)`: the largest sum of days **in a row**, at least one day.
+
+          `now` is the best sum that ends **today**. For each new day there are two choices: add it to the stretch, or begin again with today. Which one is better?
+        hints:
+          - "A stretch with a negative sum only pulls you down. Begin again."
+          - "In one line: `now = max(d, now + d)`. Then `best = max(best, now)`."
+        tests: [test_best, test_all_negative, test_one_day, test_many_days]
+    watch:
+      picture: { kind: row, row: days, pointers: [i], numbers: [now, best] }
+      cases:
+        - { label: "Eight days", run: "best_stretch([-20, 10, -30, 40, -10, 20, 10, -50])", expect: 60 }
+        - { label: "Only bad days", run: "best_stretch([-30, -10, -20])", expect: -10 }
+    after: |
+      This is called **Kadane's algorithm**. Why is it right to drop the start? Whatever comes later, a start below zero makes every longer stretch worse than the same stretch without it.
+
+      The most common mistake is to begin with `best = 0`. When all days are negative, the answer would be a stretch that doesn't exist.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem with no picture and no hints, as in an interview.
+    minutes: 20
+    plan: "Before you code, say it in one or two sentences: if you start at hub 0 and run dry just before hub 5, which other starts can you rule out?"
+    after: |
+      **One good way to say it:** "If the sum of all charges is less than the sum of all costs, it can't work anywhere. Otherwise there is a start. I drive along and keep the charge in the battery. If it falls below zero before hub j, then no start between my start and j works, because I came through each of them with at least zero, and it still wasn't enough. So I begin again at j. One pass, O(n)."
+
+      It's step 3 again: a start that has gone below zero gets dropped, with everything in it.
+
+examples:
+  - id: water
+    title: How far does the water last?
+    picture: { kind: row, row: wells, pointers: [km], numbers: [bottle] }
+    code: |
+      def hike(wells):
+          bottle = 0
+          for km, water in enumerate(wells):
+              bottle = max(bottle, water)
+              if bottle == 0:
+                  return f"dry at km {km}"
+              bottle -= 1
+          return "made it"
+    run: "hike([3, 1, 4, 0, 0, 2, 0, 1])"
+    says:
+      "bottle = max(bottle, water)": "At each well: is there more in it than in my bottle? Then I take the new one. **I don't need to remember the old wells.**"
+      "bottle -= 1": "One litre for each kilometre."
+
+  - id: heavy-first
+    title: The heaviest parcel first
+    picture: { kind: row, row: parcels, pointers: [i], lists: [loaded], numbers: [room] }
+    code: |
+      def load(parcels, room):
+          loaded = []
+          parcels = sorted(parcels, reverse=True)
+          for i, kg in enumerate(parcels):
+              if kg <= room:
+                  loaded.append(kg)
+                  room -= kg
+          return sum(loaded)
+    run: "load([5, 6, 5], 10)"
+    says:
+      "parcels = sorted(parcels, reverse=True)": "The rule: always load the heaviest that still fits."
+      "loaded.append(kg)": "It fits, so it goes in."
+    ask:
+      line: "loaded.append(kg)"
+      question: "The drone can carry 10 kg, and now has 6 on board. Is this the best start?"
+      options:
+        - text: "Yes, 6 is more than 5"
+          why: "For this moment, yes. But look at what still fits: 4 kg are free, and both others weigh 5."
+        - text: "No, 5 and 5 would fill it"
+          correct: true
+          why: "The heavy one takes away the space for two others that fit together perfectly. The best first step ruins the second."
+        - text: "It doesn't matter in which order you load"
+          why: "It does as soon as one of them no longer fits."
+
+  - id: sunny-days
+    title: The longest run of sunny days
+    picture: { kind: row, row: sun, pointers: [i], numbers: [run, longest] }
+    code: |
+      def sunny(sun):
+          run = 0
+          longest = 0
+          for i, day in enumerate(sun):
+              run = run + 1 if day else 0
+              longest = max(longest, run)
+          return longest
+    run: "sunny([1, 1, 0, 1, 1, 1, 0, 1])"
+    says:
+      "run = run + 1 if day else 0": "`run` is the row that ends **today**. A grey day ends it, and nothing from before can help any more."
+      "longest = max(longest, run)": "`longest` is the best one there ever was. It never goes down."
