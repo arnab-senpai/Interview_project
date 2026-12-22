@@ -151,3 +151,11 @@ rubric:
   - { id: hld-fresh, part: design, text: "Met the trending requirement with a streaming overlay or similar, not only daily rebuilds." }
   - { id: dd-trade, part: deep-dives, text: "Compared rebuild-and-swap with live updates and justified the choice." }
   - { id: dd-scale, part: deep-dives, text: "Covered hot prefixes, memory reduction or sharding by traffic, or abuse prevention in depth." }
+# Asked after the write-up is scored: the interviewer pushes on a choice. strong = what a good answer says.
+followUps:
+  - ask: "A news event breaks and everyone types a name you have never seen. How long until it is suggested?"
+    strong: "Walks through the path: the search log, the short-window counts, the overlay, the cache time. Adds them up to a number and compares it with the one hour asked for. Mentions the minimum count that stops one person from seeding a suggestion."
+  - ask: "Users on slow phones see suggestions for what they typed three letters ago. Where is the bug?"
+    strong: "In the client. Replies can arrive out of order, so ignore a reply that does not match the current text, cancel the old request, and wait a few tens of milliseconds between keystrokes before asking."
+  - ask: "The company wants suggestions in Hindi next month. What breaks?"
+    strong: "The lowercase English assumption. One visible letter can be several code points, so prefixes must be cut in the right places. People also type Hindi in Latin letters. Separate snapshots per language keep the rest of the design."

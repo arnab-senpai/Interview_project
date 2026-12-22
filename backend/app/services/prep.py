@@ -1133,6 +1133,7 @@ def _mock_json(row: dict[str, Any], owner: bool) -> dict[str, Any]:
     rubrics = content.mock_set.rubrics if content.mock_set else {}
     rounds = []
     for r in m.rounds:
+        guide = content.mock_guide(m.id, r)
         scored = r.id in (self_scores if owner else peer_scores)
         rounds.append({"id": r.id, "kind": r.kind, "minutes": r.minutes, "prompt": r.prompt,
                        # The pattern's name stays hidden until the round is scored.
@@ -1140,6 +1141,8 @@ def _mock_json(row: dict[str, Any], owner: bool) -> dict[str, Any]:
                        if picks.get(r.id) in content.problems else None,
                        "parts": writeup_parts() if r.kind == "hld" else None, "answer": answers.get(r.id),
                        "rubric": [d.model_dump() for d in rubrics.get(r.kind, [])],
+                       # The interviewer has the guide from the start; the learner gets it after scoring.
+                       "guide": guide.json() if guide and (scored or not owner) else None,
                        "self": self_scores.get(r.id) if owner else None, "peer": peer_scores.get(r.id)})
     out = {"id": row["id"], "mockId": m.id, "title": m.title, "summary": m.summary, "week": m.week,
            "startedOn": row["started_on"], "finished": bool(row["finished_at"]), "rounds": rounds,

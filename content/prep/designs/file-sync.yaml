@@ -175,3 +175,11 @@ rubric:
   - { id: hld-down, part: design, text: "Walked the download path: notification, changes since cursor, fetch missing blocks, assemble." }
   - { id: dd-conflict, part: deep-dives, text: "Handled concurrent edits with compare-and-set on revision and conflicted copies." }
   - { id: dd-other, part: deep-dives, text: "Covered large files and streaming sync, notification fan-out, or deletes and garbage collection in depth." }
+# Asked after the write-up is scored: the interviewer pushes on a choice. strong = what a good answer says.
+followUps:
+  - ask: "Two people edit the same shared document offline for a day. Exactly what does each of them see when they reconnect?"
+    strong: "The first to reconnect commits normally. The second is refused, because the parent version has moved. Their file becomes a conflicted copy beside the original, and both people see both files. Nobody loses work, and somebody has to merge by hand."
+  - ask: "Someone inserts one byte at the start of a 5 GB file. How much do you upload?"
+    strong: "With fixed-size blocks, all of it, because every block shifts. With cuts chosen from the content, one or two blocks. Names the price: more work on the laptop to find the cuts."
+  - ask: "Ransomware encrypts a user's whole folder and your service syncs it everywhere. What can you do?"
+    strong: "Old versions still exist, so restore the folder to a point in time. The service can also notice an unusual burst of changes and pause syncing. Adds that version history must not be deletable from the infected laptop alone."

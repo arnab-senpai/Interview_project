@@ -145,3 +145,11 @@ rubric:
   - { id: hld-expiry, part: design, text: "Explained hold expiry and how seats return to sale, and isolated big on-sales from normal traffic." }
   - { id: dd-payment, part: deep-dives, text: "Handled payment racing the hold deadline without charging twice or overselling." }
   - { id: dd-fair, part: deep-dives, text: "Covered bots and fairness, or the hot event's shard, in depth." }
+# Asked after the write-up is scored: the interviewer pushes on a choice. strong = what a good answer says.
+followUps:
+  - ask: "At 10:00 your waiting room itself goes down. What do two million fans see?"
+    strong: "A static page from the CDN that keeps their place, because the place is in a signed token that their browser holds. Admission pauses. Nobody reaches the seat service directly, because it accepts only admission tokens."
+  - ask: "Half of the held seats are never paid for. What does that do to the sale, and what do you change?"
+    strong: "Seats look sold and come back in waves, which frustrates people. Shorten the hold, ask for payment details before the hold, or hold fewer seats per person. Names the risk: an honest slow payer loses their seats."
+  - ask: "The promoter asks to move 200 fans to other seats after the sale. Can your design do it safely?"
+    strong: "Yes, as a transaction for each booking that takes the new seats with the same conditional update and then frees the old ones. If the new seats are gone, nothing changes. Keep a history of who moved whom, and send new tickets."

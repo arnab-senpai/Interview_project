@@ -217,3 +217,11 @@ rubric:
   - { id: hld-startup, part: design, text: "Explained how a process gets and keeps its worker id and stops generating when the lease is lost." }
   - { id: dd-clock, part: deep-dives, text: "Handled clocks going backwards (wait for small, refuse and alert for large, NTP slewing) and explained the duplicate risk." }
   - { id: dd-tradeoffs, part: deep-dives, text: "Covered one more trade-off in depth: cross-worker ordering limits, what IDs leak, worker-id reuse, or format changes." }
+# Asked after the write-up is scored: the interviewer pushes on a choice. strong = what a good answer says.
+followUps:
+  - ask: "Two rows with the same ID were found in production. How do you investigate?"
+    strong: "Decode it: the time and the worker id show when and which worker. Then ask whether two processes held that worker id, or whether its clock went back. Check the lease history and the clock alerts. A unique key on the table should have caught it at insert."
+  - ask: "Could you use the database's own counter, with a block of 1,000 numbers for each server?"
+    strong: "Yes, and it is simpler. You lose the ordering by time, because a slow server keeps using old numbers. It also needs the database to be reachable when a block runs out. If rough time order is not needed, this may be the better answer."
+  - ask: "The lease service is down for an hour. What works and what does not?"
+    strong: "Servers whose lease is still running go on until it ends. New servers cannot start, and leases that end cannot be renewed. The length of the lease decides how long you survive, and a longer one makes a dead worker's id unusable for longer."

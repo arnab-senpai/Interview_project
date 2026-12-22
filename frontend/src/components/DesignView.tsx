@@ -9,6 +9,7 @@ import {
   type WriteupSummary,
 } from "../api/prep";
 import { PartsPad } from "./AnswerPad";
+import { FollowUps } from "./FollowUps";
 import { clock } from "./MockParts";
 import { day } from "./PrepParts";
 import { renderMarkdown } from "../utils/markdown";
@@ -347,6 +348,13 @@ function Review({ design, writeup, onGraded, onAgain }: {
           Write it again
         </button>
       </div>
+      {writeup.score !== null && (
+        <FollowUps
+          items={writeup.design?.followUps ?? []}
+          title="Now defend it"
+          intro="An interviewer does not stop at your drawing. Answer each question out loud in about two minutes, using your own design, then open the answer."
+        />
+      )}
       <p className="writeup-scale">10 to 12 counts as solid, 7 to 9 as ok, below 7 as shaky. Come back to a shaky one a week later.</p>
       {error && <p className="prep-error">{error}</p>}
     </>

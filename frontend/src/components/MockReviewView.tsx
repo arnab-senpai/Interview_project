@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { prepApi, type MockRun } from "../api/prep";
 import { AnswerRead } from "./AnswerPad";
+import { InterviewerGuide } from "./FollowUps";
 import { KIND_LABEL, RoundBrief, RoundClock, RubricScorer } from "./MockParts";
 
 const NAME_KEY = "systemcraft.reviewerName";
@@ -50,6 +51,7 @@ export const MockReviewView: React.FC<{ token: string }> = ({ token }) => {
                     <span className="writeup-min">{r.minutes} min</span>
                   </div>
                   <RoundBrief r={r} />
+                  {r.guide && <InterviewerGuide guide={r.guide} parts={r.parts} />}
                   <RoundClock minutes={r.minutes} />
                   <div className="answer-head">
                     <span className="writeup-col-head">What {run.learner} wrote</span>

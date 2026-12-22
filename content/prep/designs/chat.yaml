@@ -169,3 +169,11 @@ rubric:
   - { id: hld-deliver, part: design, text: "Delivered to online users via their gateways and to offline users via push plus catch-up, including groups." }
   - { id: dd-order, part: deep-dives, text: "Explained how ordering and duplicate suppression hold under retries (seq plus client id), and why a seq is never reused after a failover." }
   - { id: dd-failure, part: deep-dives, text: "Handled a gateway failure or reconnect storm, multiple devices, or hot groups in depth." }
+# Asked after the write-up is scored: the interviewer pushes on a choice. strong = what a good answer says.
+followUps:
+  - ask: "A user opens the app after a month offline, with 200 active chats. What does the phone load, and in what order?"
+    strong: "The chat list first: each chat's last message and unread count, kept ready on the server. Messages load only for the chat that is opened, newest page first. Pulling a month of messages for every chat would be slow and mostly wasted."
+  - ask: "The product team wants groups of 100,000 people. Which part of your design breaks first?"
+    strong: "Pushing each message to each member. For large groups, store the message once and let online members fetch it, and drop per-person read ticks in favour of a rough count. Says at which size the switch happens and why."
+  - ask: "You chose one owner per chat to give out sequence numbers. Why not let the database do it?"
+    strong: "It can: a conditional insert on the next number works without an owner, but busy chats retry a lot. One owner avoids the retries and costs a takeover when that server dies. A strong answer says which cost it prefers for this traffic."

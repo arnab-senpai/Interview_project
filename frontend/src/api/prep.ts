@@ -522,6 +522,8 @@ export interface RubricItem {
 }
 
 export interface PrepDesign {
+  /** Only once a write-up is in. */
+  followUps: FollowUp[];
   id: string;
   title: string;
   minutes: number;
@@ -602,6 +604,8 @@ export interface MockRound {
   /** The six parts of a design round. */
   parts: AnswerPart[] | null;
   answer: WrittenAnswer | null;
+  /** Hints, follow-ups and a sample answer: for the interviewer at once, for the learner after scoring. */
+  guide: MockGuide | null;
   rubric: Array<{ id: string; label: string; look: string }>;
   self: RoundScores | null;
   peer: RoundScores | null;
@@ -609,6 +613,14 @@ export interface MockRound {
 export interface AnswerPart { id: WriteupPartId; title: string; minutes: number; ask: string; hint?: string | null }
 /** What the learner wrote: code or text, or a design's six parts, and the seconds spent on it. */
 export interface WrittenAnswer { text?: string; parts?: Partial<Record<WriteupPartId, string>>; seconds: number }
+
+export interface FollowUp { ask: string; strong: string }
+export interface MockGuide {
+  strong: string[];
+  hints: string[];
+  followUps: FollowUp[];
+  sample: { parts: Record<WriteupPartId, string> | null; overview: string | null; code: string | null; notes: string | null } | null;
+}
 
 export interface CheckRunSummary { id: string; startedOn: string; finished: boolean; seconds: number | null; confidence: PrepConfidence | null }
 export interface CheckOverview {

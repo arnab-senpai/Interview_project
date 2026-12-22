@@ -1,0 +1,72 @@
+id: mock-1-hld
+strong:
+  - "Asks who can read a paste and what private means, before drawing anything."
+  - "Notices that the content is large and the metadata is small, and stores them apart."
+  - "Works out that traffic is modest and says that a simple design is enough."
+hints:
+  - "If they put paste text in the database: ask how large a year of pastes is, and what a 10 MB row does to backups."
+  - "If they forget expiry: ask what a reader sees one second after a paste expires, and when the bytes really go."
+  - "If they cache everything on a CDN: ask what happens to a private paste."
+followUps:
+  - ask: "A public paste goes viral and is read 20,000 times a second. What changes?"
+    strong: "The CDN absorbs it, because public content does not change after creation. Says how a deleted or expired paste is purged, or how short the cache time is."
+  - ask: "How do you stop someone from walking through every link?"
+    strong: "Long random ids from a secure generator, not a counter, and a rate limit on callers who hit many missing ids. Adds that a private paste still needs a login check, because an unguessable link can be forwarded."
+  - ask: "The object upload works but the metadata insert fails. What is left behind?"
+    strong: "An orphan object that no link points to. A daily job removes objects without a metadata row after a grace period. The other order would be worse: a link to content that is not there."
+sample:
+  parts:
+    requirements: |
+      ## In scope
+      - Create a paste of up to 10 MB and get a link. Optional expiry. Public by link, or private to the owner.
+      - Read a paste by its link. Delete your own paste.
+
+      ## Out of scope, said out loud
+      - Editing, comments, search over content and syntax colouring on the server.
+
+      ## Goals
+      - A saved paste is not lost. Reading a small paste takes under 200 ms.
+      - An expired or deleted paste stops opening within a minute.
+      - A private paste opens only for its owner, even when someone else has the link.
+    estimates: |
+      - Writes: 5 million a day / 86,400 s is about 60 a second, and about 200 at peak.
+      - Reads: assume 10 for each write, so about 600 a second, and about 2,000 at peak.
+      - Size: assume 10 KB on average. 5 M x 10 KB is 50 GB a day, about 18 TB a year.
+      - Metadata: about 300 bytes a paste, so 1.5 GB a day, about 550 GB a year.
+
+      What this forces: the traffic is small and the content is large. Content goes to object storage. Metadata fits in one SQL database with replicas, partitioned by month.
+    api: |
+      - `POST /pastes` with `{ size, visibility, expiresAt }` returns `{ id, uploadUrl }`. The client sends the text straight to object storage with that short-lived URL, so 10 MB bodies skip our servers.
+      - `POST /pastes/{id}/complete` checks that the object is there and turns the paste on.
+      - `GET /pastes/{id}` returns the metadata and a URL for the content. It gives 404 when the paste does not exist or is private to someone else, and 410 when it has expired.
+      - `DELETE /pastes/{id}` for the owner.
+      - 413 over 10 MB, 429 over the create limit.
+    data: |
+      `pastes`: id (primary key, 128 random bits in base62, about 22 characters), owner_id, visibility, object_key, size, status (uploading, live, deleted), created_at, expires_at.
+
+      - Every read is one lookup by id. "My pastes" uses an index on (owner_id, created_at).
+      - Content sits in object storage under object_key and is not changed after upload.
+      - A private read answers 404, not 403, so the reply does not confirm that the paste exists.
+    design: |
+      ## Write path
+      Client, API service, insert a row as `uploading`, return an upload URL. The client uploads to object storage, then calls complete, and the row becomes `live`.
+
+      ## Read path
+      Client, API service, look the row up (a small cache in front), check status, expiry and owner. Then:
+      - Public: send the reader to a CDN URL. The CDN fetches from object storage once and serves the rest.
+      - Private: return a signed URL that works for a minute, and do not cache it on the CDN.
+
+      ## Clean-up
+      A job deletes the objects of expired and deleted pastes, and objects with no live row after a day.
+    deep-dives: |
+      ## Expiry without surprises
+      The check on `expires_at` happens at read time, so a link stops working on time even if the clean-up is late. The CDN keeps a public paste for at most 60 seconds, or until it expires if that is sooner. That is the most a stale copy can live.
+
+      ## Large pastes
+      Uploading straight to object storage keeps 10 MB bodies out of our memory. The cost is a second call to complete the paste, and a job for uploads that nobody finishes.
+
+      ## Losing data
+      Object storage copies content across zones. The database has a synchronous replica, because a lost row makes its content unreachable.
+
+      ## Abuse
+      Limit creation per account and per IP, scan public pastes in the background, and keep a way to take one down that also clears the CDN.

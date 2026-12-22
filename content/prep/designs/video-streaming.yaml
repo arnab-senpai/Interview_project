@@ -137,3 +137,11 @@ rubric:
   - { id: hld-cdn, part: design, text: "Served playback from edge caches with origin fill, keeping video bytes off the API servers." }
   - { id: dd-tail, part: deep-dives, text: "Handled popular versus long-tail content (pre-warming, tiers, hit ratio) or fast start and rebuffering in depth." }
   - { id: dd-other, part: deep-dives, text: "Covered processing failures with idempotent chunk retries, or bandwidth cost through codecs and encoding effort." }
+# Asked after the write-up is scored: the interviewer pushes on a choice. strong = what a good answer says.
+followUps:
+  - ask: "A creator uploads a two-hour video and wants it live in five minutes. What do you change?"
+    strong: "Cut it into segments and process them side by side, one quality first, so the video can be watched while the other qualities are still being made. Names the limit: the slowest segment, and the time to upload the file itself."
+  - ask: "Viewers in one city say that videos keep stopping. How do you find out why?"
+    strong: "Look at the player's own numbers: time to start, pauses and chosen quality, split by city, network and CDN location. A bad CDN location, one internet provider or one broken encoding each leave a different pattern."
+  - ask: "Storage doubles every year, and most videos are hardly watched. What do you do?"
+    strong: "Keep every quality only for videos that are watched. For the rest, keep the original and one or two qualities, in cheaper storage, and make others again when somebody asks. Says who pays: the first viewer waits longer or sees a lower quality."

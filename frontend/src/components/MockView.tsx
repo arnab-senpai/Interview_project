@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Clock, Copy, Users } from "lucide-react";
 import { prepApi, type MockOverview, type MockRound, type MockRun, type WrittenAnswer } from "../api/prep";
 import { AnswerPad, SaveNote, useAutosave } from "./AnswerPad";
+import { FollowUps, SampleAnswer } from "./FollowUps";
 import { KIND_LABEL, RoundBrief, RoundClock, RubricScorer, levelText } from "./MockParts";
 
 interface MockViewProps {
@@ -125,6 +126,18 @@ export const MockView: React.FC<MockViewProps> = ({ mockId, onBack }) => {
                     setRun(await prepApi.scoreRound(run.id!, r.id, s));
                   }}
                 />
+                {r.guide ? (
+                  <>
+                    <FollowUps
+                      items={r.guide.followUps}
+                      title="The interviewer pushes back"
+                      intro="Answer each one out loud in about two minutes, then open the answer. In a real round these questions often decide the score."
+                    />
+                    <SampleAnswer guide={r.guide} parts={r.parts} />
+                  </>
+                ) : (
+                  <p className="today-note">{r.kind === "dsa" ? "Follow-up questions and the pattern's name" : "Follow-up questions and a sample answer"} open here once you have scored the round.</p>
+                )}
               </section>
             ))}
             {overview.runs.length > 0 && (

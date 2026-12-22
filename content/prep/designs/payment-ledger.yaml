@@ -178,3 +178,11 @@ rubric:
   - { id: hld-recon, part: design, text: "Included payouts and a nightly reconciliation against the provider's report." }
   - { id: dd-timeout, part: deep-dives, text: "Handled a provider timeout without assuming failure or charging again with a new key." }
   - { id: dd-other, part: deep-dives, text: "Covered exactly-once from at-least-once plus dedupe, concurrent transitions, hot ledger rows, or ledger checks in depth." }
+# Asked after the write-up is scored: the interviewer pushes on a choice. strong = what a good answer says.
+followUps:
+  - ask: "Finance finds that the ledger is off by 200 rupees against the provider's report. How do you find the cause?"
+    strong: "Match the report with the ledger line by line on the provider's reference. Each leftover is one of few kinds: missing here, missing there, or a different amount. Fix it with a new entry that explains itself, and never by editing an old line."
+  - ask: "A buyer wants a refund, but the seller has already been paid out. What do the entries look like?"
+    strong: "The buyer's refund is recorded and paid from the platform's cash. The seller's account goes negative by their share, and the next payout is reduced. If the seller never sells again, that is a loss and gets its own account."
+  - ask: "Why keep your own ledger at all, when the provider already has every payment?"
+    strong: "The provider knows about card charges. It does not know what each seller is owed, your fee, or money still on its way out. You also may have two providers one day, and you need your own record to check theirs against."

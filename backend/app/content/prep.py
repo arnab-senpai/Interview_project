@@ -297,6 +297,12 @@ WRITEUP_PARTS: list[tuple[str, str, int, str]] = [
 PART_IDS = [p[0] for p in WRITEUP_PARTS]
 
 
+class FollowUp(_Strict):
+    """A question the interviewer asks after the main answer, and what a strong reply says."""
+    ask: str
+    strong: str
+
+
 class RubricItem(_Strict):
     id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
     part: Literal["requirements", "estimates", "api", "data", "design", "deep-dives"]
@@ -322,6 +328,7 @@ class Design(_Strict):
     rubric: list[RubricItem]
     sources: list[Source] = Field(min_length=1)
     last_verified: date = Field(alias="lastVerified")
+    follow_ups: list[FollowUp] = Field(alias="followUps", min_length=3, max_length=4)
 
     @model_validator(mode="after")
     def _shape(self) -> "Design":
@@ -347,6 +354,7 @@ class Design(_Strict):
             parts.append(item)
         return {"id": self.id, "title": self.title, "minutes": self.minutes, "level": self.level, "prompt": self.prompt,
                 "parts": parts, "rubric": [r.model_dump() for r in self.rubric],
+                "followUps": [f.model_dump() for f in self.follow_ups] if with_reference else [],
                 "sources": [s.model_dump() for s in self.sources], "lastVerified": self.last_verified.isoformat()}
 
 
@@ -398,6 +406,37 @@ class Mock(_Strict):
     title: str
     summary: str
     rounds: list[MockRound] = Field(min_length=1)
+
+
+class SampleAnswer(_Strict):
+    """One good answer to a mock's question: a design in the six parts, or a class design with code that runs."""
+    parts: dict[str, str] | None = None
+    overview: str | None = None
+    code: str | None = None
+    notes: str | None = None
+
+    @model_validator(mode="after")
+    def _shape(self) -> "SampleAnswer":
+        if self.parts is not None:
+            if list(self.parts) != PART_IDS:
+                raise ValueError(f"a sample design needs the parts {', '.join(PART_IDS)} in that order")
+        elif not (self.overview and self.code and self.notes):
+            raise ValueError("a sample class design needs an overview, code and notes")
+        return self
+
+
+class MockGuide(_Strict):
+    """content/prep/mock-guides/<id>.yaml: what the interviewer of a round needs, and a sample answer. The id is
+    <mock id>-<round id>, or the round kind for rounds whose question is picked when the mock starts."""
+    id: str
+    strong: list[str] = Field(min_length=2)
+    hints: list[str] = Field(min_length=2)
+    follow_ups: list[FollowUp] = Field(alias="followUps", min_length=3, max_length=4)
+    sample: SampleAnswer | None = None
+
+    def json(self) -> dict:
+        return {"strong": self.strong, "hints": self.hints, "followUps": [f.model_dump() for f in self.follow_ups],
+                "sample": self.sample.model_dump() if self.sample else None}
 
 
 class CheckItem(_Strict):
@@ -483,8 +522,9 @@ class PrepContent:
     def __init__(self, plan: PrepPlan, dsa: DsaCatalog, guides: dict[str, Guide] | None = None,
                  designs: dict[str, Design] | None = None, drills: DrillSet | None = None,
                  mocks: MockSet | None = None, days: DaySet | None = None,
-                 scenes: dict[str, Scene] | None = None) -> None:
+                 scenes: dict[str, Scene] | None = None, mock_guides: dict[str, MockGuide] | None = None) -> None:
         self.plan = plan
+        self.mock_guides = mock_guides or {}
         self.scenes = scenes or {}
         self.dsa = dsa
         self.guides = guides or {}
@@ -504,6 +544,9 @@ class PrepContent:
         self.levels = {lv.id: lv for lv in plan.levels}
         self.weeks = {w.week: w for w in plan.weeks}
         self.curated_days = {w.week: w.days for w in days.weeks} if days else {}
+
+    def mock_guide(self, mock_id: str, round_: MockRound) -> MockGuide | None:
+        return self.mock_guides.get(f"{mock_id}-{round_.id}") or self.mock_guides.get(round_.kind)
 
     def week_pool(self, n: int) -> list[str]:
         """Problems that count toward week n's target, in the order to do them."""
@@ -642,7 +685,13 @@ def load_prep(prep_dir: Path = PREP_DIR) -> PrepContent:
         if sc.id != f.stem:
             raise ValueError(f"{f.name}: id {sc.id} must match the file name")
         scenes[sc.id] = sc
-    return PrepContent(plan, dsa, guides, designs, drills, mocks, days, scenes)
+    mock_guides = {}
+    for f in sorted((prep_dir / "mock-guides").glob("*.yaml")) if (prep_dir / "mock-guides").exists() else []:
+        mg = MockGuide.model_validate(yaml.safe_load(f.read_text(encoding="utf-8")))
+        if mg.id != f.stem:
+            raise ValueError(f"{f.name}: id {mg.id} must match the file name")
+        mock_guides[mg.id] = mg
+    return PrepContent(plan, dsa, guides, designs, drills, mocks, days, scenes, mock_guides)
 
 
 
@@ -827,6 +876,14 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
             errors.append(f"mock {mid}: no task in plan.yaml points to it")
         elif content.tasks[content.mock_tasks[mid]][0] != m.week:
             errors.append(f"mock {mid}: week {m.week} differs from its task's week")
+        for r in m.rounds:
+            mg = content.mock_guide(mid, r)
+            if not mg:
+                errors.append(f"mock {mid}: round {r.id} has no file in content/prep/mock-guides")
+            elif r.kind != "dsa" and (not mg.sample or (mg.sample.parts is None) != (r.kind == "lld")):
+                errors.append(f"mock {mid}: round {r.id} needs a sample answer for a {r.kind} round")
+    used = {k for mid, m in content.mocks.items() for r in m.rounds for k in (f"{mid}-{r.id}", r.kind)}
+    errors += [f"mock guide {k}: no mock round uses it" for k in content.mock_guides if k not in used]
     for w in content.plan.weeks:
         for t in w.tasks:
             if not any((t.topic_id, t.guide_id, t.design_id, t.drill_up_to_week, t.mock_id, t.check_id, t.link)):

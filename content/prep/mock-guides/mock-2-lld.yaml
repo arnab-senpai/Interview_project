@@ -1,0 +1,127 @@
+id: mock-2-lld
+strong:
+  - "Asks how recurring meetings behave when one week clashes, before writing any class."
+  - "Keeps the overlap rule in one small function and gets the edges right: a meeting that ends at 10 does not clash with one that starts at 10."
+  - "Points at the exact lines where two people could both be told yes, and puts a lock around them."
+hints:
+  - "If they start with a class for every noun: ask which question the system answers most often, and which class answers it."
+  - "If they check and then book in two calls: ask what a second person can do between the two."
+  - "If recurring meetings get stuck: ask whether fifty separate bookings would do, and what would tie them together."
+followUps:
+  - ask: "One week of a recurring meeting clashes. What do you do?"
+    strong: "Names the choices: refuse the whole series, or book the free weeks and report the rest. Picks one, says it is a product decision, and shows that nothing is half booked when it refuses."
+  - ask: "The office grows to 500 rooms. What gets slow, and what do you change?"
+    strong: "Looking at every booking of every room. Keeps bookings sorted by start and uses binary search, and one lock per room in place of one for the office."
+  - ask: "This now runs on four servers. Does your lock still work?"
+    strong: "No, a lock in memory protects one process. The promise moves to the database: a transaction with a rule against overlapping bookings for a room."
+sample:
+  overview: |
+    I would book rooms by hand for one minute first: a person asks for a time and a head count, gets a free room, and may repeat it weekly.
+
+    - `Room`: name, capacity, equipment. It does not change.
+    - `Booking`: a room, a start, an end, an owner, and a series id when it repeats.
+    - `Calendar`: the bookings of one room, sorted by start. It alone knows the overlap rule.
+    - `Office`: finds rooms, books and cancels. It holds the lock.
+  code: |
+    import threading
+    from bisect import bisect_left
+    from dataclasses import dataclass, field
+    from datetime import datetime, timedelta
+    from itertools import count
+
+
+    class RoomTaken(Exception):
+        pass
+
+
+    @dataclass(frozen=True)
+    class Room:
+        name: str
+        capacity: int
+        equipment: frozenset = frozenset()
+
+
+    @dataclass(frozen=True, order=True)
+    class Booking:
+        start: datetime
+        end: datetime
+        id: int
+        room: str = field(compare=False)
+        owner: str = field(compare=False)
+        series: int | None = field(default=None, compare=False)
+
+
+    class Calendar:
+        """One room's bookings. They never overlap, so sorted by start they are also sorted by end."""
+
+        def __init__(self):
+            self._items = []
+
+        def is_free(self, start, end):
+            i = bisect_left(self._items, start, key=lambda b: b.start)
+            before_ends = self._items[i - 1].end if i > 0 else start
+            after_starts = self._items[i].start if i < len(self._items) else end
+            return before_ends <= start and end <= after_starts
+
+        def add(self, booking):
+            self._items.insert(bisect_left(self._items, booking), booking)
+
+        def remove(self, booking):
+            self._items.remove(booking)
+
+
+    class Office:
+        def __init__(self, rooms):
+            self._rooms = {r.name: r for r in rooms}
+            self._calendars = {r.name: Calendar() for r in rooms}
+            self._bookings = {}
+            self._ids = count(1)
+            self._lock = threading.Lock()
+
+        def find_free(self, start, end, people, needs=frozenset()):
+            """Free rooms that fit, smallest first, so big rooms stay open for big meetings."""
+            self._check_times(start, end)
+            with self._lock:
+                fits = [r for r in self._rooms.values()
+                        if r.capacity >= people and set(needs) <= r.equipment
+                        and self._calendars[r.name].is_free(start, end)]
+            return sorted(fits, key=lambda r: (r.capacity, r.name))
+
+        def book(self, room, start, end, owner, weeks=1):
+            """Book once, or the same time for several weeks. All weeks are booked, or none."""
+            self._check_times(start, end)
+            if weeks > 1 and end - start > timedelta(weeks=1):
+                raise ValueError("a weekly meeting cannot last longer than a week")
+            slots = [(start + timedelta(weeks=w), end + timedelta(weeks=w)) for w in range(weeks)]
+            calendar = self._calendars[room]
+            with self._lock:  # check and write are one step, so two people cannot both see a free room
+                for s, e in slots:
+                    if not calendar.is_free(s, e):
+                        raise RoomTaken(f"{room} is taken on {s:%d %b at %H:%M}")
+                series = next(self._ids) if weeks > 1 else None
+                made = [Booking(s, e, next(self._ids), room, owner, series) for s, e in slots]
+                for b in made:
+                    calendar.add(b)
+                    self._bookings[b.id] = b
+            return made
+
+        def cancel(self, booking_id, whole_series=False):
+            with self._lock:
+                first = self._bookings[booking_id]
+                gone = [first]
+                if whole_series and first.series is not None:
+                    gone = [b for b in self._bookings.values() if b.series == first.series]
+                for b in gone:
+                    self._calendars[b.room].remove(b)
+                    del self._bookings[b.id]
+            return len(gone)
+
+        @staticmethod
+        def _check_times(start, end):
+            if start >= end:
+                raise ValueError("a meeting must end after it starts")
+  notes: |
+    - **A room someone saw as free can be gone.** `find_free` is only an offer. `book` checks again under the lock, and that check is the promise.
+    - **Recurring meetings are plain bookings** with a shared series id. Cancelling one week, or all of them, needs no special case. A series without an end would need a stored rule, with weeks worked out when they are needed.
+    - **One lock for the office** is simple and fast enough here. With many rooms, each calendar can have its own lock, because a booking touches one room.
+    - **Left out and said so:** time zones, permissions, reminders and saving to disk.

@@ -168,3 +168,11 @@ rubric:
   - { id: hld-partition, part: design, text: "Partitioned the frontier by host and set recrawl intervals from observed change." }
   - { id: dd-traps, part: deep-dives, text: "Handled crawler traps with depth, length and per-host caps." }
   - { id: dd-other, part: deep-dives, text: "Covered backoff on 429 and 5xx, robots.txt errors, dedupe at scale, or crash recovery in depth." }
+# Asked after the write-up is scored: the interviewer pushes on a choice. strong = what a good answer says.
+followUps:
+  - ask: "A site has a calendar with a next-month link that never ends. What does your crawler do?"
+    strong: "It would crawl it for ever. Limit the pages for each site and the depth, watch for addresses that differ in one number, and compare page content for near copies. A budget per site is the safety net when the clever checks miss."
+  - ask: "A site owner writes that you are overloading their server. What do you check?"
+    strong: "Whether one site's pages were split over several workers, each with its own delay. The delay must belong to the site, so one worker owns it. Also check that robots.txt is fresh, and slow down when replies get slower."
+  - ask: "A worker crashes with 10,000 addresses taken from the queue. Are they lost?"
+    strong: "No, if taking an address is a lease and it is only removed after the page is stored. The addresses come back when the lease ends. Some pages are fetched twice, and storing by address makes the repeat harmless."
