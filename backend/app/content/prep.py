@@ -96,7 +96,7 @@ class Task(_Strict):
     mock_id: str | None = Field(default=None, alias="mockId")
     check_id: str | None = Field(default=None, alias="checkId")
     # For a task with no page of its own: the screen where it is done.
-    link: Literal["practice", "notes", "library-dsa", "library-lld"] | None = None
+    link: Literal["practice", "notes", "stories", "library-dsa", "library-lld"] | None = None
     language: Language | None = None
     java_reason: str | None = Field(default=None, alias="javaReason")
 
@@ -260,7 +260,7 @@ class GuideMeta(_Strict):
 
     id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
     title: str
-    track: Literal["dsa", "lld", "hld", "shelf"]
+    track: Literal["dsa", "lld", "hld", "behavioral", "shelf"]
     kind: Literal["primer", "chapter", "problem", "template", "reading"]
     minutes: int = Field(ge=5, le=240)
     summary: str
@@ -377,7 +377,7 @@ class DrillSet(_Strict):
         return self
 
 
-RoundKind = Literal["dsa", "lld", "hld"]
+RoundKind = Literal["dsa", "lld", "hld", "behavioral"]
 
 
 class RubricDimension(_Strict):
@@ -409,7 +409,8 @@ class Mock(_Strict):
 
 
 class SampleAnswer(_Strict):
-    """One good answer to a mock's question: a design in the six parts, or a class design with code that runs."""
+    """One good answer to a mock's question: a design in the six parts, a class design with code that runs, or a
+    behavioural answer as text."""
     parts: dict[str, str] | None = None
     overview: str | None = None
     code: str | None = None
@@ -420,8 +421,8 @@ class SampleAnswer(_Strict):
         if self.parts is not None:
             if list(self.parts) != PART_IDS:
                 raise ValueError(f"a sample design needs the parts {', '.join(PART_IDS)} in that order")
-        elif not (self.overview and self.code and self.notes):
-            raise ValueError("a sample class design needs an overview, code and notes")
+        elif not self.overview or bool(self.code) != bool(self.notes):
+            raise ValueError("a sample needs an overview, and code comes with notes")
         return self
 
 
@@ -480,13 +481,43 @@ class MockSet(_Strict):
 
     @model_validator(mode="after")
     def _complete(self) -> "MockSet":
-        for kind in ("dsa", "lld", "hld"):
+        for kind in ("dsa", "lld", "hld", "behavioral"):
             if not self.rubrics.get(kind):  # type: ignore[call-overload]
                 raise ValueError(f"mocks.yaml: no rubric for {kind} rounds")
         if len({m.id for m in self.mocks}) != len(self.mocks):
             raise ValueError("mock ids must be unique")
         if len({c.id for c in self.checks}) != len(self.checks):
             raise ValueError("check ids must be unique")
+        return self
+
+
+class StoryPrompt(_Strict):
+    id: str
+    label: str  # the heading in the saved note
+    ask: str
+
+
+class Story(_Strict):
+    id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
+    title: str
+    asked: list[str] = Field(min_length=1)
+    find: str  # where to look for this story in everyday work
+    values: dict[Literal["amazon", "atlassian"], list[str]]
+
+
+class StorySet(_Strict):
+    """content/prep/stories.yaml: the story bank for behavioural rounds."""
+    schema_version: int = Field(alias="schemaVersion")
+    target: int = Field(ge=1)
+    prompts: list[StoryPrompt] = Field(min_length=3)
+    stories: list[Story]
+
+    @model_validator(mode="after")
+    def _unique(self) -> "StorySet":
+        if len({s.id for s in self.stories}) != len(self.stories) or len({p.label for p in self.prompts}) != len(self.prompts):
+            raise ValueError("story ids and prompt labels must be unique")
+        if self.target > len(self.stories):
+            raise ValueError("target is more than the number of stories")
         return self
 
 
@@ -522,8 +553,10 @@ class PrepContent:
     def __init__(self, plan: PrepPlan, dsa: DsaCatalog, guides: dict[str, Guide] | None = None,
                  designs: dict[str, Design] | None = None, drills: DrillSet | None = None,
                  mocks: MockSet | None = None, days: DaySet | None = None,
-                 scenes: dict[str, Scene] | None = None, mock_guides: dict[str, MockGuide] | None = None) -> None:
+                 scenes: dict[str, Scene] | None = None, mock_guides: dict[str, MockGuide] | None = None,
+                 stories: StorySet | None = None) -> None:
         self.plan = plan
+        self.stories = stories
         self.mock_guides = mock_guides or {}
         self.scenes = scenes or {}
         self.dsa = dsa
@@ -691,7 +724,10 @@ def load_prep(prep_dir: Path = PREP_DIR) -> PrepContent:
         if mg.id != f.stem:
             raise ValueError(f"{f.name}: id {mg.id} must match the file name")
         mock_guides[mg.id] = mg
-    return PrepContent(plan, dsa, guides, designs, drills, mocks, days, scenes, mock_guides)
+    stories = None
+    if (prep_dir / "stories.yaml").exists():
+        stories = StorySet.model_validate(yaml.safe_load((prep_dir / "stories.yaml").read_text(encoding="utf-8")))
+    return PrepContent(plan, dsa, guides, designs, drills, mocks, days, scenes, mock_guides, stories)
 
 
 
@@ -880,7 +916,8 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
             mg = content.mock_guide(mid, r)
             if not mg:
                 errors.append(f"mock {mid}: round {r.id} has no file in content/prep/mock-guides")
-            elif r.kind != "dsa" and (not mg.sample or (mg.sample.parts is None) != (r.kind == "lld")):
+            elif r.kind != "dsa" and (not mg.sample or bool(mg.sample.parts) != (r.kind == "hld")
+                                      or bool(mg.sample.code) != (r.kind == "lld")):
                 errors.append(f"mock {mid}: round {r.id} needs a sample answer for a {r.kind} round")
     used = {k for mid, m in content.mocks.items() for r in m.rounds for k in (f"{mid}-{r.id}", r.kind)}
     errors += [f"mock guide {k}: no mock round uses it" for k in content.mock_guides if k not in used]

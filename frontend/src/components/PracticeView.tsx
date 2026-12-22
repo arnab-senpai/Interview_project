@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence } from "framer-motion";
-import { ArrowRight, BookOpen, Dumbbell, Mic, NotebookPen, RefreshCw, Timer } from "lucide-react";
+import { ArrowRight, BookOpen, Dumbbell, MessageSquareText, Mic, NotebookPen, RefreshCw, Timer } from "lucide-react";
 import type { Route } from "../router";
 import { api } from "../api/client";
 import { prepApi, type CheckOverview, type DrillStats, type MockSummary, type PrepDsa } from "../api/prep";
@@ -145,6 +145,19 @@ export const PracticeView: React.FC<PracticeViewProps> = ({ onNavigate, onOpenGu
           </button>
         </section>
       </div>
+
+      <section className="card today-block" aria-labelledby="practice-stories">
+        <header className="today-block-head">
+          <MessageSquareText size={15} aria-hidden className="today-block-icon" />
+          <h2 id="practice-stories">Behavioural rounds</h2>
+        </header>
+        <p className="today-note">Most loops ask how you work as well as what you can build. Write six stories, and learn to explain one project.</p>
+        <div className="check-links">
+          <button className="btn-secondary" onClick={() => onNavigate({ name: "stories" })}>Open your story bank</button>
+          <button className="link-btn" onClick={() => onOpenGuide("behavioral-stories")}>Lesson: strong stories</button>
+          <button className="link-btn" onClick={() => onOpenGuide("project-walkthrough")}>Lesson: explain a system you built</button>
+        </div>
+      </section>
 
       <section className="card today-block" aria-labelledby="practice-checks">
         <header className="today-block-head">

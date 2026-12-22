@@ -1,0 +1,52 @@
+# The story bank: eight kinds of story for behavioural rounds. The learner fills in the prompts; each story is saved
+# as a note (story-<id>), one heading per prompt. values = what the story can show, in two companies' own words
+# (Amazon's Leadership Principles, Atlassian's values, both checked 2026-12-22).
+schemaVersion: 1
+target: 6
+prompts:
+  - { id: situation, label: "Situation", ask: "Where was this, who used the system, and why did it matter? Two sentences, with one number." }
+  - { id: task, label: "Your part", ask: "What was yours to solve? What limited you: time, people, a system you could not change?" }
+  - { id: action, label: "What you did", ask: "Three to five steps, with I. Which other way did you consider, and why did you not take it? What went wrong on the way?" }
+  - { id: result, label: "What changed", ask: "A number before and after, or what people could do that they could not do before." }
+  - { id: lesson, label: "What you do differently now", ask: "One habit you still have because of this." }
+stories:
+  - id: hard-problem
+    title: "A hard technical problem"
+    asked: ["Tell me about the most difficult bug or problem you have solved.", "Tell me about a time you had to dig deep to find a cause."]
+    find: "A bug that came back twice. A slow page or a job that ran into the morning. A failure that others had stopped looking at. What did you check first, and what did you rule out?"
+    values: { amazon: ["Dive Deep", "Deliver Results"], atlassian: ["Build with heart and balance"] }
+  - id: disagreement
+    title: "A disagreement at work"
+    asked: ["Tell me about a time you disagreed with your lead or a teammate.", "Tell me about a decision you did not agree with. What did you do?"]
+    find: "A review comment you did not accept. A date the client wanted and you thought was unsafe. Give the other person's reason first, and give it fairly."
+    values: { amazon: ["Have Backbone; Disagree and Commit", "Earn Trust"], atlassian: ["Open company, no bullshit"] }
+  - id: failure
+    title: "A failure that was yours"
+    asked: ["Tell me about a time you failed.", "Tell me about a mistake that reached production."]
+    find: "A release you had to roll back. An estimate that was far off. A message you sent too late. Say what it cost, and what you did in the first hour."
+    values: { amazon: ["Ownership", "Earn Trust"], atlassian: ["Open company, no bullshit"] }
+  - id: initiative
+    title: "Something you did without being asked"
+    asked: ["Tell me about a time you went beyond your role.", "What have you improved that nobody asked you to improve?"]
+    find: "A script that saved the team an hour. A page that new joiners now read. An alert you removed because it was noise. How did you find the time, and who uses it now?"
+    values: { amazon: ["Ownership", "Bias for Action", "Invent and Simplify"], atlassian: ["Be the change you seek"] }
+  - id: deadline
+    title: "A tight deadline"
+    asked: ["Tell me about a time you had to deliver with too little time.", "How do you decide what to leave out?"]
+    find: "A client demo, an audit, a festival sale. What did you leave out, who agreed to that, and what did you finish afterwards?"
+    values: { amazon: ["Deliver Results", "Bias for Action"], atlassian: ["Build with heart and balance"] }
+  - id: unclear
+    title: "Work without clear requirements"
+    asked: ["Tell me about a time you had to work with unclear requirements.", "Tell me about a decision you made with too little information."]
+    find: "A ticket with one line. A client who said that it should be faster. A system without documents. Which question did you ask first, and what small thing did you build to find out?"
+    values: { amazon: ["Bias for Action", "Are Right, A Lot"], atlassian: ["Be the change you seek"] }
+  - id: helping
+    title: "Helping somebody get better"
+    asked: ["Tell me about a time you helped a teammate.", "How have you helped a new person on your team?"]
+    find: "A new joiner who was stuck. A tester who kept finding the same kind of bug. What did you notice, what did you show them, and what could they do alone a month later?"
+    values: { amazon: ["Hire and Develop the Best", "Earn Trust"], atlassian: ["Play, as a team"] }
+  - id: customer
+    title: "Standing up for the user"
+    asked: ["Tell me about a time you put the customer first.", "Tell me about a time you pushed back on a request."]
+    find: "An error message you rewrote. A feature that you asked to delay because it would confuse people. The person who uses your work may be in another team. That counts."
+    values: { amazon: ["Customer Obsession", "Insist on the Highest Standards"], atlassian: ["Don't #@!% the customer"] }

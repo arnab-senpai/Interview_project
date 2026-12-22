@@ -227,7 +227,7 @@ def test_attempts_schedule_resolves_and_feed_readiness(client: TestClient) -> No
 
     plan = client.get("/api/prep/plan", headers=h).json()
     r = plan["readiness"]["dsa"]
-    assert r["done"] == 2 and r["total"] == 124
+    assert r["done"] == 2 and r["total"] == 118  # six extras do not fit the default 12 weeks
     assert r["quality"] == pytest.approx((0 + 1 + 1 + 1 + 0.6) / 5, abs=1e-3)
     week = client.get("/api/prep/week", headers=h).json()
     assert week["week"] == 1 and week["dsa"]["done"] == 2 and week["dsa"]["target"] == 8
@@ -463,7 +463,7 @@ def test_mock_run_self_and_peer_scores_set_task_confidence(client: TestClient) -
     hld_dims = {d["id"]: 4 for d in run["rounds"][1]["rubric"]}
     r2 = client.put(f"/api/prep/mock-runs/{run['id']}/rounds/hld", headers=h, json={"scores": hld_dims}).json()
     assert r2["finished"] and r2["score"]["self"] == 3.5 and r2["score"]["confidence"] == "solid"
-    task = next(t for t in client.get("/api/prep/week?n=6", headers=h).json()["tasks"] if t["id"] == "w6-mock1")
+    task = _task(client, h, "w6-mock1")
     assert task["done"] and task["confidence"] == "solid"
 
     # A colleague opens the share link without signing in; their scores win over self-scores.
@@ -476,17 +476,22 @@ def test_mock_run_self_and_peer_scores_set_task_confidence(client: TestClient) -
     assert put.status_code == 200 and put.json()["rounds"][0]["peer"]["note"] == "slow start"
     mine = client.get(f"/api/prep/mock-runs/{run['id']}", headers=h).json()
     assert mine["score"]["peer"] == 2.0 and mine["score"]["confidence"] == "shaky" and mine["reviewer"] == "Priya"
-    task = next(t for t in client.get("/api/prep/week?n=6", headers=h).json()["tasks"] if t["id"] == "w6-mock1")
+    task = _task(client, h, "w6-mock1")
     assert task["confidence"] == "shaky"
     assert client.get(f"/api/prep/mock-runs/{run['id']}", headers=_signup(client, "nosy")[0]).status_code == 404
     assert [prep.mock_confidence(x) for x in (4, 3.5, 3.0, 2.75, 2.5)] == ["solid", "solid", "ok", "ok", "shaky"]
+
+
+def _task(client: TestClient, h: dict[str, str], task_id: str) -> dict:
+    weeks = (client.get(f"/api/prep/week?n={n}", headers=h).json()["tasks"] for n in range(1, 13))
+    return next(t for tasks in weeks for t in tasks if t["id"] == task_id)
 
 
 def test_mock_list_is_in_plan_order_with_runs(client: TestClient) -> None:
     h, _ = _signup(client, "mocklister")
     client.post("/api/prep/mocks/mock-2/runs", headers=h)
     mocks = client.get("/api/prep/mocks", headers=h).json()["mocks"]
-    assert [m["id"] for m in mocks] == ["mock-1", "mock-2", "mock-3", "mock-4"]
+    assert [m["id"] for m in mocks] == ["mock-1", "mock-2", "mock-behavioral", "mock-3", "mock-4"]
     assert [m["week"] for m in mocks] == sorted(m["week"] for m in mocks)
     assert mocks[0]["runs"] == [] and len(mocks[1]["runs"]) == 1 and mocks[1]["minutes"] > 0
 
@@ -642,7 +647,9 @@ def test_the_target_level_changes_the_plan() -> None:
     assert {"w8-hld-reliability", "w7-hld-outbox", "w11-hld-payments"} <= kept["senior"] - kept["sde2"]
     content = prep.get_prep()
     assert schedule.summary(content, _level("sde1", 26).kept)["designs"] == 2  # a short look at HLD, at any length
-    assert not _level("sde2", 12).left_out  # 3 months at the suggested time: the whole syllabus
+    # 3 months at the suggested time: only a few extras are left out. One more week takes the whole syllabus.
+    assert len(_level("sde2", 12).left_out) <= 10 and all(i.priority == 3 for i in _level("sde2", 12).left_out)
+    assert not _level("sde2", 13).left_out
     # Ids saved before the three levels still work.
     assert {i.id for i in _level("staff", 8).kept} == {i.id for i in _level("senior", 8).kept}
     assert {i.id for i in _level("sde2-senior", 8).kept} == {i.id for i in _level("sde2", 8).kept}
