@@ -14,6 +14,7 @@ from backend.app.db.database import get_conn, utc_now_iso
 from backend.app.services import prep, schedule
 
 RESULTS = get_args(prep.Result)
+NOTE = "_next"  # beside the answers: what to do differently in the next assessment
 CREDIT = {"clean": 1.0, "hint": 0.5}
 
 
@@ -26,6 +27,7 @@ def overview(user_id: str, check: Check) -> dict[str, Any]:
     content = get_prep()
     task_id = content.check_tasks.get(check.id)
     return {"id": check.id, "title": check.title, "summary": check.summary, "minutes": check.minutes,
+            "assessment": check.assessment, "lastNote": last_note(user_id) if check.assessment else None,
             "items": [{"id": i.id, "kind": i.kind, "minutes": i.minutes, "title": i.title, "difficulty": i.difficulty}
                       for i in check.items],
             "task": content.task_json(task_id) if task_id else None, "runs": runs(user_id, check.id)}
@@ -37,6 +39,56 @@ def runs(user_id: str, check_id: str) -> list[dict[str, Any]]:
                             (user_id, check_id)).fetchall()
     return [{"id": r["id"], "startedOn": r["started_on"], "finished": bool(r["finished_at"]), "seconds": r["seconds"],
              "confidence": confidence(json.loads(r["results"])) if r["results"] else None} for r in rows]
+
+
+def last_note(user_id: str) -> str | None:
+    """What the learner wanted to do differently after their latest finished assessment."""
+    sets = [c.id for c in get_prep().checks.values() if c.assessment]
+    with get_conn() as conn:
+        rows = conn.execute(f"SELECT answers FROM prep_checks WHERE user_id = ? AND finished_at IS NOT NULL"
+                            f" AND check_id IN ({','.join('?' * len(sets))}) ORDER BY finished_at DESC",
+                            (user_id, *sets)).fetchall()
+    return next((n for r in rows if (n := json.loads(r["answers"]).get(NOTE))), None)
+
+
+def time_review(check: Check, answers: dict[str, Any], results: dict[str, str], seconds: int) -> list[str]:
+    """Where the time went, in plain sentences: what an assessment teaches besides the problems."""
+    spent = {i.id: (answers.get(i.id) or {}).get("seconds", 0) / 60 for i in check.items}
+    name = {i.id: f"question {n}" for n, i in enumerate(check.items, 1)}
+    share = {i.id: i.minutes for i in check.items}
+    solved = {i for i, r in results.items() if r in ("clean", "hint")}
+    out: list[str] = []
+    starved = [i for i in share if i not in solved and spent[i] < share[i] / 2]
+    greedy = [i for i in share if spent[i] > share[i] * 1.4]
+    for g in greedy:
+        cost = [i for i in starved if i != g]
+        if cost:
+            out.append(f"{name[g].capitalize()} took {spent[g]:.0f} minutes, and {name[cost[0]]} got {spent[cost[0]]:.0f}. "
+                       f"Set a limit before you start: at {share[g]} minutes, write down the slower version that works and move on.")
+        elif g not in solved:
+            out.append(f"{name[g].capitalize()} took {spent[g]:.0f} minutes and stayed open. Past {share[g]} minutes, "
+                       "a slower version that works is worth more than a clever one that does not.")
+    for i in starved:
+        if spent[i] < 3 and not greedy:
+            out.append(f"You hardly opened {name[i]}. Read every question in the first five minutes, because the last one may be the easiest.")
+    left = check.minutes - seconds / 60
+    if left >= 15 and len(solved) < len(share):
+        out.append(f"You stopped with {left:.0f} minutes left and something still open. In a real assessment, a partial answer can still pass some of the tests.")
+    elif left >= 15:
+        out.append(f"All solved with {left:.0f} minutes left. Use such minutes to test the empty input, one element, and the largest size the question allows.")
+    elif left < -1:
+        out.append(f"You went {-left:.0f} minutes over. The real page closes at zero, so submit something for every question ten minutes before the end.")
+    return out or ["The time was shared out about as planned. Keep that, and look at the solutions themselves."]
+
+
+def save_note(user_id: str, run_id: str, note: str) -> None:
+    row = _row(user_id, run_id)
+    if not row["finished_at"] or not get_prep().checks[row["check_id"]].assessment:
+        raise prep.DrillError(400, "Only a finished assessment has a note")
+    answers = {**json.loads(row["answers"]), NOTE: note.strip()}
+    with get_conn() as conn:
+        conn.execute("UPDATE prep_checks SET answers = ?, updated_at = ? WHERE id = ?",
+                     (json.dumps(answers), utc_now_iso(), run_id))
 
 
 def _run_json(row: dict[str, Any]) -> dict[str, Any]:
@@ -57,7 +109,9 @@ def _run_json(row: dict[str, Any]) -> dict[str, Any]:
     return {"id": row["id"], "checkId": check.id, "title": check.title, "summary": check.summary,
             "minutes": check.minutes, "startedOn": row["started_on"], "startedAt": row["started_at"],
             "finished": finished, "seconds": row["seconds"], "items": items,
-            "after": check.after if finished else None, "confidence": confidence(results) if results else None}
+            "after": check.after if finished else None, "assessment": check.assessment,
+            "review": time_review(check, answers, results, row["seconds"] or 0) if finished and check.assessment else None,
+            "note": answers.get(NOTE), "confidence": confidence(results) if results else None}
 
 
 def _row(user_id: str, run_id: str) -> dict[str, Any]:

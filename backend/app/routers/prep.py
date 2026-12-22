@@ -620,6 +620,20 @@ def put_check_answers(run_id: str, payload: CheckAnswersIn, user: dict = Depends
     return {"saved": True}
 
 
+class CheckNoteIn(BaseModel):
+    note: str = Field(max_length=1000)
+
+
+@router.put("/check-runs/{run_id}/note")
+def put_check_note(run_id: str, payload: CheckNoteIn, user: dict = Depends(require_user)) -> dict:
+    """What to do differently next time. The next assessment shows it before its clock starts."""
+    try:
+        checks.save_note(user["id"], run_id, payload.note)
+    except prep.DrillError as e:
+        _raise(e)
+    return {"saved": True}
+
+
 @router.post("/check-runs/{run_id}/finish")
 def finish_check(run_id: str, payload: CheckFinishIn, user: dict = Depends(require_user)) -> dict:
     try:

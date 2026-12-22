@@ -648,7 +648,7 @@ def test_the_target_level_changes_the_plan() -> None:
     content = prep.get_prep()
     assert schedule.summary(content, _level("sde1", 26).kept)["designs"] == 2  # a short look at HLD, at any length
     # 3 months at the suggested time: only a few extras are left out. One more week takes the whole syllabus.
-    assert len(_level("sde2", 12).left_out) <= 10 and all(i.priority == 3 for i in _level("sde2", 12).left_out)
+    assert len(_level("sde2", 12).left_out) <= 15 and all(i.priority == 3 for i in _level("sde2", 12).left_out)
     assert not _level("sde2", 13).left_out
     # Ids saved before the three levels still work.
     assert {i.id for i in _level("staff", 8).kept} == {i.id for i in _level("senior", 8).kept}

@@ -93,14 +93,15 @@ checks:
       - { id: first, kind: problem, minutes: 15, difficulty: easy }
       - { id: second, kind: problem, minutes: 15, difficulty: easy }
       - { id: third, kind: problem, minutes: 15, difficulty: easy }
-  - id: checkpoint-1
-    title: "Checkpoint 1: two unseen mediums"
-    summary: "Two medium problems from the patterns so far, 50 minutes for both, out loud. Say the pattern and why before you code."
-    minutes: 50
-    after: "Compare with your baseline. If you named the pattern late, do a recognition drill. If you named it and got stuck in the code, re-solve problems from that pattern."
+  - id: assessment-1
+    title: "Assessment 1: two mediums"
+    summary: "Your first full online assessment: two unseen problems in 90 minutes, with nobody to talk to and no hints. Read both before you start on either."
+    minutes: 90
+    assessment: true
+    after: "Compare it with your baseline from the first week."
     items:
-      - { id: first, kind: problem, minutes: 25, difficulty: medium }
-      - { id: second, kind: problem, minutes: 25, difficulty: medium }
+      - { id: first, kind: problem, minutes: 40, difficulty: medium }
+      - { id: second, kind: problem, minutes: 45, difficulty: medium }
   - id: checkpoint-2
     title: "Checkpoint 2: trees, graphs and three templates"
     summary: "One unseen tree or graph medium in 25 minutes, then three graph templates from memory."
@@ -117,3 +118,32 @@ checks:
     items:
       - { id: problem, kind: problem, minutes: 30, difficulty: medium, patterns: [dp-1d, dp-2d] }
       - { id: templates, kind: memory, minutes: 15, title: "Dijkstra and a memoised DP", prompt: "Write two functions in Python without looking anything up: Dijkstra with a heap that returns the shortest distance from one node to every node, and the coin change problem with lru_cache." }
+  - id: assessment-2
+    title: "Assessment 2: an easy one and two mediums"
+    summary: "Three unseen problems in 90 minutes. Take the easy one first: a quick solve buys time for the other two."
+    minutes: 90
+    assessment: true
+    after: "Three questions test how you share out the time as much as what you know."
+    items:
+      - { id: first, kind: problem, minutes: 15, difficulty: easy }
+      - { id: second, kind: problem, minutes: 35, difficulty: medium }
+      - { id: third, kind: problem, minutes: 35, difficulty: medium }
+  - id: assessment-3
+    title: "Assessment 3: three mediums"
+    summary: "Three unseen mediums in 90 minutes. That is tight on purpose. Two solved well and an honest attempt at the third is a good result."
+    minutes: 90
+    assessment: true
+    after: "When a question beats you, a slower version that works still passes some of the tests. Write it down before you try to be clever."
+    items:
+      - { id: first, kind: problem, minutes: 28, difficulty: medium }
+      - { id: second, kind: problem, minutes: 28, difficulty: medium }
+      - { id: third, kind: problem, minutes: 28, difficulty: medium }
+  - id: assessment-4
+    title: "Assessment 4: a medium and a hard"
+    summary: "The last one before the final mock: two unseen problems in 90 minutes, and one of them is hard. Finish the medium first, tests included."
+    minutes: 90
+    assessment: true
+    after: "This is the last timed set. Learn nothing new from it this week. Fix one habit and rest."
+    items:
+      - { id: first, kind: problem, minutes: 30, difficulty: medium }
+      - { id: second, kind: problem, minutes: 55, difficulty: hard }

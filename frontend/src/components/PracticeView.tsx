@@ -187,13 +187,39 @@ export const PracticeView: React.FC<PracticeViewProps> = ({ onNavigate, onOpenGu
         </ul>
       </section>
 
+      <section className="card today-block" aria-labelledby="practice-assessments">
+        <header className="today-block-head">
+          <Timer size={15} aria-hidden className="today-block-icon" />
+          <h2 id="practice-assessments">Online assessments</h2>
+        </header>
+        <p className="today-note">Two or three unseen problems in 90 minutes, then a look at where the time went.</p>
+        <ul className="practice-mocks">
+          {checks.filter((c) => c.assessment).map((c) => {
+            const last = c.runs[0];
+            return (
+              <li key={c.id}>
+                <div>
+                  <div className="practice-mock-title">{c.title}</div>
+                  <div className="prep-java-why">
+                    {c.minutes} min{last ? ` · ${last.finished ? `${last.confidence} on ${day(last.startedOn)}` : `started ${day(last.startedOn)}, not finished`}` : ""}
+                  </div>
+                </div>
+                <button className="btn-secondary prep-log-btn" onClick={() => onNavigate({ name: "check", id: c.id })}>
+                  {c.runs.length ? "Open" : "Start"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
       <section className="card today-block" aria-labelledby="practice-checks">
         <header className="today-block-head">
           <Timer size={15} aria-hidden className="today-block-icon" />
           <h2 id="practice-checks">Timed checks</h2>
         </header>
         <ul className="practice-mocks">
-          {checks.map((c) => {
+          {checks.filter((c) => !c.assessment).map((c) => {
             const last = c.runs[0];
             return (
               <li key={c.id}>

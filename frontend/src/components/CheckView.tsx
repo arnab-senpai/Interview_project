@@ -62,7 +62,7 @@ export const CheckView: React.FC<CheckViewProps> = ({ checkId, onBack, onOpenGui
           <ArrowLeft size={14} aria-hidden /> Back
         </button>
         <div className="learn-kicker">
-          Timed check
+          {check.assessment ? "Online assessment" : "Timed check"}
           <span className="prep-dates">
             <Clock size={12} aria-hidden /> {check.minutes} min
           </span>
@@ -80,6 +80,12 @@ export const CheckView: React.FC<CheckViewProps> = ({ checkId, onBack, onOpenGui
                 )}
                 <li>Your answers are saved as you write. If you leave, the same questions are here when you come back.</li>
               </ul>
+              {check.assessment && <p>Work alone and in silence, as on the day. Close other tabs, and don't look anything up beyond the language's own documentation.</p>}
+              {check.lastNote && (
+                <p className="guide-tip">
+                  After your last assessment you wrote: {check.lastNote}
+                </p>
+              )}
               <ol className="writeup-plan">
                 {check.items.map((i, n) => (
                   <li key={i.id}>
@@ -199,7 +205,7 @@ function Running({ run, onFinished }: { run: CheckRun; onFinished: (r: CheckRun)
             <a className="mock-problem" href={item.problem.url} target="_blank" rel="noreferrer">
               {item.problem.title} <span className="prep-task-min">· {item.problem.difficulty} · about {item.minutes} min</span> <ExternalLink size={13} aria-hidden />
             </a>
-            <p className="today-note">Say the pattern before you code. Submit it on LeetCode, and paste your code here to keep it with this check.</p>
+            <p className="today-note">{run.assessment ? "" : "Say the pattern before you code. "}Submit it on LeetCode, and paste your code here to keep it with this check.</p>
           </>
         ) : (
           <>
@@ -226,7 +232,7 @@ function Running({ run, onFinished }: { run: CheckRun; onFinished: (r: CheckRun)
         ))}
         <div className="mock-save">
           <button className="btn-primary" disabled={!rated || busy} onClick={() => void finish()}>
-            {busy ? "Saving…" : "Finish the check"}
+            {busy ? "Saving…" : run.assessment ? "Finish the assessment" : "Finish the check"}
           </button>
           {!rated && <span className="prep-task-min">Say how {run.items.length === 1 ? "it" : "each one"} went to finish</span>}
           {error && <span className="prep-error">{error}</span>}
@@ -244,6 +250,7 @@ function Result({ run, onOpenGuide, onOpenDesign }: { run: CheckRun; onOpenGuide
         Taken on {day(run.startedOn)} in {clock(run.seconds ?? 0)}
         {over > 0 ? `, ${clock(over)} over` : ""}. Counts as <strong>{run.confidence}</strong> in your plan. {run.after}
       </p>
+      {run.assessment && <TimeReview run={run} />}
       {run.items.map((i, n) => (
         <section key={i.id} className="mock-round">
           <div className="mock-round-head">
@@ -278,5 +285,50 @@ function Result({ run, onOpenGuide, onOpenDesign }: { run: CheckRun; onOpenGuide
         </section>
       ))}
     </>
+  );
+}
+
+/** Where the minutes went, next to where they were meant to go, and one line to carry into the next assessment. */
+function TimeReview({ run }: { run: CheckRun }) {
+  const [note, setNote] = useState(run.note ?? "");
+  const { state, push } = useAutosave((v: string) => prepApi.saveCheckNote(run.id, v));
+  const most = Math.max(...run.items.map((i) => Math.max(i.answer?.seconds ?? 0, i.minutes * 60)));
+  return (
+    <section className="time-review" aria-labelledby="time-review">
+      <h2 id="time-review">Where the time went</h2>
+      <ul className="time-bars">
+        {run.items.map((i, n) => {
+          const spent = i.answer?.seconds ?? 0;
+          return (
+            <li key={i.id}>
+              <span>{n + 1}. {itemName(i, n)}</span>
+              <span className="time-bar" aria-hidden>
+                <span className="time-bar-fill" data-over={spent > i.minutes * 60 * 1.4} style={{ width: `${(spent / most) * 100}%` }} />
+                <span className="time-bar-mark" style={{ left: `${((i.minutes * 60) / most) * 100}%` }} />
+              </span>
+              <span className="time-bar-num">
+                {clock(spent)} <small>of about {i.minutes}:00</small>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {run.review?.map((r) => <p key={r}>{r}</p>)}
+      <label className="writeup-part-title" htmlFor="next-time">
+        One thing to do differently in the next assessment
+      </label>
+      <textarea
+        id="next-time"
+        className="writeup-text"
+        rows={2}
+        maxLength={1000}
+        value={note}
+        onChange={(e) => {
+          setNote(e.target.value);
+          push(e.target.value);
+        }}
+      />
+      <SaveNote state={state} />
+    </section>
   );
 }

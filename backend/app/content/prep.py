@@ -471,6 +471,7 @@ class Check(_Strict):
     title: str
     summary: str
     minutes: int = Field(ge=10, le=180)
+    assessment: bool = False  # a full online assessment: ends with a review of where the time went
     after: str  # what to do with the result, shown at the end
     items: list[CheckItem] = Field(min_length=1)
 

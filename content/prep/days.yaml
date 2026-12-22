@@ -214,7 +214,7 @@ weeks:
         level: core
         note: "Merge Intervals is the base of the pattern: sort by start, then sweep. B-trees vs LSM trees explains why databases differ."
         tasks: [w5-hld-storage]
-        problems: [kth-largest-element-in-an-array, merge-intervals]
+        problems: [kth-largest-element-in-an-array, merge-intervals, gas-station]
       - day: 4
         title: "More intervals; replication"
         level: core
@@ -232,11 +232,10 @@ weeks:
         tasks: [w5-lld-ratelimiter]
         problems: [maximum-subarray, jump-game]
       - day: 7
-        title: "Rate limiter, timed HLD design; checkpoint 1"
+        title: "Rate limiter, timed HLD design; online assessment 1"
         level: stretch
-        note: "Yesterday's token bucket now has to work across 50 servers. Gas Station is a greedy proof: try to say why it works. Checkpoint 1: two unseen mediums in 50 minutes, out loud. Miss it? Spend catch-up days next week redoing weeks 1 to 5."
-        tasks: [w5-hld-ratelimiter, w5-cp1]
-        problems: [gas-station]
+        note: "Yesterday's token bucket now has to work across 50 servers. Then your first online assessment: two unseen mediums in 90 minutes. Miss both? Spend the catch-up days next week redoing weeks 1 to 5."
+        tasks: [w5-hld-ratelimiter, w5-assessment-1]
 
   - week: 6
     days:
@@ -343,10 +342,10 @@ weeks:
         tasks: [w8-lld-pubsub]
         problems: [house-robber-ii]
       - day: 4
-        title: "Dijkstra variants; snake and ladder"
+        title: "Dijkstra variants; online assessment 2"
         level: core
-        note: "Minimum Effort changes what 'distance' means; Decode Ways is DP with a two-character lookback. Snake and ladder is a quick LLD."
-        tasks: [w8-lld-snake]
+        note: "Minimum Effort changes what 'distance' means; Decode Ways is DP with a two-character lookback. Then three unseen problems in 90 minutes."
+        tasks: [w8-assessment-2]
         problems: [path-with-minimum-effort, decode-ways]
       - day: 5
         catchUp: true
@@ -379,10 +378,10 @@ weeks:
         tasks: [w9-hld-patterns-rt]
         problems: [reverse-bits, longest-common-subsequence]
       - day: 3
-        title: "ATM or library; state in DP"
+        title: "State in DP; online assessment 3"
         level: core
-        note: "The ATM is a state machine again (like the vending machine). Cooldown adds a state to the DP; Coin Change II counts instead of minimising."
-        tasks: [w9-lld-library]
+        note: "Cooldown adds a state to the DP; Coin Change II counts instead of minimising. Then three mediums in 90 minutes."
+        tasks: [w9-assessment-3]
         problems: [best-time-to-buy-and-sell-stock-with-cooldown, coin-change-ii]
       - day: 4
         title: "Food delivery"
@@ -503,10 +502,10 @@ weeks:
         tasks: [w12-lld-notes]
         problems: [set-matrix-zeroes, delete-node-in-a-bst]
       - day: 3
-        title: "Recognition drill across all patterns"
+        title: "Recognition drill; online assessment 4"
         level: core
-        note: "Twenty minutes of naming patterns, then the re-solves the app has due. That is the whole day."
-        tasks: [w12-drill]
+        note: "Twenty minutes of naming patterns, then the last online assessment. Stop when its clock does."
+        tasks: [w12-drill, w12-assessment-4]
       - day: 4
         title: "Re-solves only"
         note: "Only what the app schedules for re-solving. Fix weak spots, learn nothing new."
