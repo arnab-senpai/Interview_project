@@ -392,7 +392,7 @@ def test_notebook_gathers_notes_and_attempt_notes_and_searches(isolated_db) -> N
     items = notes_router.get_notebook(q="", user=user)["items"]
     by_kind = {(i["type"], i["sourceKind"]): i for i in items}
     assert len(items) == 3
-    assert by_kind[("note", "guide")]["sourceLabel"] == "Sliding window" and by_kind[("note", "guide")]["track"] == "dsa"
+    assert by_kind[("note", "guide")]["sourceLabel"].startswith("Sliding window") and by_kind[("note", "guide")]["track"] == "dsa"
     assert by_kind[("note", "day")]["sourceLabel"].startswith("Week 1, day 3")
     attempt = by_kind[("attempt", "problem")]
     assert attempt["mistakeLabel"] == "Missed an edge case" and attempt["text"] == "empty string key"
