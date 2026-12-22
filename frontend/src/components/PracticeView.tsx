@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence } from "framer-motion";
-import { ArrowRight, BookOpen, Dumbbell, MessageSquareText, Mic, NotebookPen, RefreshCw, Timer } from "lucide-react";
+import { ArrowRight, BookOpen, Dumbbell, Hammer, MessageSquareText, Mic, NotebookPen, RefreshCw, Timer } from "lucide-react";
 import type { Route } from "../router";
 import { api } from "../api/client";
-import { prepApi, type CheckOverview, type DrillStats, type MockSummary, type PrepDsa } from "../api/prep";
+import { prepApi, type CheckOverview, type MachineOverview, type DrillStats, type MockSummary, type PrepDsa } from "../api/prep";
 import { ProblemRow, day } from "./PrepParts";
 import { SurveySheet } from "./SurveySheet";
 
@@ -19,6 +19,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({ onNavigate, onOpenGu
   const [drills, setDrills] = useState<DrillStats | null>(null);
   const [mocks, setMocks] = useState<MockSummary[]>([]);
   const [checks, setChecks] = useState<CheckOverview[]>([]);
+  const [builds, setBuilds] = useState<MachineOverview[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -30,6 +31,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({ onNavigate, onOpenGu
     api.getReviewQueue(1).then((q) => setReviewDue(Math.min(q.due, Math.max(0, q.dailyCap - q.reviewedToday))), () => setReviewDue(0));
     prepApi.drillStats().then(setDrills, () => setDrills(null));
     prepApi.mocks().then((m) => setMocks(m.mocks), () => setMocks([]));
+    prepApi.machines().then((m) => setBuilds(m.builds), () => setBuilds([]));
     prepApi.checks().then((c) => setChecks(c.checks), () => setChecks([]));
   }, []);
 
@@ -157,6 +159,32 @@ export const PracticeView: React.FC<PracticeViewProps> = ({ onNavigate, onOpenGu
           <button className="link-btn" onClick={() => onOpenGuide("behavioral-stories")}>Lesson: strong stories</button>
           <button className="link-btn" onClick={() => onOpenGuide("project-walkthrough")}>Lesson: explain a system you built</button>
         </div>
+      </section>
+
+      <section className="card today-block" aria-labelledby="practice-machine">
+        <header className="today-block-head">
+          <Hammer size={15} aria-hidden className="today-block-icon" />
+          <h2 id="practice-machine">Machine coding</h2>
+        </header>
+        <p className="today-note">An empty file, a brief and 90 minutes. Then questions about your own code.</p>
+        <ul className="practice-mocks">
+          {builds.map((b) => {
+            const last = b.runs[0];
+            return (
+              <li key={b.id}>
+                <div>
+                  <div className="practice-mock-title">{b.title}</div>
+                  <div className="prep-java-why">
+                    {b.minutes} min{last ? ` · ${last.finished ? `${last.confidence} on ${day(last.startedOn)}` : `started ${day(last.startedOn)}, not finished`}` : ""}
+                  </div>
+                </div>
+                <button className="btn-secondary prep-log-btn" onClick={() => onNavigate({ name: "machine", id: b.id })}>
+                  {last ? "Open" : "Start"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       </section>
 
       <section className="card today-block" aria-labelledby="practice-checks">

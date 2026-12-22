@@ -124,6 +124,7 @@ export interface PrepTask {
   drillUpToWeek?: number | null;
   mockId?: string | null;
   checkId?: string | null;
+  machineId?: string | null;
   /** For a task with no page of its own: the screen where it is done. */
   link?: "practice" | "notes" | "stories" | "library-dsa" | "library-lld" | null;
   language: "python" | "java";
@@ -677,6 +678,53 @@ export interface CheckRun {
   confidence: PrepConfidence | null;
 }
 
+export interface MachineResults {
+  must?: { passed: number; total: number };
+  hidden?: { passed: number; total: number };
+  surprise?: { passed: number; total: number };
+  /** Seconds on the clock when every must-have first passed. */
+  mustSeconds?: number;
+}
+export interface MachineRunSummary {
+  id: string;
+  startedOn: string;
+  startedAt: string;
+  finished: boolean;
+  seconds: number | null;
+  results: MachineResults;
+  confidence: PrepConfidence | null;
+}
+export interface MachineOverview {
+  id: string;
+  title: string;
+  summary: string;
+  minutes: number;
+  task: PrepTask | null;
+  runs: MachineRunSummary[];
+}
+export interface MachineStage {
+  tests: string;
+  features: Array<{ title: string; tests: string[] }>;
+}
+export interface MachineRun extends MachineRunSummary {
+  buildId: string;
+  title: string;
+  minutes: number;
+  code: string;
+  answers: Record<string, string>;
+  brief: string;
+  helpers: string;
+  checks: string[];
+  overlapNote: string | null;
+  must: MachineStage;
+  hidden: MachineStage;
+  /** The late change request, once the must-haves pass. */
+  surprise: (MachineStage & { brief: string }) | null;
+  /** Only once the build is finished. */
+  review: Array<{ id: string; ask: string; look: string }> | null;
+  sample: { code: string; notes: string } | null;
+}
+
 export interface MockRun {
   id?: string;
   mockId: string;
@@ -724,6 +772,16 @@ export const prepApi = {
   mockRun: (id: string) => fetchJson<MockRun>(`/api/prep/mock-runs/${encodeURIComponent(id)}`),
   saveMockAnswer: (runId: string, roundId: string, body: WrittenAnswer) =>
     fetchJson<{ saved: boolean }>(`/api/prep/mock-runs/${encodeURIComponent(runId)}/rounds/${encodeURIComponent(roundId)}/answer`, { method: "PUT", body: j(body) }),
+  machines: () => fetchJson<{ builds: MachineOverview[] }>("/api/prep/machine"),
+  machine: (id: string) => fetchJson<MachineOverview>(`/api/prep/machine/${encodeURIComponent(id)}`),
+  startMachine: (id: string) => fetchJson<MachineRun>(`/api/prep/machine/${encodeURIComponent(id)}/runs`, { method: "POST" }),
+  machineRun: (id: string) => fetchJson<MachineRun>(`/api/prep/machine-runs/${id}`),
+  saveMachine: (id: string, body: { code?: string; answers?: Record<string, string> }) =>
+    fetchJson<{ saved: boolean }>(`/api/prep/machine-runs/${id}`, { method: "PUT", body: j(body) }),
+  machineResult: (id: string, body: { passed: Partial<Record<"must" | "hidden" | "surprise", number>>; code: string; seconds: number }) =>
+    fetchJson<MachineRun>(`/api/prep/machine-runs/${id}/results`, { method: "POST", body: j(body) }),
+  finishMachine: (id: string, seconds: number) =>
+    fetchJson<MachineRun>(`/api/prep/machine-runs/${id}/finish`, { method: "POST", body: j({ seconds }) }),
   stories: () => fetchJson<StoryBank>("/api/prep/stories"),
   saveStory: (id: string, answers: Record<string, string>) =>
     fetchJson<{ saved: boolean }>(`/api/prep/stories/${encodeURIComponent(id)}`, { method: "PUT", body: j({ answers }) }),

@@ -434,12 +434,12 @@ weeks:
       - day: 5
         catchUp: true
         title: "Catch up"
-        note: "Finish anything left. Pick your two weakest LLD problems for tomorrow from your confidence marks."
+        note: "Finish anything left. Keep two hours free tomorrow for a full machine coding round."
       - day: 6
-        title: "Redo your two weakest LLD problems"
-        level: stretch
-        note: "Timed, from a blank page, without looking at your first attempt. Compare only afterwards."
-        tasks: [w10-lld-redo]
+        title: "Machine coding round: Buy Now Pay Later"
+        level: core
+        note: "An empty file, a brief and 90 minutes, as at Flipkart. Then answer questions about your own code and compare it with a sample answer."
+        tasks: [w10-lld-bnpl]
       - day: 7
         title: "Two hards, interview conditions; checkpoint 3"
         level: stretch
