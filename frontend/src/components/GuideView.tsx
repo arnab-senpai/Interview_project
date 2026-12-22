@@ -46,7 +46,7 @@ function splitLayers(body: string): { learn: string; notes: string } | null {
   return { learn: body.slice(0, at), notes: body.slice(at) };
 }
 
-const TRACK_LABEL: Record<PrepGuide["track"], string> = { dsa: "DSA", lld: "LLD", hld: "HLD", behavioral: "Behavioural", shelf: "Engineer's shelf" };
+const TRACK_LABEL: Record<PrepGuide["track"], string> = { dsa: "DSA", lld: "LLD", hld: "HLD", behavioral: "Behavioural", shelf: "Outside reading" };
 
 function useWide(query = "(min-width: 1100px)"): boolean {
   const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);

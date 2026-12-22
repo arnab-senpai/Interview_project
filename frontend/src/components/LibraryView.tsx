@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { BookMarked, Boxes, Code2, Compass, Flag, Layers, ScrollText, Siren } from "lucide-react";
+import { Boxes, Code2, Flag, Layers } from "lucide-react";
 import { api, type CaseStudyIndexItem } from "../api/client";
 import { prepApi, type PrepDsa, type PrepGuide, type PrepTask } from "../api/prep";
 import type { StudyPathResponse } from "../content/types";
-import { LIBRARY_EXTRAS, LIBRARY_TABS, levelLabel } from "../copy";
+import { LIBRARY_TABS, levelLabel } from "../copy";
 import type { LibraryTab } from "../router";
 
 export type LibraryShelf = LibraryTab | "hld";
@@ -19,19 +19,15 @@ interface LibraryViewProps {
   /** A plan task's chapter (opens in the reader) and timed design write-up. */
   onOpenPlanTopic: (topicId: string) => void;
   onOpenPlanDesign: (designId: string) => void;
-  /** What to show on the tabs that host another screen (guided designs, the shelf, DDIA summaries, Failure lab, old playground). */
+  /** What to show on the tabs that host another screen (guided designs; without a tab: readings, DDIA summaries, drills, old playground). */
   children?: React.ReactNode;
 }
 
-const TAB_ICONS: Record<LibraryShelf, typeof Layers> = {
+const TAB_ICONS: Record<keyof typeof LIBRARY_TABS, typeof Layers> = {
   dsa: Code2,
   lld: Boxes,
   hld: Flag,
   designs: Layers,
-  shelf: BookMarked,
-  ddia: ScrollText,
-  lab: Siren,
-  playground: Compass,
 };
 
 /** Browse everything once you know your way around. The path on Learn stays the way in for beginners. */
@@ -95,22 +91,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
   return (
     <div className="library-shell">
       <div className="library-tabs" role="tablist" aria-label="Library sections">
-        {(Object.keys(LIBRARY_TABS) as Array<keyof typeof LIBRARY_TABS>).map((t, i, all) => {
+        {(Object.keys(LIBRARY_TABS) as Array<keyof typeof LIBRARY_TABS>).map((t) => {
           const Icon = TAB_ICONS[t];
-          const firstExtra = (LIBRARY_EXTRAS as readonly string[]).includes(t) && !(LIBRARY_EXTRAS as readonly string[]).includes(all[i - 1]);
           return (
-            <React.Fragment key={t}>
-              {firstExtra && <span className="library-filter" aria-hidden>Extras</span>}
-              <button
-                role="tab"
-                aria-selected={tab === t || (t === "shelf" && tab === "ddia")}
-                className="chip-btn"
-                data-active={tab === t || (t === "shelf" && tab === "ddia")}
-                onClick={() => onTab(t)}
-              >
-                <Icon size={12} /> {LIBRARY_TABS[t]}
-              </button>
-            </React.Fragment>
+            <button key={t} role="tab" aria-selected={tab === t} className="chip-btn" data-active={tab === t} onClick={() => onTab(t)}>
+              <Icon size={12} /> {LIBRARY_TABS[t]}
+            </button>
           );
         })}
       </div>
