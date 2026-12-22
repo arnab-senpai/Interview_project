@@ -91,6 +91,8 @@ class Task(_Strict):
     basics: bool = False
     # A test taken before any teaching: a learner who is new to this track does not get it.
     cold_for: Literal["dsa", "lld", "hld"] | None = Field(default=None, alias="coldFor")
+    # The opposite: a first lesson that only a learner who is new to this track gets.
+    new_to: Literal["dsa", "lld", "hld"] | None = Field(default=None, alias="newTo")
     topic_id: str | None = Field(default=None, alias="topicId")
     guide_id: str | None = Field(default=None, alias="guideId")
     design_id: str | None = Field(default=None, alias="designId")
@@ -1017,7 +1019,9 @@ def check_days(content: PrepContent) -> list[str]:
         if len(set(listed_problems)) < w.dsa_target:
             errors.append(f"days.yaml week {n}: {len(set(listed_problems))} problems, fewer than dsaTarget {w.dsa_target}")
         for d in days:
-            load = sum(content.tasks[t][1].minutes for t in d.tasks if t in content.tasks) \
+            tasks = [content.tasks[t][1] for t in d.tasks if t in content.tasks]
+            # Nobody gets both: a cold test is for people who know the track, a first lesson for people who do not.
+            load = max(sum(t.minutes for t in tasks if not t.new_to), sum(t.minutes for t in tasks if not t.cold_for)) \
                 + DAY_PROBLEM_MINUTES * len(d.problems)
             if load > DAY_LOAD_LIMIT[d.day >= 6]:
                 errors.append(f"days.yaml week {n} day {d.day}: {load} minutes of new work is too much for one day")

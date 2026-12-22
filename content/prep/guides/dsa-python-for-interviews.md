@@ -4,7 +4,7 @@ title: "Python for interviews"
 track: dsa
 kind: primer
 minutes: 30
-summary: "Turn work Python into interview Python: the standard-library tools, what each operation costs, the solve loop, and the traps that lose points."
+summary: "Turn work Python into interview Python: the Python you need first, the standard-library tools, what each operation costs, the solve loop, and the traps that lose points."
 sources:
   - { title: "Python docs, collections: Counter, defaultdict, deque", url: "https://docs.python.org/3/library/collections.html" }
   - { title: "Python docs, heapq", url: "https://docs.python.org/3/library/heapq.html" }
@@ -14,9 +14,52 @@ sources:
 lastVerified: 2026-12-21
 ---
 
-## Why this page exists
+## How to use this page
 
-If you write Python at work but have not done interview problems in years, you have not lost the engineering. You have lost speed with a small toolbox: `Counter`, `deque`, `heapq`, `bisect`, slicing, and a few traps that quietly make code O(n²) or wrong. This page is that toolbox. Read it once now, then come back whenever a re-solve fails on "Python syntax or library".
+**New to interview problems?** Read "The Python you need first" and "What operations cost" today, and skim the rest. Words such as heap and backtracking get a lesson of their own later. Come back to a section when a problem needs it.
+
+**You write Python at work, and interviews are years ago?** You have not lost the engineering. You have lost speed with a small toolbox: `Counter`, `deque`, `heapq`, `bisect`, slicing, and a few traps that quietly make code slow or wrong. Skip the next section, and read the others once now.
+
+## The Python you need first
+
+An interview problem is nearly always **one function**. Something goes in, something comes out, and hidden tests call it many times. There is no web page and no file.
+
+You can solve most easy problems with what is in this one function:
+
+```python
+def busy_days(orders: list[int], limit: int) -> dict[int, int]:
+    """Which days had more orders than the limit? Day number -> orders."""
+    busy = {}                                  # a dictionary: key -> value
+    for day, count in enumerate(orders):       # the position and the item, together
+        if count > limit:
+            busy[day] = count                  # add or change an entry
+    return busy
+
+assert busy_days([4, 9, 2, 7], 5) == {1: 9, 3: 7}   # says nothing when it is right
+assert busy_days([], 5) == {}                       # always try the empty input
+```
+
+Read it once more, and find these five things:
+
+- **`list[int]` and `-> dict[int, int]`** are type hints. They tell the reader what goes in and what comes out. Python does not check them.
+- **`for day, count in enumerate(orders)`** gives you position and item at once. Positions start at **0**, so four items have the positions 0 to 3.
+- **`{}`** makes an empty dictionary. `day in busy` asks whether a key is there, and `busy.get(day, 0)` gives 0 when it is not.
+- **`return`** ends the function at once, also from inside a loop.
+- **`assert`** is a small test. It stops the program when the condition is false. Write two for each function.
+
+And these are the pieces of a list that you will use every day:
+
+```python
+scores = [31, 78, 12]
+scores.append(50)                 # add at the end
+assert scores[0] == 31            # the first item
+assert scores[-1] == 50           # the last item
+assert scores[1:3] == [78, 12]    # from position 1 up to, not including, 3
+assert len(scores) == 4
+assert list(range(3)) == [0, 1, 2]
+```
+
+If all of this was easy to read, you know enough Python to start. If a line was new, change it in the editor of any exercise and see what happens. That teaches more than reading on.
 
 ## The solve loop, every problem
 
