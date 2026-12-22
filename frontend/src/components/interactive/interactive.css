@@ -70,6 +70,7 @@
 .il-log li[data-dir="right"] .il-msg::after { right: -1px; border-right-width: 0; border-left-color: currentColor; }
 .il-log li[data-dir="left"] .il-msg::after { left: -1px; border-left-width: 0; border-right-color: currentColor; }
 .il-log li[data-dir="self"] .il-msg { padding: 0 4px 0 6px; border: 1.5px solid currentColor; border-left: 0; border-radius: 0 8px 8px 0; }
+.il-log li[data-edge="true"] .il-msg { border-left: 1.5px solid currentColor; border-right: 0; border-radius: 8px 0 0 8px; }
 .il-log li[data-dir="self"] em { position: static; transform: none; }
 .il-log li[data-dir="self"] .il-msg::after { display: none; }
 .il-log li[data-kind="return"] .il-msg { border-bottom-style: dashed; }

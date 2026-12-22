@@ -1,0 +1,198 @@
+# Interactive version of the OOP pillars guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-oop-pillars
+minutes: 45
+skip: "Already write classes every day? Go straight to the last step, design it without help, and come back only for what you missed."
+
+steps:
+  - id: guard-the-rule
+    kind: code
+    title: The object guards its rule
+    goal: Make it impossible to put two cars in one spot.
+    tasks:
+      - id: park-once
+        title: Refuse the second car
+        body: |
+          Finish `park(plate)`:
+
+          1. If the spot already holds a car, raise a `ValueError`.
+          2. If not, keep the plate in `self._plate`.
+        hints:
+          - "The spot is taken if `self._plate is not None`."
+          - "`raise ValueError(f\"{self.name} already holds {self._plate}\")` stops the method right there."
+        tests: [test_a_car_parks, test_the_second_car_is_refused]
+      - id: leave-once
+        title: Let the car out
+        body: |
+          Finish `leave()`. It empties the spot and returns the plate that was there. If the spot is already empty, raise a `ValueError`.
+        hints:
+          - "Keep the plate in a variable before you set `self._plate = None`. Then return it."
+        tests: [test_the_car_leaves, test_nothing_to_leave, test_the_next_car]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: Two cars, one spot
+          run: |
+            spot = Spot("A2", 2)
+            spot.park("KA-07")
+            try:
+                spot.park("KA-09")
+            except ValueError:
+                pass
+        - label: In and out
+          run: |
+            spot = Spot("A2", 2)
+            spot.park("KA-07")
+            spot.leave()
+    words:
+      - { term: Encapsulation, meaning: "The data and the rule that protects it live in the same object, and outside code goes through its methods." }
+      - { term: Invariant, meaning: "Something that must always be true, such as \"a spot holds at most one car\"." }
+    after: |
+      The rule is now in **one** place. A second gate, the billing team and a tired colleague at night all go through `park`, so none of them can forget it. That's **encapsulation**.
+
+      Look at `plate` once more. It's a property without a setter, so anyone may read it, but `spot.plate = "KA-09"` is an error. The underscore in `_plate` is only a sign that says "private". Python doesn't lock it.
+
+  - id: ask-dont-check
+    kind: code
+    title: Ask, don't check
+    goal: Let each kind of vehicle answer for itself.
+    tasks:
+      - id: vehicles-know
+        title: Each vehicle knows its size
+        body: |
+          Write two classes that inherit from `Vehicle`: `Bike` has size 1, and `Car` has size 2. Both get the plate from `Vehicle` for free.
+        hints:
+          - "`class Bike(Vehicle):`, and in it only the method `size(self)`."
+        tests: [test_bike_and_car]
+      - id: lot-asks
+        title: The lot asks the vehicle
+        body: |
+          Change `Lot.park` so that it takes a **vehicle** instead of a plate and a word. It puts the vehicle in the first free spot that is big enough and returns the spot's name. If there is none, it raises a `ValueError`.
+
+          When you're done, `Lot` has no `if` about kinds of vehicles.
+        hints:
+          - "The size is `vehicle.size()`, and the plate is `vehicle.plate`."
+          - "`if spot.plate is None and spot.size >= vehicle.size():`"
+        tests: [test_first_spot_that_fits, test_full_for_a_car, test_a_vehicle_nobody_knows]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: A bike, then a car
+          run: |
+            lot = Lot([Spot("A1", 1), Spot("A2", 2)])
+            lot.park(Bike("KA-01"))
+            lot.park(Car("KA-02"))
+    words:
+      - { term: Abstraction, meaning: "Callers see what an object can do, and not how it does it." }
+      - { term: Inheritance, meaning: "A child class gets what the parent has. Use it only if \"a car is a vehicle\" is true." }
+      - { term: Polymorphism, meaning: "One call, `vehicle.size()`, and each object answers in its own way." }
+    after: |
+      Three pillars in one small change:
+
+      - **Inheritance:** `Car` got its plate from `Vehicle`.
+      - **Polymorphism:** `Lot` makes one call, and each vehicle answers in its own way.
+      - **Abstraction:** the gate says `lot.park(vehicle)` and knows nothing about the list of spots.
+
+      A chain of `if kind == "car"` in code that **uses** vehicles is what interviewers look for. Next you'll see why.
+
+  - id: trucks
+    kind: code
+    title: "Change request: trucks"
+    goal: Add new kinds without editing a class that already works.
+    builds_on: ask-dont-check
+    tasks:
+      - id: two-new-kinds
+        title: Trucks, and cars with a trailer
+        body: |
+          1. A `Truck` has size 4.
+          2. A `CarWithTrailer(plate, trailer)` has the size of a car plus the size of its trailer. So `CarWithTrailer("KA-05", 1)` has size 3.
+
+          Try to do it **without touching any class you already have**. We compare your code with the last step and tell you.
+        hints:
+          - "The second one has something of its own to remember, so it needs an `__init__`."
+          - "Let the parent do its part first: `super().__init__(plate)`. Then `self.trailer = trailer`."
+          - "It **is** a car: `class CarWithTrailer(Car)`. So its size is `super().size() + self.trailer`."
+        tests: [test_truck, test_trailer, test_they_park]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: A car with a trailer
+          run: |
+            lot = Lot([Spot("A2", 2), Spot("B1", 4)])
+            lot.park(CarWithTrailer("KA-05", 1))
+    after: |
+      Two new kinds, and `Lot` didn't change. With the old `if` chain you would have edited `Lot`, and then billing, and then the display board. And whoever forgets one of them charges a truck as a bike.
+
+      One warning about inheritance. It's right when "**is a**" is true and the child works everywhere the parent does. A lot is not a list, it **has** a list. If you wrote `class Lot(list)`, anybody could call `lot.clear()`.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: All four pillars in a new problem, with no picture and no hints.
+    minutes: 25
+    plan: "Before you code, say it in two or three sentences: which rule must never be broken, who guards it, and what does each kind of item answer for itself?"
+    checks:
+      - "class Member"
+      - "class Book"
+      - "class Dvd"
+    after: |
+      **One good way to say it:** "The rule is at most three items at a time. `Member` guards it, so the list of items is private and changes only in `borrow` and `give_back`. How long an item may stay out depends on its kind, so each item answers `days()` itself. If the library adds magazines, that's one new class."
+
+      In an interview, name the rule **before** you write a class. "What must never happen here?" is the question that finds the first class for you.
+
+examples:
+  - id: water-tank
+    title: A water tank that can't overflow
+    picture: { kind: calls, caller: pump }
+    code: |
+      class Tank:
+          def __init__(self, room):
+              self._room = room
+              self._litres = 0
+
+          def fill(self, litres):
+              if self._litres + litres > self._room:
+                  raise ValueError("it would overflow")
+              self._litres += litres
+
+          def drain(self):
+              out, self._litres = self._litres, 0
+              return out
+    run: |
+      tank = Tank(100)
+      tank.fill(70)
+      try:
+          tank.fill(50)
+      except ValueError:
+          pass
+      tank.drain()
+    says:
+      "def fill(self, litres)": "The pump asks. It doesn't change `_litres` itself."
+      "self._litres += litres": "The check was fine, so the tank changed its own number."
+      'raise ValueError("it would overflow")': "The tank said no. **Nothing changed**: it still has 70 litres."
+      "return out": "The tank is empty again, and the pump knows how much came out."
+
+  - id: how-long
+    title: How long will this order take?
+    picture: { kind: calls, caller: waiter }
+    code: |
+      class Dosa:
+          def minutes(self):
+              return 6
+
+      class Biryani:
+          def minutes(self):
+              return 25
+
+      class Kitchen:
+          def longest(self, dishes):
+              most = 0
+              for dish in dishes:
+                  most = max(most, dish.minutes())
+              return most
+    run: |
+      Kitchen().longest([Dosa(), Biryani()])
+    says:
+      "def longest(self, dishes)": "The kitchen gets some dishes. It doesn't know what they are."
+      "return 6": "The dosa answers for itself."
+      "return 25": "**The same question, a different answer.** The kitchen has no list of dishes and no `if`."
+      "return most": "A new dish tomorrow is a new class. The kitchen stays as it is."

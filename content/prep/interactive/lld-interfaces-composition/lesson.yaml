@@ -1,0 +1,208 @@
+# Interactive version of the interfaces and composition guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-interfaces-composition
+minutes: 45
+skip: "Already reach for composition first? Go straight to the last step, design it without help, and come back only for what you missed."
+
+steps:
+  - id: has-a-channel
+    kind: code
+    title: Has a, not is a
+    goal: Build an object out of parts, so that a part can be swapped.
+    tasks:
+      - id: two-channels
+        title: Two channels that fit the same socket
+        body: |
+          `Channel` promises one method, `send(to, text)`. Write two classes that keep the promise. They return the message as text:
+
+          - `EmailChannel` returns `"email to KA-01: Rs 150"`.
+          - `SmsChannel` returns `"sms to KA-01: Rs 150"`. An SMS has at most 160 characters, so it cuts the text.
+        hints:
+          - "`return f\"email to {to}: {text}\"`"
+          - "The first 160 characters are `text[:160]`. Only the SMS class needs to know about that limit."
+        tests: [test_email, test_sms]
+      - id: notifier-has-one
+        title: The notifier holds a channel
+        body: |
+          Finish `Notifier`. It gets its channel when it's built, keeps it, and uses it in `notify(to, text)`. It returns what the channel returned.
+
+          `Notifier` must not know which channel it has.
+        hints:
+          - "`def __init__(self, channel): self.channel = channel`"
+          - "`return self.channel.send(to, text)`"
+        tests: [test_it_uses_its_channel, test_swap_the_channel, test_any_channel]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: Email, then SMS
+          run: |
+            notifier = Notifier(EmailChannel())
+            notifier.notify("KA-01", "Rs 150")
+            notifier.channel = SmsChannel()
+            notifier.notify("KA-01", "Rs 90")
+    words:
+      - { term: Interface, meaning: "A promise about what an object can do: names of methods, and no code. `Channel` is one." }
+      - { term: Composition, meaning: "Building an object out of other objects that it holds. `Notifier` has a channel." }
+      - { term: Dependency injection, meaning: "The caller hands an object its parts, so it doesn't build them itself. You just did that." }
+    after: |
+      One line, `notifier.channel = SmsChannel()`, moves a driver from email to SMS. With `class EmailNotifier` that wouldn't work: an object keeps the class it was built with.
+
+      The next request shows the real reason for composition.
+
+  - id: two-choices
+    kind: code
+    title: Two choices, two parts
+    goal: See why choices should add up instead of multiplying.
+    tasks:
+      - id: now-or-later
+        title: Send now, or collect for the evening
+        body: |
+          The second choice gets its own part, with the method `deliver(channel, to, text)`:
+
+          - `Immediate` sends through the channel at once and returns the result.
+          - `Batched` keeps the message and returns `"queued"`. Its method `flush(channel)` sends everything in order, returns the list of results, and leaves the box empty.
+        hints:
+          - "`Batched` keeps pairs: `self.outbox.append((to, text))`."
+          - "In `flush`: `sent = [channel.send(to, text) for to, text in self.outbox]`, then `self.outbox = []`."
+        tests: [test_immediate, test_batched, test_flush_empties]
+      - id: put-together
+        title: A notifier with two parts
+        body: |
+          `Notifier(channel, delivery)` now holds both. `notify(to, text)` hands the work to the delivery part, and gives it the channel. There is no `if` in it.
+        hints:
+          - "`return self.delivery.deliver(self.channel, to, text)`"
+        tests: [test_every_pair_works]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: Send at once
+          run: |
+            notifier = Notifier(EmailChannel(), Immediate())
+            notifier.notify("KA-01", "Rs 150")
+        - label: Collect, then send
+          run: |
+            notifier = Notifier(SmsChannel(), Batched())
+            notifier.notify("KA-01", "Rs 150")
+            notifier.notify("KA-02", "Rs 90")
+            notifier.delivery.flush(notifier.channel)
+    after: |
+      Count the classes. With inheritance you need one for each **pair**: `EmailNow`, `EmailBatched`, `SmsNow`, `SmsBatched`. For 5 channels and 3 ways to deliver, that's 15 classes. With parts it's 5 + 3 = 8.
+
+      The sentence for the interview: "These are two independent choices, so I make two parts. Then they add up instead of multiplying."
+
+  - id: fallback
+    kind: code
+    title: "Change request: when push fails"
+    goal: Build a new channel out of two old ones.
+    tasks:
+      - id: try-the-first
+        title: A channel with a plan B
+        body: |
+          "Send receipts by push. If that fails, send an SMS."
+
+          Write `Fallback(first, second)`. It's a channel itself, so it has `send(to, text)`. It tries the first channel. If that raises an error, it uses the second one.
+
+          Leave all other classes alone.
+        hints:
+          - "`try: return self.first.send(to, text)`, and then `except Exception: return self.second.send(to, text)`."
+          - "Keep both channels in `__init__`. It's composition again: a channel that **has** two channels."
+        tests: [test_first_works, test_plan_b, test_three_in_a_row]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: Push is down
+          run: |
+            notifier = Notifier(Fallback(BrokenPush(), SmsChannel()))
+            notifier.notify("KA-01", "Rs 150")
+        - label: Push works
+          run: |
+            notifier = Notifier(Fallback(PushChannel(), SmsChannel()))
+            notifier.notify("KA-01", "Rs 150")
+    after: |
+      `Notifier` thinks it has one channel, and `Fallback` keeps the promise of a channel. So nothing else had to change. You can even put a `Fallback` inside another one.
+
+      This is also how you test. Your tests handed in a `BrokenPush`, and nobody's phone rang. Say that in the interview: "I pass the parts in, so a test can pass a fake."
+
+      **When not to do it:** if there's one channel and nobody asks for a second, one plain class is the better answer.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: Find the parts in a new problem, with no picture and no hints.
+    minutes: 25
+    plan: "Before you code, say it in two or three sentences: which choices change on their own, what does each part promise, and who holds them?"
+    checks:
+      - "class ReportJob"
+      - "no-if ReportJob"
+    after: |
+      **One good way to say it:** "How a report looks and where it goes are two independent choices. So I have two small interfaces, `render(rows)` and `deliver(text)`. The job holds one of each and has no `if`. Sending to several places is a destination that holds other destinations."
+
+      If you wrote `class CsvMailReport`, count how many classes the next format would need. Then do it again with parts.
+
+examples:
+  - id: lamp
+    title: A lamp and its bulb
+    picture: { kind: calls, caller: you }
+    code: |
+      class WarmBulb:
+          def light(self):
+              return "warm light"
+
+      class BlueBulb:
+          def light(self):
+              return "blue light"
+
+      class Lamp:
+          def __init__(self, bulb):
+              self.bulb = bulb
+
+          def switch_on(self):
+              return self.bulb.light()
+    run: |
+      lamp = Lamp(WarmBulb())
+      lamp.switch_on()
+      lamp.bulb = BlueBulb()
+      lamp.switch_on()
+    says:
+      "def switch_on(self)": "You use the lamp, not the bulb."
+      'return "warm light"': "The lamp passed the work on to the part it holds."
+      'return "blue light"': "**The same lamp, a different bulb.** Nobody had to build a new lamp."
+      "return self.bulb.light()": "The lamp only needs a bulb that can `light()`. It doesn't know which one it has."
+
+  - id: alarm
+    title: An alarm clock with two parts
+    picture: { kind: calls, caller: morning }
+    code: |
+      class Bell:
+          def play(self):
+              return "ring"
+
+      class Birds:
+          def play(self):
+              return "tweet"
+
+      class Once:
+          def wake(self, sound):
+              return [sound.play()]
+
+      class Twice:
+          def wake(self, sound):
+              return [sound.play(), sound.play()]
+
+      class Alarm:
+          def __init__(self, sound, pattern):
+              self.sound = sound
+              self.pattern = pattern
+
+          def go(self):
+              return self.pattern.wake(self.sound)
+    run: |
+      alarm = Alarm(Bell(), Twice())
+      alarm.go()
+      alarm.sound = Birds()
+      alarm.pattern = Once()
+      alarm.go()
+    says:
+      "def go(self)": "The alarm has two parts: **what** it plays and **how often**."
+      "return [sound.play(), sound.play()]": "The pattern used the sound it was given. It doesn't know that it was a bell."
+      "return [sound.play()]": "Another pattern and another sound, and they work together. Nobody wrote a class called `BirdsOnce`."
+      "return self.pattern.wake(self.sound)": "All the alarm does is bring its two parts together."
