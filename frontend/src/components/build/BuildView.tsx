@@ -10,14 +10,15 @@ interface Props {
   step?: string;
   onOpen: (moduleId?: string, step?: string) => void;
   onOpenGuide: (id: string) => void;
+  onOpenDrill: (id: string) => void;
 }
 
 /** The Build course: the map, or one module. */
-export function BuildView({ moduleId, step, onOpen, onOpenGuide }: Props) {
+export function BuildView({ moduleId, step, onOpen, onOpenGuide, onOpenDrill }: Props) {
   if (moduleId) {
     return (
       <Suspense fallback={<div className="library-body library-empty">Loading…</div>}>
-        <ModuleView key={moduleId} moduleId={moduleId} step={step} onStep={(s) => onOpen(moduleId, s)} onBack={() => onOpen()} onOpenGuide={onOpenGuide} />
+        <ModuleView key={moduleId} moduleId={moduleId} step={step} onStep={(s) => onOpen(moduleId, s)} onBack={() => onOpen()} onOpenGuide={onOpenGuide} onOpenDrill={onOpenDrill} />
       </Suspense>
     );
   }

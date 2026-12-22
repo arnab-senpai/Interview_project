@@ -1,0 +1,207 @@
+id: overload
+minutes: 150
+outcome: >-
+  You will have an app and a service that survive ten slow seconds and a rush with half as many requests again as they can do. You will also have
+  a one-page decision about how often to try again, and three questions answered about a system you work on.
+entry: Traffic
+run:
+  button: Run two evenings
+  unlock: The two evenings unlock
+  ready: Every step works. Now the service gets slow for ten seconds, and on the next evening, there's a rush.
+
+ticket:
+  title: Retries keep the system down
+  from: Arjun, on call last night, Saturday 8:55 pm
+  body: |
+    At 8 pm, the database was slow for **ten seconds**. I know the reason, and it's repaired.
+
+    But the order service stayed down until 8:40. All workers were busy the whole time, and customers only saw errors. The database had nothing to do. We restarted the service twice, and after a few seconds it was the same again.
+
+    In the end, we switched off the app for five minutes. Then all was well at once. I don't want to do that on a Saturday evening again. Why did it not recover **by itself**?
+  story: |
+    This is how the evening looked for one customer.
+
+    ```scene
+    dinner-is-down
+    ```
+
+    The database was fine again after ten seconds. So what kept the service down? You don't have to know yet. The next step shows you.
+  done:
+    - "After ten slow seconds, the service is back to normal within 5 seconds, and nobody has to do anything."
+    - "In a rush, customers can still pay."
+    - "In a rush, customers can still see the menus."
+
+learn:
+  title: Why it doesn't recover
+  goal: See how trying again can keep a healthy service down.
+  runIntro: |
+    The program from the ticket is in the **Run it** panel. It's a small service with one worker, and it's slow for the first three seconds. Press the arrow to go one step at a time.
+
+    Watch the worker after the third second. For whom does it work?
+  check:
+    question: "At 8:20, the team restarts the order service, and the line is empty again. Why does it only help for a few seconds?"
+    options:
+      - text: The database is still slow, and it needs more time
+        why: "The database has been fine since 8:00:30. It even has less to do than usual."
+      - text: The apps are still trying again, and they fill the line at once
+        correct: true
+        why: "The restart empties the line, but not the phones. All those customers call again, and that's many times more than the service can do."
+      - text: A restarted service is slower than one that has been running for a while
+        why: "That can happen, for example with an empty cache. But here, the service is as fast as before, and still nobody gets an answer."
+  plan:
+    intro: "You can't prevent every slow moment. But you can make sure that it's over when it's over."
+    steps:
+      - { sprint: sprint-1, text: "In the app: try again carefully, and stop when nothing works." }
+      - { sprint: sprint-2, text: "In the service: do only work that somebody still waits for." }
+      - { sprint: sprint-3, text: "In a rush: refuse what matters least, and show something instead of an error." }
+  words:
+    - { term: Overload, meaning: "More work arrives than a system can do." }
+    - { term: Retry, meaning: "Sending a request again, because there was no answer or an error." }
+    - { term: Metastable failure, meaning: "A failure that keeps itself going when its cause is long gone." }
+
+sprints:
+  - id: sprint-1
+    title: Try again, but carefully
+    goal: Send at most 1.5 calls for each request, even when nothing works.
+    tasks:
+      - id: wait-longer
+        title: Wait longer each time
+        body: |
+          Change `wait_before`:
+
+          1. The limit is `self.FIRST * 2 ** tries`, and never more than `self.LONGEST`.
+          2. Return a random time between 0 and that limit.
+        hints:
+          - "`min(a, b)` gives you the smaller one."
+          - "`return between(0, min(self.LONGEST, self.FIRST * 2 ** tries))`"
+        tests: [test_waits_grow, test_waits_are_random, test_never_longer_than_longest]
+      - id: a-budget
+        title: Give the retries a budget
+        body: |
+          1. In `new_request`, add `self.SHARE` to `self.tokens`. Never keep more than 10.
+          2. In `may_retry`, say no if there's less than 1 token. Otherwise take one away and say yes.
+
+          `TRIES` is still the limit for a single customer.
+        hints:
+          - "`self.tokens = min(10, self.tokens + self.SHARE)`"
+          - "First `if tries >= self.TRIES or self.tokens < 1: return False`. Below it, `self.tokens -= 1` and `return True`."
+        tests: [test_the_budget_runs_out, test_new_requests_fill_it_up, test_never_more_than_ten, test_six_tries_are_still_the_limit]
+    words:
+      - { term: Exponential backoff, meaning: "Waiting twice as long after each failure, up to a limit." }
+      - { term: Jitter, meaning: "A random part of the wait, so that not all come back at the same moment." }
+      - { term: Retry budget, meaning: "A limit on retries for all requests together, as a share of the new ones." }
+    after: |
+      Before, 30 requests became almost 200 calls, and the service **never** recovered. Now it's 1.1 calls for each request, and it comes back on its own.
+
+      But it takes **24 seconds** after the database is fine again. And look at the third row: 59% of the work is for customers who have left. The line is full of old requests, and the workers do them all, one after the other.
+
+  - id: sprint-2
+    title: Do only useful work
+    goal: Be back to normal within 5 seconds, and don't work for customers who have left.
+    tasks:
+      - id: skip-the-old
+        title: Skip the old ones
+        body: |
+          Change `next_request`: take requests from the line until you find one whose `deadline` is later than `now`. Return that one. If there's none, return `None`.
+        hints:
+          - "Make a loop with `while line:`, and take the first one with `request = line.popleft()`."
+          - "`if request.deadline > now: return request`. After the loop, `return None`."
+        tests: [test_an_old_request_is_skipped, test_all_expired, test_in_order]
+      - id: keep-it-short
+        title: Keep the line short
+        body: |
+          Change `let_in`: return `True` only if fewer than `self.LIMIT` requests are in the line.
+        hints:
+          - "`return len(line) < self.LIMIT`"
+        tests: [test_a_full_line_says_no, test_a_free_place_is_used]
+    words:
+      - { term: Deadline, meaning: "The time after which nobody needs the answer any more." }
+      - { term: Load shedding, meaning: "Refusing some requests early, so that the others get an answer in time." }
+      - { term: Goodput, meaning: "How much useful work a system does. A busy service can have a goodput of zero." }
+    after: |
+      One second after the database is fine, the service is as well. Arjun can stay at the dinner table.
+
+      The rush is better, too. Before, only 7% of the checkouts worked in it, and now it's **68%**. The service does as much as it can, and it does it for people who still wait.
+
+      But a third of the customers who want to **pay** are refused, while others look at menus. For the service, all requests are the same.
+
+  - id: sprint-3
+    title: Keep what matters
+    goal: Let customers pay in a rush, and show a menu to all others.
+    tasks:
+      - id: checkouts-first
+        title: Keep places for checkouts
+        body: |
+          `let_in` already uses one limit for each kind. Change `LIMITS`: menus may only wait if the line is short, with fewer than **5** in it.
+        hints:
+          - "`LIMITS = {\"checkout\": 20, \"menu\": 5}`"
+        tests: [test_menus_are_refused_first, test_menus_are_not_always_refused]
+      - id: show-the-kept-one
+        title: Show the menu you've kept
+        body: |
+          1. In `remember`, keep the answer in `self.menus`, under `request.about`. Do it for menus only.
+          2. In `without_service`, return the kept menu, or `None` if there isn't one. For a checkout, always return `None`.
+        hints:
+          - "`request.kind == \"menu\"` tells you which kind it is."
+          - "`self.menus[request.about] = answer` keeps it, and `self.menus.get(request.about)` gives it back, or `None`."
+        tests: [test_the_kept_menu, test_the_newest_menu, test_a_menu_we_never_had, test_never_pretend_that_a_checkout_worked]
+    words:
+      - { term: Priority, meaning: "Which requests are kept when not all can be done." }
+      - { term: Fallback, meaning: "A simpler answer for when the best one isn't available." }
+      - { term: Graceful degradation, meaning: "Getting a bit worse under load, instead of failing completely." }
+    after: |
+      In the rush, the service still does only 40 of 60 requests per second. You haven't made it any faster. But more than 99% of the customers can pay, and more than 99% see a menu.
+
+      Look at how the parts work together. The app sends little, the line is short, nobody does work for nothing, and what's refused matters least. If one of them is missing, a small problem can become a long night.
+
+      And it's honest: customers who can't pay hear it at once, and can try again a moment later.
+
+decide:
+  intro: |
+    Good engineers leave a record of why, so the next person doesn't have to guess or argue it again. Write yours in one page. A few plain sentences in each box are enough.
+
+    Use the table as evidence. It runs **your own code** without retries, with one retry for ten requests, and with one for each request.
+  settings:
+    - [0]
+    - [0.1]
+    - [1]
+  fields:
+    - { id: context, label: "What problem are you solving?", hint: "What was slow, for how long, and how long did the outage last? Two or three sentences." }
+    - { id: options, label: "Which options did you compare?", hint: "At least two budgets, on a quiet evening and on a bad one. More servers are an option too." }
+    - { id: choice, label: "What did you choose?", hint: "How often you try again, how long the line may be, and who is refused first." }
+    - { id: cost, label: "What does it cost?", hint: "Who sees an error or an old menu? Who decides what matters most?" }
+    - { id: change, label: "What would change your mind?", hint: "For example, a rush every evening, or many programs that call the same service." }
+  example: |
+    **Problem.** On Saturday, the database was slow for ten seconds, and the order service was down for 40 minutes. The apps tried again up to six times, and the service worked for customers who had already left.
+
+    **Options.** No retries at all: on a quiet evening, 0.8% of the checkouts fail, because a call gets lost now and then. One retry for ten requests: none of them fail, and in a bad moment, we send 1.13 calls for each request. One for each request: slightly more checkouts work in a rush, but the load can nearly double. More servers would have helped with the rush, but not with a slow database.
+
+    **Choice.** One retry for ten requests, with random waits up to 5 seconds. At most 20 requests wait in the line, and menus only if there are fewer than 5.
+
+    **Cost.** In a rush, many customers see a menu that is some minutes old, and a price may have changed. We check the price again at the checkout.
+
+    **What would change our mind.** If we refuse menus every evening, the service is too small, and we need more servers. We count refused requests, and look at them each week.
+
+work:
+  intro: |
+    Now look at something real. Pick a service you work on, or one you use every day. If you don't know an answer, write down who would. Finding out is the useful part.
+  warning: "Only you can see these answers, but don't paste passwords, customer data or anything your company wouldn't want outside its own systems."
+  questions:
+    - { id: retries, label: "Who tries again, and how often?", hint: "Look at every step: the app, the gateway, the service, the database driver. If three of them try three times each, one click becomes 27 calls." }
+    - { id: line, label: "Where do requests wait, and how long can the line get?", hint: "A thread pool, a connection pool, a queue. Is there a limit? Does anybody check if the client is still there?" }
+    - { id: least, label: "What would you switch off first?", hint: "Which part could be missing for ten minutes without much harm? Is there a switch for it, and has anybody tried it?" }
+  look:
+    - { system: AWS SDKs, setting: max_attempts, text: "Your `TRIES`. By default, it's 3 in most of them, the first call included. In standard mode, there's also a retry quota: each retry costs tokens, and when they're used up, the SDK returns the error at once.", url: "https://docs.aws.amazon.com/general/latest/gr/api-retries.html" }
+    - { system: Envoy, setting: retry_budget, text: "Your `SHARE`, in a proxy between services. It limits retries to a percentage of the active requests, 20% by default. If you don't set it, there's a fixed limit instead, `max_retries`, with 3 at the same time.", url: "https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/cluster/v3/circuit_breaker.proto" }
+    - { system: HAProxy, setting: timeout queue, text: "How long a request may wait for a free server. After that, the load balancer answers with a 503 error. So your line gets shorter by time instead of by number.", url: "https://www.haproxy.com/documentation/haproxy-configuration-tutorials/performance/overload-protection/" }
+
+next:
+  canDo:
+    - Explain why a system can stay down when the cause is long gone.
+    - Add retries that help on a good day and do no harm on a bad one.
+    - Decide with your team what to refuse first, and what to show instead.
+  reading: { guide: shelf-dynamodb-2015-outage, why: "The same story at Amazon: a short network problem, and hours of retries. Look for the moment in which they stopped the requests to break the loop." }
+  lesson: { guide: hld-retries-idempotency, why: "The interview view of retries: when it's safe to send a request twice, and what a circuit breaker adds." }
+  drills:
+    - { drill: lease-retry-storm, title: "The retry storm that outlived its trigger", why: "You're on call during an outage like the one at Amazon in 2015. Find the actions that end it, and the order in which they work." }
+    - { drill: cache-feedback-loop, title: "The config check that kept the database down", why: "Another loop that feeds itself, from Facebook in 2010. This time, a cache is part of it." }

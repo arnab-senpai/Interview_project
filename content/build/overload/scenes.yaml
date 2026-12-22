@@ -1,0 +1,193 @@
+# Pictures for the lessons. A lesson places one with a ```scene or ```bars block.
+# `lanes` are rows of small cards; a step without them keeps the ones before.
+# `code` goes under the picture, and `lit` names the lines a step is about by a piece of their text.
+scenes:
+  - id: dinner-is-down
+    title: Meera wants to pay
+    cast:
+      - { id: phone, kind: phone, name: Meera's phone, keeps: true }
+      - { id: service, kind: server, name: The order service, sub: ten workers }
+      - { id: disk, kind: disk, name: The database, sub: all orders }
+    steps:
+      - say: "Dinner time. The database has to clean up something, and for ten seconds, it's slow."
+        clock: 8:00:20 pm
+        screen: { phone: "Paying...", service: "Waiting for the database", disk: "Busy" }
+        focus: [disk]
+      - say: "Meera sees no answer. Her app tries again, and again. So do thousands of others."
+        clock: 8:00:26 pm
+        screen: { phone: "Trying again...", service: "A long line" }
+        focus: [phone, service]
+      - say: "The database is fine again. All workers are busy, and everything looks normal there."
+        clock: 8:00:30 pm
+        screen: { service: "All workers busy", disk: "Fine" }
+        focus: [disk]
+      - say: "Half an hour later, Meera still can't pay. Nobody can. And nobody finds anything that's broken."
+        clock: 8:30 pm
+        screen: { phone: "Sorry, try again", service: "All workers busy" }
+        focus: [phone, service]
+
+  - id: redial
+    title: One phone, and everybody calls again
+    steps:
+      - say: "Kofi is on the phone with Ines. Lea and Marta hear that the line is busy."
+        lanes:
+          - { title: Ines, sub: one phone, items: [{ lines: [Kofi], state: hot }] }
+          - { title: Busy tone, items: [{ lines: [Lea] }, { lines: [Marta] }] }
+          - { title: Calls, sub: until now, items: [{ lines: ["3"] }] }
+      - say: "They hang up and press redial, again and again. In the meantime, more parents wake up."
+        lanes:
+          - { title: Ines, sub: one phone, items: [{ lines: [Lea], state: hot }] }
+          - { title: Busy tone, items: [{ lines: [Marta] }, { lines: [Marta] }, { lines: [Olu] }, { lines: [Olu] }, { lines: [Pia] }] }
+          - { title: Calls, sub: until now, items: [{ lines: ["12"] }] }
+      - say: "Soon the line is busy all the time. Most calls aren't new. They come from the same few parents."
+        lanes:
+          - { title: Ines, sub: one phone, items: [{ lines: [Olu], state: hot }] }
+          - { title: Busy tone, items: [{ lines: [Marta], state: risk }, { lines: [Marta], state: risk }, { lines: [Marta], state: risk }, { lines: [Pia], state: risk }, { lines: [Pia], state: risk }, { lines: [Pia], state: risk }] }
+          - { title: Calls, sub: until now, items: [{ lines: ["40"], state: wrong }] }
+
+  - id: stays-full
+    title: The app has left, and its request hasn't
+    code: |
+      first = service.ask(request, wait=2)
+      if first is None:
+          second = service.ask(request, wait=2)
+    steps:
+      - say: "Meera's app asks. All workers are busy, so request 1 waits in the line."
+        lit: ["first = "]
+        lanes:
+          - { title: Meera's app, items: [{ lines: [waits for 1], state: hot }] }
+          - { title: Line, items: [{ lines: [no. 1, Meera], state: hot }] }
+          - { title: Worker, items: [{ lines: [somebody else] }] }
+      - say: "Two seconds are over. The app asks once more, with request 2. Request 1 is still in the line."
+        lit: ["second = "]
+        lanes:
+          - { title: Meera's app, items: [{ lines: [waits for 2], state: hot }] }
+          - { title: Line, items: [{ lines: [no. 1, Meera], state: risk }, { lines: [no. 2, Meera], state: hot }] }
+          - { title: Worker, items: [{ lines: [somebody else] }] }
+      - say: "A worker takes request 1 and does it completely. The answer goes to nobody. Meanwhile, request 2 gets old as well."
+        lit: ["second = "]
+        lanes:
+          - { title: Meera's app, items: [{ lines: [waits for 2], state: hot }] }
+          - { title: Line, items: [{ lines: [no. 2, Meera], state: risk }] }
+          - { title: Worker, items: [{ lines: [no. 1, for nobody], state: wrong }] }
+
+  - id: all-at-once
+    title: Everybody waits for one minute
+    steps:
+      - say: "At 7:00, six parents hear the busy tone. All of them wait for exactly one minute."
+        lanes:
+          - { title: "7:00", items: [{ lines: [Kofi] }, { lines: [Lea] }, { lines: [Marta] }, { lines: [Olu] }, { lines: [Pia] }, { lines: [Sam] }] }
+          - { title: "Until 7:01", items: [] }
+          - { title: "7:01", items: [] }
+      - say: "At 7:01, all six call at the same moment. One gets through, and five hear the busy tone again."
+        lanes:
+          - { title: "7:00", items: [] }
+          - { title: "Until 7:01", items: [] }
+          - { title: "7:01", items: [{ lines: [Kofi], state: good }, { lines: [Lea], state: bad }, { lines: [Marta], state: bad }, { lines: [Olu], state: bad }, { lines: [Pia], state: bad }, { lines: [Sam], state: bad }] }
+      - say: "Now each of them picks some moment within the minute. The calls are spread out, and most get through."
+        lanes:
+          - { title: "7:00", items: [{ lines: [Marta], state: good }] }
+          - { title: "Until 7:01", items: [{ lines: [Sam], state: good }, { lines: [Kofi], state: good }, { lines: [Pia], state: good }, { lines: [Olu], state: good }] }
+          - { title: "7:01", items: [{ lines: [Lea], state: good }] }
+
+  - id: coin-jar
+    title: No coin, no second call
+    steps:
+      - say: "Each time somebody in the class calls the school, a tenth of a coin goes into the jar. Calling again costs a whole one."
+        lanes:
+          - { title: The jar, items: [{ lines: [coin], state: good }, { lines: [coin], state: good }, { lines: [coin], state: good }] }
+          - { title: Calling again, items: [] }
+      - say: "On a normal day, a call is cut off now and then. There's a coin for that, and the second call works."
+        lanes:
+          - { title: The jar, items: [{ lines: [coin], state: good }, { lines: [coin], state: good }, { lines: [coin], state: gone }] }
+          - { title: Calling again, items: [{ lines: [Lea], state: good }] }
+      - say: "On the snowy morning, no call gets through. The coins are soon gone, and after that, nobody calls again. The phone can recover."
+        lanes:
+          - { title: The jar, items: [{ lines: [coin], state: gone }, { lines: [coin], state: gone }, { lines: [coin], state: gone }] }
+          - { title: Calling again, items: [{ lines: [Kofi], state: bad }, { lines: [Marta], state: bad }, { lines: [Olu], state: bad }] }
+
+  - id: old-slips
+    title: Twenty past eight, and still calling back
+    steps:
+      - say: "At 7:30, there's a pile of slips. Everybody needs an answer before 8. Ines begins with the oldest."
+        lanes:
+          - { title: Slips, items: [{ lines: [Kofi, before 8] }, { lines: [Lea, before 8] }, { lines: [Marta, before 9] }] }
+          - { title: Ines, sub: "7:30", items: [{ lines: [Pia, before 8], state: hot }] }
+      - say: "At 8:20, she calls Kofi. The family is standing in front of the closed school."
+        lanes:
+          - { title: Slips, items: [{ lines: [Lea, before 8], state: risk }, { lines: [Marta, before 9] }] }
+          - { title: Ines, sub: "8:20", items: [{ lines: [Kofi, too late], state: wrong }] }
+      - say: "If she throws away the slips from before 8, she calls Marta next. That call still helps."
+        lanes:
+          - { title: Slips, items: [{ lines: [Lea, before 8], state: gone }] }
+          - { title: Ines, sub: "8:20", items: [{ lines: [Marta, before 9], state: good }] }
+
+  - id: short-line
+    title: A no at once, or a yes too late
+    steps:
+      - say: "Ines can make four calls until 8, and she has eight slips. She takes them all, and promises to call everybody back."
+        lanes:
+          - { title: Slips, items: [{ lines: ["1"] }, { lines: ["2"] }, { lines: ["3"] }, { lines: ["4"] }, { lines: ["5"], state: risk }, { lines: ["6"], state: risk }, { lines: ["7"], state: risk }, { lines: ["8"], state: risk }] }
+          - { title: Heard no at once, items: [] }
+      - say: "The last four wait next to their phones until 8, and nobody calls. They would have had time to ask a neighbour."
+        lanes:
+          - { title: Slips, items: [{ lines: ["1"], state: good }, { lines: ["2"], state: good }, { lines: ["3"], state: good }, { lines: ["4"], state: good }, { lines: ["5"], state: bad }, { lines: ["6"], state: bad }, { lines: ["7"], state: bad }, { lines: ["8"], state: bad }] }
+          - { title: Heard no at once, items: [] }
+      - say: "It's better to take four slips, and to tell the others at once: I won't manage to call you, please ask somebody else."
+        lanes:
+          - { title: Slips, items: [{ lines: ["1"], state: good }, { lines: ["2"], state: good }, { lines: ["3"], state: good }, { lines: ["4"], state: good }] }
+          - { title: Heard no at once, items: [{ lines: ["5"] }, { lines: ["6"] }, { lines: ["7"] }, { lines: ["8"] }] }
+
+  - id: who-first
+    title: A sick child, and a question about the timetable
+    steps:
+      - say: "Three slips are free. Three parents with a question about the timetable take them all."
+        lanes:
+          - { title: Slips, items: [{ lines: [timetable] }, { lines: [timetable] }, { lines: [timetable] }] }
+          - { title: Refused, items: [] }
+      - say: "Then Lea calls: her child is sick, and somebody has to pick it up. There's no slip left."
+        lanes:
+          - { title: Slips, items: [{ lines: [timetable] }, { lines: [timetable] }, { lines: [timetable] }] }
+          - { title: Refused, items: [{ lines: [sick child], state: wrong }] }
+      - say: "Ines makes a rule: only one slip for timetables. The other two stay free for calls that can't wait."
+        lanes:
+          - { title: Slips, items: [{ lines: [timetable] }, { lines: [sick child], state: good }] }
+          - { title: Refused, items: [{ lines: [timetable] }, { lines: [timetable] }] }
+
+  - id: note-on-the-door
+    title: The note on the door
+    code: |
+      notes[question] = answer
+      answer = notes.get(question)
+    steps:
+      - say: "Ines has answered the same question fifty times. She writes the answer on a note, and puts it on the door."
+        lit: ["notes[question] = answer"]
+        lanes:
+          - { title: The door, items: [{ lines: ["No school today"], state: hot }] }
+          - { title: At the phone, items: [{ lines: [Marta], state: good }] }
+          - { title: Didn't get through, items: [{ lines: [Olu] }, { lines: [Pia] }] }
+      - say: "Olu and Pia can't get through, but they walk past the door. The note is an hour old, and it's all they need."
+        lit: ["answer = notes.get(question)"]
+        lanes:
+          - { title: The door, items: [{ lines: ["No school today"] }] }
+          - { title: At the phone, items: [] }
+          - { title: Read the note, items: [{ lines: [Olu], state: good }, { lines: [Pia], state: good }] }
+      - say: "Lea wants to know where her child is. There's no note about that, and there must not be one. She needs Ines."
+        lit: ["answer = notes.get(question)"]
+        lanes:
+          - { title: The door, items: [{ lines: ["No school today"] }] }
+          - { title: At the phone, items: [{ lines: [Lea], state: hot }] }
+          - { title: Read the note, items: [{ lines: [Olu], state: good }, { lines: [Pia], state: good }] }
+
+bars:
+  - id: calls-a-second
+    title: Calls per second, after the database is fine again
+    unit: per second
+    rows:
+      - label: What the service can do
+        parts: [{ text: " ", size: 40 }]
+      - label: New requests from customers
+        parts: [{ text: " ", size: 30 }]
+      - label: Calls that really arrive
+        parts: [{ text: new, size: 30 }, { text: tried again, size: 150 }]
+    note: "Each customer tries up to six times here: 30 new requests become 180 calls."

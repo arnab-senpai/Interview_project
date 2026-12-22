@@ -178,10 +178,17 @@ class GuideLink(_Strict):
     why: str
 
 
+class DrillLink(_Strict):
+    drill: str
+    title: str
+    why: str
+
+
 class Next(_Strict):
     can_do: list[str] = Field(min_length=1)
     reading: GuideLink
     lesson: GuideLink
+    drills: list[DrillLink] = Field(default_factory=list)
 
 
 class Actor(_Strict):

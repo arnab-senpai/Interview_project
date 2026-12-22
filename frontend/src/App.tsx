@@ -673,6 +673,7 @@ export function App() {
                   step={route.step}
                   onOpen={(moduleId, step) => navigate({ name: "build", moduleId, step })}
                   onOpenGuide={(id) => navigate({ name: "guide", id })}
+                  onOpenDrill={(id) => navigate({ name: "library", tab: "lab", id })}
                 />
               ) : route.name === "notes" ? (
                 <NotesVaultView
