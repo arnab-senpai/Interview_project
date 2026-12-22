@@ -20,7 +20,7 @@ parts:
   - title: Data on the move
     modules:
       - { id: tell-everyone-else, title: Tell everyone else, ticket: Orders and notifications disagree }
-      - { id: numbers-you-can-trust, title: Numbers you can trust, ticket: Yesterday's revenue changed overnight }
+      - { id: numbers-you-can-trust, title: Numbers you can trust, ticket: Yesterday's revenue doesn't add up }
   - title: On call
     modules:
       - { id: overload, title: Overload, ticket: Retries keep the system down }

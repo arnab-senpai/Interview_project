@@ -1,0 +1,192 @@
+# Pictures for the lessons. A lesson places one with a ```scene or ```bars block.
+# `lanes` are rows of small cards; a step without them keeps the ones before.
+# `code` goes under the picture, and `lit` names the lines a step is about by a piece of their text.
+scenes:
+  - id: paid-in-the-basement
+    title: Meera pays before midnight
+    cast:
+      - { id: phone, kind: phone, name: The rider's phone, keeps: true }
+      - { id: service, kind: server, name: Our report, sub: a program on our server }
+      - { id: finance, kind: person, name: Nisha, sub: finance team }
+      - { id: shop, kind: shop, name: The restaurant, sub: writes down its own sales }
+    steps:
+      - say: "Meera gets her dinner late, and pays 480 rupees at the door. The restaurant writes it down for Monday."
+        clock: Monday, 11:48 pm
+        screen: { phone: "480 paid, 11:48 pm", shop: "Monday: 480" }
+        focus: [phone, shop]
+      - say: "There's no signal in the stairwell. The phone keeps the sale and tries again later."
+        clock: Monday, 11:49 pm
+        screen: { phone: "No signal" }
+        focus: [phone]
+      - say: "Outside, it works. The sale arrives, and our report adds it to today. But it's already Tuesday."
+        clock: Tuesday, 0:18 am
+        screen: { phone: "Sent", service: "Tuesday: 480" }
+        focus: [service]
+      - say: "In the morning, Nisha pays the restaurant for Monday. Our number is too low, and the restaurant is angry."
+        clock: Tuesday, 9:00 am
+        screen: { finance: "Monday: 0?", shop: "Monday: 480" }
+        focus: [finance, shop]
+
+  - id: postcards
+    title: When did the storks come?
+    steps:
+      - say: "On Monday, Finn sees 4 storks and writes a postcard. Iris sees 3, and brings her card to Greta at once."
+        lanes:
+          - { title: On the way, items: [{ lines: ["Finn: Monday", 4 storks], state: hot }] }
+          - { title: Monday, sub: Greta's list, items: [{ lines: ["Iris: Monday", 3 storks], state: hot }] }
+          - { title: Tuesday, sub: Greta's list, items: [] }
+      - say: "The postman brings Finn's card on Tuesday. Greta writes it into the column for today."
+        lanes:
+          - { title: On the way, items: [] }
+          - { title: Monday, sub: Greta's list, items: [{ lines: ["Iris: Monday", 3 storks] }] }
+          - { title: Tuesday, sub: Greta's list, items: [{ lines: ["Finn: Monday", 4 storks], state: wrong }] }
+      - say: "Her list says 3 storks on Monday and 4 on Tuesday. In truth, there were 7 on Monday, and none on Tuesday."
+        lanes:
+          - { title: Monday, sub: Greta's list, items: [{ lines: ["3"], state: wrong }] }
+          - { title: Tuesday, sub: Greta's list, items: [{ lines: ["4"], state: wrong }] }
+
+  - id: two-times
+    title: One sale, two times
+    code: |
+      day = day_of(sale.arrived)
+      totals[day] = totals.get(day, 0) + sale.amount
+    steps:
+      - say: "Meera pays 480 rupees at 11:48 pm on day 1. The phone writes down this time."
+        lanes:
+          - { title: The phone, items: [{ lines: ["480", "paid 11:48 pm"], state: hot }] }
+          - { title: Day 1, sub: our report, items: [{ lines: ["205,000"] }] }
+          - { title: Day 2, sub: our report, items: [] }
+      - say: "It arrives half an hour later. Our program looks at its own clock, and that says day 2."
+        lit: ["day_of(sale.arrived)"]
+        lanes:
+          - { title: The phone, items: [{ lines: ["480", "paid 11:48 pm"], state: gone }] }
+          - { title: Day 1, sub: our report, items: [{ lines: ["205,000"] }] }
+          - { title: Day 2, sub: our report, items: [{ lines: ["480", "arrived 0:18 am"], state: hot }] }
+      - say: "Day 1 is 480 too low, and day 2 is 480 too high. The sum of both is right, so nobody notices it quickly."
+        lit: ["totals.get(day, 0)"]
+        lanes:
+          - { title: Day 1, sub: our report, items: [{ lines: ["480 too low"], state: wrong }] }
+          - { title: Day 2, sub: our report, items: [{ lines: ["480 too high"], state: wrong }] }
+
+  - id: date-on-the-card
+    title: The same cards, sorted by their date
+    steps:
+      - say: "Finn's card comes on Tuesday. This time, Greta reads the date: Monday."
+        lanes:
+          - { title: Came on Tuesday, items: [{ lines: ["Finn: Monday", 4 storks], state: hot }] }
+          - { title: Monday, sub: Greta's list, items: [{ lines: ["Iris: Monday", 3 storks] }] }
+          - { title: Tuesday, sub: Greta's list, items: [] }
+      - say: "She adds it to Monday, although Monday is over. The list says 7, and that's how many there were."
+        lanes:
+          - { title: Came on Tuesday, items: [] }
+          - { title: Monday, sub: Greta's list, items: [{ lines: ["Iris: Monday", 3 storks], state: good }, { lines: ["Finn: Monday", 4 storks], state: good }] }
+          - { title: Tuesday, sub: Greta's list, items: [] }
+
+  - id: card-from-tomorrow
+    title: A date that can't be right
+    steps:
+      - say: "It's Tuesday, and a card arrives. The date on it is Friday."
+        lanes:
+          - { title: Came on Tuesday, items: [{ lines: ["Sven: Friday", 2 storks], state: hot }] }
+          - { title: Tuesday, sub: Greta's list, items: [{ lines: ["1"] }] }
+          - { title: Friday, sub: Greta's list, items: [] }
+      - say: "Nobody can see storks on Friday if it's still Tuesday. Sven has looked at the wrong line of the calendar."
+        lanes:
+          - { title: Came on Tuesday, items: [{ lines: ["Sven: Friday", 2 storks], state: wrong }] }
+          - { title: Tuesday, sub: Greta's list, items: [{ lines: ["1"] }] }
+          - { title: Friday, sub: Greta's list, items: [] }
+      - say: "Greta doesn't know the real day. Tuesday is the latest it can have been, so that's what she takes."
+        lanes:
+          - { title: Came on Tuesday, items: [] }
+          - { title: Tuesday, sub: Greta's list, items: [{ lines: ["1"] }, { lines: ["Sven", 2 storks], state: good }] }
+          - { title: Friday, sub: Greta's list, items: [] }
+
+  - id: how-long-to-wait
+    title: Is Monday complete?
+    steps:
+      - say: "It's Tuesday. Two cards for Monday are here. Is there another one on the way? Greta can't see that."
+        lanes:
+          - { title: Monday, sub: 7 so far, items: [{ lines: ["Iris: 3"] }, { lines: ["Finn: 4"] }] }
+          - { title: Newest card, items: [{ lines: [Tuesday], state: hot }] }
+          - { title: On the way, sub: nobody sees this, items: [{ lines: ["Olga: Monday", 1 stork], state: risk }] }
+      - say: "She waits until there are cards from Thursday. Olga's card arrives in the meantime, and it still counts."
+        lanes:
+          - { title: Monday, sub: 8 so far, items: [{ lines: ["Iris: 3"] }, { lines: ["Finn: 4"] }, { lines: ["Olga: 1"], state: hot }] }
+          - { title: Newest card, items: [{ lines: [Wednesday] }] }
+          - { title: On the way, sub: nobody sees this, items: [] }
+      - say: "The first card from Thursday is here. Greta says that Monday is final, and prints 8."
+        lanes:
+          - { title: Monday, sub: final, items: [{ lines: ["8"], state: good }] }
+          - { title: Newest card, items: [{ lines: [Thursday], state: hot }] }
+          - { title: On the way, sub: nobody sees this, items: [] }
+
+  - id: came-later
+    title: The newsletter is printed
+    steps:
+      - say: "Monday is final, with 8 storks. The newsletter is in every letterbox."
+        lanes:
+          - { title: Newsletter, items: [{ lines: [Monday, "8"], state: good }] }
+          - { title: Came later, items: [] }
+      - say: "On Friday, the postman brings a card from Monday, with 2 more. It was stuck at the bottom of his bag."
+        lanes:
+          - { title: Newsletter, items: [{ lines: [Monday, "8"], state: good }] }
+          - { title: Came later, items: [] }
+          - { title: The postman, items: [{ lines: ["Bo: Monday", 2 storks], state: hot }] }
+      - say: "Greta doesn't touch the 8. She opens a second list and writes: Monday, 2 more."
+        lanes:
+          - { title: Newsletter, items: [{ lines: [Monday, "8"], state: good }] }
+          - { title: Came later, items: [{ lines: [Monday, "+ 2"], state: risk }] }
+
+  - id: box-of-cards
+    title: A list forgets, a box doesn't
+    steps:
+      - say: "Greta's list has one number for each day. It can't tell her how many of the 7 were young birds."
+        lanes:
+          - { title: The list, items: [{ lines: [Monday, "7"], state: risk }] }
+          - { title: The box, sub: all cards, items: [{ lines: ["Iris: 3"] }, { lines: ["Finn: 4", "2 of them young"] }] }
+      - say: "She opens the box and reads the cards again, this time with the new rule."
+        lanes:
+          - { title: The list, items: [{ lines: [Monday, "7"], state: risk }] }
+          - { title: The box, sub: all cards, items: [{ lines: ["Iris: 3"], state: hot }, { lines: ["Finn: 4", "2 of them young"], state: hot }] }
+      - say: "Monday has 5. She could change the rule ten more times. As long as she has the box, she can always count again."
+        lanes:
+          - { title: The list, items: [{ lines: [Monday, "5"], state: good }] }
+          - { title: The box, sub: all cards, items: [{ lines: ["Iris: 3"] }, { lines: ["Finn: 4", "2 of them young"] }] }
+
+  - id: second-list
+    title: The old sheet stays on the wall
+    code: |
+      sheet.next = Sheet(new_rule)
+      sheet.next.add(card)
+      sheet = sheet.next
+    steps:
+      - say: "Greta takes an empty sheet. The old one stays on the wall, and everybody can still look at it."
+        lit: ["Sheet(new_rule)"]
+        lanes:
+          - { title: On the wall, sub: old rule, items: [{ lines: [Monday, "7"], state: good }, { lines: [Tuesday, "3"], state: good }] }
+          - { title: On her desk, sub: new rule, items: [] }
+      - say: "She goes through the box, card by card. The new sheet isn't ready, but nobody sees it."
+        lit: ["next.add(card)"]
+        lanes:
+          - { title: On the wall, sub: old rule, items: [{ lines: [Monday, "7"], state: good }, { lines: [Tuesday, "3"], state: good }] }
+          - { title: On her desk, sub: new rule, items: [{ lines: [Monday, "5"], state: hot }] }
+      - say: "When the box is empty, she swaps the sheets. It takes one second, and a note says that Monday has changed from 7 to 5."
+        lit: ["sheet = sheet.next"]
+        lanes:
+          - { title: On the wall, sub: new rule, items: [{ lines: [Monday, "5"], state: good }, { lines: [Tuesday, "3"], state: good }] }
+          - { title: Changes, items: [{ lines: [Monday, "7, now 5"], state: hot }] }
+
+bars:
+  - id: how-late
+    title: How long the sales of 30 days were on their way
+    unit: of 100
+    rows:
+      - label: Less than 6 minutes
+        parts: [{ text: " ", size: 90 }]
+      - label: Up to 2.5 hours
+        parts: [{ text: " ", size: 8.5 }]
+      - label: 2.5 to 8 hours
+        parts: [{ text: " ", size: 1.1 }]
+      - label: Half a day to 3 days
+        parts: [{ text: " ", size: 0.4 }]
+    note: "These shares are made up for this course. For your own system, you can measure them: subtract the event time from the arrival time."

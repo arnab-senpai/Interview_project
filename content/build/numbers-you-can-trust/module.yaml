@@ -1,0 +1,212 @@
+id: numbers-you-can-trust
+minutes: 150
+outcome: >-
+  You will have a report that adds up 12,000 sales while they arrive late, in the wrong order and with wrong clocks, and whose final numbers
+  never change without a word. You will also have a one-page decision about how long it waits, and three questions answered about a system you work on.
+entry: Report
+run:
+  button: Run 30 days
+  unlock: The 30 days unlock
+  ready: Every step works. Now 12,000 sales arrive in 30 days, and finance looks at your numbers every hour.
+
+ticket:
+  title: Yesterday's revenue doesn't add up
+  from: Nisha from the finance team, Tuesday 9:20 am
+  body: |
+    For Monday, your report says 201,525 rupees. The restaurants have written down **205,737**. I've added up their lists twice, and they are right.
+
+    It's like this every day. Some days are too low, others are too high. Over a whole month it almost evens out, but I pay the restaurants **by the day**.
+
+    And please don't fix it by changing the numbers afterwards. Last year, a number that I had already sent to the bank was different the next morning, and nobody could tell me why.
+  story: |
+    This is what happened to one of the sales.
+
+    ```scene
+    paid-in-the-basement
+    ```
+
+    No sale was lost, and the program added up correctly. So why is the number wrong? You don't have to know yet. The next step shows you.
+  done:
+    - "Every sale counts for the day on which the customer paid."
+    - "At 6 am, yesterday's number is final, and it never changes without a word."
+    - "When finance changes a rule, all days can be counted again."
+
+learn:
+  title: Why yesterday's number is wrong
+  goal: See why a sale has two times, and why a day is never surely complete.
+  runIntro: |
+    The program from the ticket is in the **Run it** panel. Six sales arrive around midnight. Press the arrow to go one step at a time.
+
+    Compare when each sale was paid with the day to which it's added.
+  check:
+    question: "A colleague wants to start the report at 1 am instead of midnight, and still count by arrival time. Does that solve it?"
+    options:
+      - text: Yes, because by then the late sales have arrived
+        why: "They have arrived, but the program still adds them to the day of their arrival. Waiting alone doesn't move them to the right day."
+      - text: No, a sale from Monday that arrives on Tuesday still counts for Tuesday
+        correct: true
+        why: "First you need the right time, the one at which it happened. Then you can think about how long to wait."
+      - text: Yes, because almost nobody orders after midnight
+        why: "It doesn't matter how many order after midnight. It's about sales from before midnight that arrive after it."
+  plan:
+    intro: "You can't make all sales arrive in time. But you can put each one on the right day, decide when a day is final, and be able to count again."
+    steps:
+      - { sprint: sprint-1, text: "The right day: count a sale for the time at which it happened." }
+      - { sprint: sprint-2, text: "A final number: wait a little, and list what comes too late." }
+      - { sprint: sprint-3, text: "Count again: make a second report from the facts, and say what has changed." }
+  words:
+    - { term: Event time, meaning: "When something happened, by the clock of the device that saw it." }
+    - { term: Arrival time, meaning: "When your system got to know it. Many books and tools say \"processing time\"." }
+    - { term: Batch and stream, meaning: "Batch: work on a whole pile, for example once a night. Stream: work on each event when it comes." }
+
+sprints:
+  - id: sprint-1
+    title: The right day
+    goal: Get the right total for each of the first 16 days.
+    tasks:
+      - id: the-right-day
+        title: Use the time of the sale
+        body: |
+          `time_of` decides about the day of a sale. Return the time at which it **happened**, and no longer the time at which it arrived.
+        hints:
+          - "Look at the top of `kit.py`: a sale has `at` and `arrived`."
+          - "`return sale.at`"
+        tests: [test_a_sale_counts_for_its_own_day, test_days_late]
+      - id: a-clock-ahead
+        title: Don't believe a clock that's ahead
+        body: |
+          If the phone's time is later than the arrival, its clock is wrong. Then return the arrival time.
+        hints:
+          - "Of the two times, you always want the earlier one."
+          - "`return min(sale.at, sale.arrived)`"
+        tests: [test_a_clock_that_is_ahead, test_a_wrong_clock_closes_no_day]
+    words:
+      - { term: Clock skew, meaning: "The difference between two clocks that should show the same time." }
+    after: |
+      All 16 days have the right total. Before, **every one of them** was wrong.
+
+      But look at the second row. On **28 days**, the number changed when it was already final. That's what Nisha was afraid of: she sends a number to the bank, and an hour later it's a different one.
+
+      The report says that a day is final when it sees the first sale of the next day. At this moment, many sales are still on their way.
+
+  - id: sprint-2
+    title: A final number
+    goal: Have a number at 6 am that is almost complete and doesn't change any more.
+    tasks:
+      - id: wait-a-little
+        title: Wait a little
+        body: |
+          1. In `watermark`, go back from the newest time by `self.WAIT` hours.
+          2. In `is_final`, use the watermark instead of the newest time.
+        hints:
+          - "`return self.newest - self.WAIT`"
+          - "`return self.watermark() >= end_of(day)`"
+        tests: [test_the_watermark_is_behind, test_a_day_waits_for_sales_on_their_way, test_an_older_sale_doesnt_turn_back_the_time]
+      - id: list-the-late
+        title: List what comes too late
+        body: |
+          In `add`, look if the day is already final. If it is, add the sale to `self.late`, and leave `self.totals` as it is.
+        hints:
+          - "Both are dictionaries with a day and an amount, so the same line works for both."
+          - "`book = self.late if self.is_final(day) else self.totals`, and then use `book` where the code has `self.totals`."
+        tests: [test_a_final_number_stays, test_a_late_sale_is_listed, test_on_time_is_not_late]
+    words:
+      - { term: Watermark, meaning: "A time before which everything has probably arrived. It moves forward with the events." }
+      - { term: Window, meaning: "A piece of time for which you add up, for example one day." }
+      - { term: Late event, meaning: "One that arrives when the watermark has already passed its window." }
+    after: |
+      A final number stays final. It's ready before 6 am, and only about **0.7%** of the revenue is missing from it. That part isn't lost: it's in the list of late sales.
+
+      The last row is still red. On day 20, finance changed a rule, and your report only uses it for new sales. **20 of 26 days** are wrong by the new rule.
+
+  - id: sprint-3
+    title: Count again
+    goal: Get all days right after a rule has changed, and tell finance which numbers are different.
+    tasks:
+      - id: begin-again
+        title: Begin a second report
+        body: |
+          Finish `start_rebuild`:
+
+          1. Put a new, empty `Report` with the new rule into `self.next`.
+          2. Set `self.done` to 0, because it hasn't counted any sales yet.
+        hints:
+          - "A class can make another object of its own kind: `Report(rule)`."
+        tests: [test_a_second_report_begins, test_the_old_report_still_works]
+      - id: catch-up
+        title: Catch up
+        body: |
+          Finish `rebuild_step`. It runs again and again.
+
+          1. Read the next `self.BATCH` sales from the log, starting at `self.done`.
+          2. Add each of them to `self.next`, and count them in `self.done`.
+          3. If there were none left, call `self.switch()`.
+        hints:
+          - "`sales = log.read(self.done, self.BATCH)`"
+          - "`self.next.add(sale)` in a loop, and then `self.done += len(sales)`."
+          - "An empty list is false, so you can write `if not sales:`."
+        tests: [test_one_batch_at_a_time, test_it_catches_up_and_takes_over, test_sales_that_come_meanwhile]
+      - id: tell-them
+        title: Say what has changed
+        body: |
+          At the beginning of `switch`, go through the days in `self.totals`. If a day is final, and the new report shows another number, add `(day, old number, new number)` to `self.changes`.
+        hints:
+          - "The old number is `self.show(day)`, and the new one is `self.next.show(day)`."
+          - "Do it before the line `new, self.next = self.next, None`. After it, the old numbers are gone."
+        tests: [test_changes_are_written_down, test_only_real_changes]
+    words:
+      - { term: Reprocessing, meaning: "Making a result again from the kept events, for example after a mistake. It's also called a backfill." }
+      - { term: Derived data, meaning: "Data that you can always make again from other data. Your report is, and the log isn't." }
+    after: |
+      30 days, and finance can trust every number. The wrong rule was in use for 19 days, and you repaired all of them, while Nisha could still look at the old report.
+
+      Look at what made it possible. You kept the **facts**, and everything else can be made from them again. That's true for every report, every search index and every cache.
+
+      And you didn't promise that a number never changes. You promised something better: if it changes, everybody can see when and why.
+
+decide:
+  intro: |
+    Good engineers leave a record of why, so the next person doesn't have to guess or argue it again. Write yours in one page. A few plain sentences in each box are enough.
+
+    Use the table as evidence. It runs **your own report** with a wait of 0, 3 and 24 hours.
+  settings:
+    - [0]
+    - [3]
+    - [24]
+  fields:
+    - { id: context, label: "What problem are you solving?", hint: "Who uses the number, when do they need it, and what was wrong with it? Two or three sentences." }
+    - { id: options, label: "Which options did you compare?", hint: "At least two waiting times: when is the number ready, and how much is missing?" }
+    - { id: choice, label: "What did you choose?", hint: "Which time decides about the day, how long you wait, and what happens to late sales." }
+    - { id: cost, label: "What does it cost?", hint: "How much comes too late, and who looks at it? How long do you keep the log?" }
+    - { id: change, label: "What would change your mind?", hint: "For example, a user who needs the number at midnight, or one who can wait for a week." }
+  example: |
+    **Problem.** Finance pays the restaurants by the day. Our report counted a sale for the day on which it arrived, so every day was wrong. Finance also needs the number at 6 am, and it must not change afterwards.
+
+    **Options.** Without waiting, a day is final 1 hour after midnight, and 1.4% of the revenue comes too late. With 3 hours, it's final after 4 hours, and 0.55% is late. With 24 hours, only 0.16% is late, but the number comes a day later.
+
+    **Choice.** We count by the time of the sale, or by the arrival if the phone's clock is ahead. We wait 3 hours. What comes later goes to a list, and finance pays it with the next day.
+
+    **Cost.** On most days, there's something on the late list, and a person has to look at it. We keep all sales in the log for two years, so that we can count again.
+
+    **What would change our mind.** If phones got better at sending from a basement, we could wait for a shorter time. We measure how late the sales are, and look at it every three months.
+
+work:
+  intro: |
+    Now look at something real. Pick a report or a number that people use where you work. If you don't know an answer, write down who would. Finding out is the useful part.
+  warning: "Only you can see these answers, but don't paste passwords, customer data or anything your company wouldn't want outside its own systems."
+  questions:
+    - { id: time, label: "Which time decides about the day?", hint: "Look into the query. Is it when it happened, when it arrived, or when a row was saved? In which time zone does the day begin?" }
+    - { id: final, label: "When is the number final?", hint: "Does it still change on the next day? Do the people who use it know that?" }
+    - { id: again, label: "Could you count last month again?", hint: "Are the original events still there, or only the sums? How long are they kept?" }
+  look:
+    - { system: Apache Spark, setting: withWatermark, text: "Your `WAIT`. With a delay of 2 hours, Spark never drops data that is less than 2 hours behind the newest it has seen. Data that comes later may be dropped, and there's no list as in your report.", url: "https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html" }
+    - { system: Apache Kafka, setting: message.timestamp.type, text: "Which time a message has: `CreateTime`, from the sender's clock, or `LogAppendTime`, from the moment it was stored. The first one is the default. It's your choice between `at` and `arrived`.", url: "https://kafka.apache.org/41/configuration/topic-configs/" }
+    - { system: Apache Kafka, setting: retention.ms, text: "How long messages are kept, by default 7 days. If your facts are only in there, you can't count last month again. Set it longer, or copy the events to cheap storage.", url: "https://kafka.apache.org/41/configuration/topic-configs/" }
+
+next:
+  canDo:
+    - Say which time a number is based on, and find the reports that use the wrong one.
+    - Choose how long to wait for late data, and explain what it costs.
+    - Repair a report for the past, without a gap and without a silent change.
+  reading: { guide: shelf-the-log, why: "The idea behind your log: keep the events in order, and make everything else from them. Look for the part about counting again from the beginning." }
+  lesson: { guide: hld-queues-streams, why: "The interview view of streams: who reads them, how far each reader has come, and what happens if an event is read twice." }
