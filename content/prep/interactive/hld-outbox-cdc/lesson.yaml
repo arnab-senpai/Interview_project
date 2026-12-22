@@ -1,0 +1,164 @@
+# Interactive version of the outbox guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-outbox-cdc
+minutes: 45
+skip: "Already know the dual-write problem, the outbox, CDC and the inbox? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: between-two
+    kind: settings
+    title: Between two writes
+    goal: Let the program die at any moment, and still keep both sides the same.
+    settings:
+      controls:
+        - id: way
+          label: A new order
+          options: [[save, "is saved, and then the event is sent"], [publish, "is sent as an event, and then saved"], [outbox, "is saved together with a to-do line. Another program sends the event"]]
+          start: save
+        - id: mark
+          label: That other program
+          options: [[before, "crosses the line out, then sends"], [after, "sends, then crosses the line out"]]
+          start: before
+        - id: receiver
+          label: The kitchen
+          options: [[all, "cooks for every event that comes in"], [ids, "remembers the events it has seen, and skips them"]]
+          start: all
+      predict:
+        question: "Order first, or event first: which of the two is safe if the program can die in between?"
+        options:
+          - text: "Order first. Then at least it's saved"
+            why: "It's saved, and nobody cooks it. That was Asha's Saturday."
+          - text: "Event first. Then the restaurant knows in any case"
+            why: "Then the restaurant cooks, even if the order can't be saved afterwards."
+          - text: "Neither"
+            correct: true
+            why: "Between two separate writes there's always a gap. Changing the order only changes what goes wrong."
+      goals:
+        - { result: lost, atMost: 0, text: "never" }
+        - { result: ghosts, atMost: 0, text: "never" }
+        - { result: twice, atMost: 0, text: "never" }
+      done: "It holds in all seven runs, and there's no trick to it: one write, then trying until it works, then ids."
+      field: "Why do you need all three settings, and not only the first one?"
+      example: |
+        The to-do line makes sure that nothing is forgotten, because it's saved together with the order. But the program that sends it can also die. If it crosses the line out first, the event is lost. So it sends first, and then it may happen that it sends twice. That's why the kitchen has to remember what it has seen. Each setting repairs what the one before leaves open.
+
+  - id: build-it
+    kind: code
+    title: Build the outbox
+    goal: Get an order to the restaurant exactly as often as it was placed.
+    tasks:
+      - id: together
+        title: The order and its letter
+        body: |
+          Change `place_order`. It doesn't talk to the broker any more. Instead, it writes **two rows in one transaction**: the order, and a row in `outbox` with the order's id as `event_id`.
+        hints:
+          - "`with db:` begins a transaction. It commits at the end, and it rolls back if there's an error."
+          - "`db.execute(\"INSERT INTO outbox (event_id) VALUES (?)\", (order_id,))`"
+        tests: [test_order_and_letter, test_both_or_none]
+      - id: relay
+        title: The postman
+        body: |
+          `relay(db, broker)` runs again and again, a few times a second. Finish it:
+
+          1. Read the rows that aren't sent yet, sorted by `seq`.
+          2. For each: `broker.publish(event_id)`, and then set `sent = 1` for this row.
+
+          If the broker doesn't answer, `publish` raises an error. Let it out. Then the rest waits for the next round, and no letter overtakes another.
+        hints:
+          - "`SELECT seq, event_id FROM outbox WHERE sent = 0 ORDER BY seq`, and `.fetchall()` before you begin to change rows."
+          - "Publish first, then `UPDATE outbox SET sent = 1 WHERE seq = ?`. You know from the last step why not the other way."
+        tests: [test_each_letter_once, test_the_broker_is_away, test_better_twice_than_never]
+      - id: inbox
+        title: The restaurant remembers
+        body: |
+          The same event can come twice. In the table `inbox`, every `event_id` is allowed only once, so a second one raises `sqlite3.IntegrityError`.
+
+          Change `cook(db, event_id)`: write the id into `inbox` and the order into `kitchen`, **in one transaction**. Return `False` if the event was there already.
+        hints:
+          - "It's like the order and its letter: two rows, one `with db:`."
+          - "`try:` around the `with`, and `except sqlite3.IntegrityError: return False` after it."
+        tests: [test_cooked_once, test_restart_in_the_kitchen]
+    words:
+      - { term: Dual write, meaning: "One program writes to two systems, and nothing makes sure that both happen." }
+      - { term: Outbox, meaning: "A table with events that still have to be sent, in the same database as the data." }
+      - { term: Inbox, meaning: "A table with the events that were already handled, in the receiver's database." }
+      - { term: CDC, meaning: "Change data capture: reading the database's own log of changes, and making events of them." }
+    after: |
+      Asha's Saturday can't happen any more. Either the order and its letter are both there, or neither is.
+
+      **Do you have to write the postman yourself?** Often not. Every database keeps a log of its changes, and the copies live from it. Tools such as Debezium read this log and send each new `outbox` row to the broker. That's called **CDC**. It's quicker than asking a few times a second.
+
+      Could you then send every change of `orders` directly, without an outbox? For your own search index, yes. For other teams, better not: they'd depend on the names of your columns, and you could never rename one again.
+
+      And one small duty: delete sent rows after a day or so, or the table grows forever.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "Our order service saves the order and then sends an event to Kafka. Now and then a restaurant never hears of an order. Why, and what do you do?"
+      minutes: 2
+      points:
+        - "I explained the gap between the two writes."
+        - "I said why swapping them doesn't help."
+        - "I put the order and the event into one transaction."
+        - "I said who sends the event, and in which order it sends and marks."
+        - "I said that an event can now come twice, and how the receiver handles that."
+        - "I named reading the database's log (CDC) as another way to send."
+      example: |
+        There are two writes to two systems, and between them the program can stop. That happens with every new version you roll out. Then the order is saved and the event was never sent. If you swap them, you get events for orders that don't exist. So changing the order doesn't help.
+
+        I'd write to only one system. In the same transaction as the order, I put a row into an outbox table: "order 9 placed, not sent yet". Either both are there or neither.
+
+        A small separate program reads the unsent rows and sends them to Kafka. First it sends, then it marks the row. If it dies in between, it sends the event again after the restart. So nothing is lost, but an event can come twice.
+
+        That's why the restaurant's service remembers the ids of events. It writes the id and the new kitchen order in one transaction, and an id that's already there is skipped.
+
+        Instead of asking the table all the time, I could let a tool such as Debezium read the database's log of changes. That's faster and saves the database some queries. And sent rows are deleted after a day.
+
+examples:
+  - id: till-book
+    title: Sold the last bread
+    picture: { kind: calls, caller: shop }
+    code: |
+      class Book:
+          def __init__(self):
+              self.lines = []
+
+          def write(self, line):
+              self.lines.append(line)
+
+      class Cashier:
+          def __init__(self, book):
+              self.book = book
+
+          def sell(self, thing):
+              self.book.write([f"sold {thing}", "to do: call baker"])
+
+      class Baker:
+          def __init__(self):
+              self.calls = 0
+
+          def ring(self):
+              self.calls = self.calls + 1
+
+      class Evening:
+          def __init__(self, book, baker):
+              self.book = book
+              self.baker = baker
+
+          def go_through(self):
+              for line in self.book.lines:
+                  if line[1] == "to do: call baker":
+                      self.baker.ring()
+                      line[1] = "called"
+    run: |
+      book = Book()
+      cashier = Cashier(book)
+      evening = Evening(book, Baker())
+      cashier.sell("last bread")
+      evening.go_through()
+      evening.go_through()
+    says:
+      "self.book.write([": "One line for both. If the cashier faints before this, there's no sale and no to-do. After it, there are both."
+      "self.calls = self.calls + 1": "Hours later, someone works through the book. The phone may be busy for a while, that doesn't matter: the line waits."

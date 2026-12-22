@@ -1,0 +1,195 @@
+# Interactive version of the queues and streams guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-queues-streams
+minutes: 50
+skip: "Already know offsets, consumer groups, idempotent consumers and dead-letter queues? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: what-can-wait
+    kind: settings
+    title: What can wait?
+    goal: Answer the customer quickly, and lose nothing on the way.
+    settings:
+      controls:
+        - id: save
+          label: The order is saved
+          options: [[before, "before the answer"], [after, "after the answer"]]
+          start: before
+        - id: others
+          label: Restaurant, messages, points and numbers
+          options: [[before, "before the answer"], [after, "after the answer"]]
+          start: before
+        - id: way
+          label: Work for later is kept
+          options: [[thread, "in the server's memory, for a thread in the background"], [broker, "in a broker, on disk and on several machines"]]
+          start: thread
+      predict:
+        question: "Six steps, and each one works 99.9% of the time. All six must work before you answer. How often does checkout fail?"
+        options:
+          - text: "Still about 1 in 1,000"
+            why: "That would be so if only one of them mattered. Here every one of them can stop the order."
+          - text: "About 6 in 1,000"
+            correct: true
+            why: "The failures add up. With each step you put into checkout, it gets a little less reliable."
+      goals:
+        - { result: wait, atMost: 100, text: "at most 100 ms" }
+        - { result: failing, atMost: 0, text: "none" }
+        - { result: lost, atMost: 0, text: "none" }
+        - { result: lies, atMost: 0, text: "no" }
+      done: "One step stays in checkout, because without it the answer would be a lie. All others can happen a second later."
+      field: "How do you decide whether a step may wait? Would you let the payment wait?"
+      example: |
+        I ask if the answer to the customer would still be true without this step. "Ordered" is true when the order is saved, even if the SMS comes ten minutes later. The payment can't wait, because without it I don't know if there's an order at all. The restaurant can wait for a second, but not for ten minutes. So I'd watch how old the oldest waiting message is.
+
+  - id: one-worker
+    kind: code
+    title: The worker that never forgets
+    goal: Send every message, even if the worker dies in the worst moment.
+    tasks:
+      - id: work-first
+        title: Work first, then the bookmark
+        body: |
+          The code in the editor moves the bookmark first and sends afterwards. If the sending fails, the bookmark is already further on, and nobody ever sends this message.
+
+          Change `step()`: send first, and call `self.log.done()` only after that.
+        hints:
+          - "Swap the last two lines."
+        tests: [test_one_after_the_other, test_nothing_is_skipped]
+      - id: twice
+        title: But then it can come twice
+        body: |
+          Now the other bad moment: the message is out, and the power fails **before** the bookmark moves. The worker starts again and sees the same event.
+
+          Every event has an `id`. Remember the ids you've handled in `self.seen`. If you meet one again, send nothing, but move the bookmark on.
+        hints:
+          - "`if event[\"id\"] not in self.seen:` around the sending, and then `self.seen.add(event[\"id\"])`."
+          - "`self.log.done()` stays outside the `if`. It's needed for both cases."
+        tests: [test_died_after_sending, test_written_twice]
+      - id: poison
+        title: The event that never works
+        body: |
+          One event has a phone that doesn't exist, and `send` raises a `ValueError` every time. Your worker tries it forever, and everyone behind it waits.
+
+          1. Count the failures of this event in `self.failed`. After the first and the second, return without moving the bookmark, so it's tried again.
+          2. After the **third**, put its id into `self.aside` and go on with the next event.
+        hints:
+          - "`try:` around `send`, and `except ValueError:` after it. Catch only this error."
+          - "In the `except`: add 1 to `self.failed`, `if self.failed < 3: return`, and then append the id to `self.aside`."
+          - "Don't forget to set `self.failed = 0` when an event is finished, in both ways."
+        tests: [test_a_broken_event_stops_nobody, test_every_event_has_three_tries]
+    watch:
+      picture: { kind: calls, caller: worker machine }
+      cases:
+        - label: The same event twice
+          run: |
+            asha = {"id": "e1", "phone": "asha", "text": "cooking"}
+            worker = Worker(Log(asha, asha), Phones())
+            worker.step()
+            worker.step()
+            worker.step()
+        - label: A phone that doesn't exist
+          run: |
+            broken = {"id": "e1", "phone": "???", "text": "cooking"}
+            good = {"id": "e2", "phone": "asha", "text": "cooking"}
+            worker = Worker(Log(broken, good), Phones())
+            for _ in range(4):
+                try:
+                    worker.step()
+                except ValueError:
+                    pass
+    words:
+      - { term: At least once, meaning: "Every message arrives, and now and then one arrives twice. That's what brokers normally promise." }
+      - { term: Idempotent, meaning: "Doing it twice has the same effect as doing it once." }
+      - { term: Offset, meaning: "Kafka's word for the bookmark." }
+      - { term: Dead-letter queue, meaning: "The place for messages that never worked. A person looks at them later." }
+    after: |
+      You had to choose: bookmark first and perhaps **lose** a message, or work first and perhaps do it **twice**. Nobody can take this choice away from you, but the second one can be repaired, with an id.
+
+      One honest gap is left: here the ids are only in the worker's memory, and a new machine wouldn't know them. For a message to Asha, one too many is fine. Where it isn't, the id and the effect go into a database, in **one transaction**. You'll build that in the next lesson.
+
+  - id: many-workers
+    kind: settings
+    title: Many workers, and still in order
+    goal: Get through dinner without a pile, and never show "delivered" before "cooking".
+    settings:
+      controls:
+        - id: key
+          label: An event's partition is chosen by
+          options: [[none, "nothing, the next one in turn"], [restaurant, "the restaurant"], [order, "the order number"]]
+          start: none
+        - id: parts
+          label: Partitions
+          options: [[4, "4"], [12, "12"], [24, "24"]]
+          start: 4
+        - id: workers
+          label: Workers
+          options: [[4, "4"], [12, "12"], [24, "24"]]
+          start: 4
+      goals:
+        - { result: backwards, atMost: 0, text: "none" }
+        - { result: late, atMost: 1, text: "at most 1 min" }
+        - { result: idle, atMost: 0, text: "none" }
+      done: "The order number is the key, and there are enough partitions for enough workers."
+      field: "Why does it help to have more partitions than you need today?"
+      example: |
+        The number of partitions is the limit for the number of workers. If next Diwali needs 20 workers and I have 12 partitions, 8 of them do nothing. I can add partitions later, but then the same key goes to another partition from that moment on, and for a while the order isn't sure. So I'd start with 24 for 12 workers.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "Our checkout takes almost a second, and last week it was down for an hour because the SMS company had a problem. What would you change?"
+      minutes: 2
+      points:
+        - "I asked which steps the customer's answer really needs."
+        - "I put the rest into a broker, and said why a background thread isn't enough."
+        - "I said if I'd take a queue or a log, and why."
+        - "I said that messages can come twice, and how the worker deals with it."
+        - "I said what keeps the events of one order in order."
+        - "I said what I'd watch: how old the oldest waiting message is."
+        - "I said what happens with a message that never works."
+      example: |
+        Checkout does six things, and the customer needs only one of them: the order must be saved. The payment belongs there, too, because without it there's no order. Everything else can happen a second later.
+
+        So checkout saves the order and puts an event "order placed" into a broker. Then it answers. If I only started a thread in the background, all open jobs would be gone whenever a server restarts.
+
+        I'd take a log such as Kafka for these events, because many teams want them: the restaurant, messages, loyalty points, analytics. Each has its own bookmark and reads everything at its own speed. For the SMS alone, a simple queue would do.
+
+        A worker first does its work and then moves the bookmark. So nothing is lost, but an event can come twice. Every event has an id, and the worker skips what it has already done.
+
+        The key is the order number. So all events of one order are in one partition, and in order.
+
+        If the SMS company is down for an hour, messages pile up, and people can still order. I'd get an alarm when the oldest message is more than a minute old. And a message that fails several times is put aside, so that it doesn't stop the others.
+
+examples:
+  - id: one-book
+    title: Two readers and one book
+    picture: { kind: calls, caller: evening }
+    code: |
+      class Book:
+          def __init__(self, *pages):
+              self.pages = pages
+
+          def page(self, n):
+              return self.pages[n]
+
+      class Reader:
+          def __init__(self, book):
+              self.book = book
+              self.bookmark = 0
+
+          def read(self):
+              text = self.book.page(self.bookmark)
+              self.bookmark = self.bookmark + 1
+              return text
+    run: |
+      book = Book("Once upon", "a time", "the end")
+      fast = Reader(book)
+      slow = Reader(book)
+      fast.read()
+      fast.read()
+      slow.read()
+      fast.read()
+    says:
+      "def page(self, n)": "The book only shows a page. It doesn't change, however many people read it."
+      "return text": "Each reader has a bookmark of their own. **The slow one doesn't hold up the fast one**, and nobody misses a page."
