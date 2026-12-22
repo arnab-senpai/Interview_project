@@ -3456,7 +3456,10 @@ button.src-note-section:hover { text-decoration: underline; }
 .lit-code .sc-code pre { padding: 8px 14px !important; }
 .lit-code .sc-code code { padding: 0; }
 .lit-line { position: absolute; left: 0; right: 0; height: var(--lit-line); border-left: 3px solid var(--highlight); background: var(--highlight-fill); }
-.ss > .lit-code { margin: 0 12px 12px; }
+.ss-code { margin: 0 12px 12px; }
+.ss-code > p { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 6px; margin: 0 0 6px !important; font-size: 12.5px !important; line-height: 1.4 !important; color: var(--ink-secondary) !important; }
+.ss-code > p strong { color: var(--ink-primary); }
+.build-missing .ex-btn { margin-top: 10px; }
 .bt > .lit-code { margin: 0 0 12px; }
 .build-lesson > * + .ss, .build-lesson > * + .sb { margin-top: 14px; }
 .build-lesson h2, .build-lesson h3 { margin: 30px 0 8px !important; font-size: 18px !important; }

@@ -1,6 +1,6 @@
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Zap } from "lucide-react";
+import { ArrowRight, BookOpen, Zap } from "lucide-react";
 import type { BarsSpec, StorySpec } from "../../api/build";
 import { renderInline } from "../../utils/markdown";
 import { LitCode } from "./LitCode";
@@ -113,7 +113,14 @@ export function StoryScene({ spec }: { spec: StorySpec }) {
           </ol>
         </div>
       )}
-      {spec.code && <LitCode code={spec.code} lit={lit} label="The code in this picture" />}
+      {spec.code && (
+        <div className="ss-code">
+          <p>
+            <BookOpen size={13} aria-hidden /> <strong>Example</strong> Just to read, no need to type it in.
+          </p>
+          <LitCode code={spec.code} lit={lit} label="Example code for this picture" />
+        </div>
+      )}
       <p className="ss-say" aria-live="polite">
         {renderInline(step.say)}
       </p>

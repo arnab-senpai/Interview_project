@@ -17,7 +17,7 @@ So let the orders wait together, sync once, then tell everyone. This is called *
 - **It's full.**
 - **Someone has waited long enough.** Without this rule, a customer who orders alone at 3 am would wait forever.
 
-Here is a bus with both rules. Its code is under the picture.
+Here is a bus with both rules. Its code is an example to read. You'll put the same idea in your own `OrderStore` below.
 
 ```scene
 group-commit

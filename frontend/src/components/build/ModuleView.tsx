@@ -149,6 +149,36 @@ function TaskResults({ tasks, state, outcome }: { tasks: Task[]; state: Record<s
   );
 }
 
+/** The class or method the checks need and the code doesn't have, such as after pasting a lesson's example. */
+function missingPart(module: BuildModule, code: string): string | null {
+  if (!new RegExp(`^class\\s+${module.entry}\\b`, "m").test(code)) return module.entry;
+  // The first sprint's starting code holds the methods that every sprint calls.
+  const methods = [...module.sprints[0].start.matchAll(/^ +def (\w+)/gm)].map((m) => m[1]);
+  return methods.find((name) => !new RegExp(`^\\s+def\\s+${name}\\b`, "m").test(code)) ?? null;
+}
+
+function MissingPart({ module, part, code, restore, onRestore }: { module: BuildModule; part: string; code: string; restore: string; onRestore: () => void }) {
+  const example = [...code.matchAll(/^(?:class|def)\s+(\w+)/gm)].map((m) => m[1]).find((name) => module.pictures.scenes.some((s) => new RegExp(`^(class|def) ${name}\\b`, "m").test(s.code)));
+  return (
+    <div className="ex-result is-fail build-missing" role="status">
+      <div className="ex-result-head">
+        <CircleX size={16} aria-hidden /> Your code has no {part === module.entry ? "class" : "method"} named {part}
+      </div>
+      <p className="ex-result-note">
+        {example && (
+          <>
+            <code>{example}</code> is the lesson's example, there to read.{" "}
+          </>
+        )}
+        The checks run your own store, so they need {part === module.entry ? "a class" : "a method"} named exactly <code>{part}</code>. If you renamed it, change the name back. If it's gone, bring back {restore} and write your lines there.
+      </p>
+      <button className="btn-secondary ex-btn" onClick={onRestore}>
+        <RotateCcw size={14} aria-hidden /> Bring back {restore}
+      </button>
+    </div>
+  );
+}
+
 function Words({ words }: { words: Word[] }) {
   return (
     <section className="build-card build-words">
@@ -474,6 +504,7 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
   const own = sprint.expect === "fast" && before ? progress[before.id]?.data.passedCode : undefined;
   const [code, setCode] = useState(data.code ?? own ?? sprint.start);
   const [tests, setTests] = useState<JudgeOutcome | null>(null);
+  const [judged, setJudged] = useState(""); // the code behind the test results
   const [checked, setChecked] = useState<string | null>(null); // the code the tests passed on
   const [report, setReport] = useState<BreakReport | null>(null);
   const [ran, setRan] = useState(""); // the code behind the report
@@ -508,6 +539,7 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
     setLoading(false);
     setChecking(false);
     setTests(outcome);
+    setJudged(code);
     setChecked(outcome.kind === "result" && outcome.result.ok ? code : null);
   };
 
@@ -542,6 +574,7 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
   };
 
   const ready = checked === code;
+  const missing = tests?.kind === "result" && !tests.result.ok ? missingPart(module, judged) : null;
   const openTask = sprint.tasks.find((t) => state[t.id] !== "done");
   const openTests = openTask?.tests ?? [];
   const errorLine = tests?.kind === "result" ? tests.result.error?.line ?? tests.result.tests.find((x) => !x.passed && x.line && openTests.includes(x.name))?.line ?? null : null;
@@ -610,7 +643,8 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
         </div>
         {(loading || rig.loading) && <LoadingPython />}
         {rig.problem && <Problem text={rig.problem} />}
-        {tests && !report && !rig.problem && <TaskResults tasks={sprint.tasks} state={state} outcome={tests} />}
+        {missing && <MissingPart module={module} part={missing} code={judged} restore={own ? "my sprint 2 code" : "the starting code"} onRestore={() => replace(own ?? sprint.start)} />}
+        {tests && !missing && !report && !rig.problem && <TaskResults tasks={sprint.tasks} state={state} outcome={tests} />}
         <div ref={results} className="build-results">
           {report && (
             <>
