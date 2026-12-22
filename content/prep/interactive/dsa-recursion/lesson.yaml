@@ -1,0 +1,114 @@
+# Interactive version of the recursion guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-recursion
+minutes: 45
+skip: "Already comfortable when a function calls itself? Go straight to the last step, solve it without help, and come back only for what you missed."
+
+steps:
+  - id: ask-the-next
+    kind: code
+    title: Ask the one behind you
+    goal: Solve a long problem by doing only your own small part.
+    tasks:
+      - id: count
+        title: How many are in the queue?
+        body: |
+          Finish `count(person)`: how many people are standing here, from this person to the end? The next one is `person.next`, and behind the last one there's `None`.
+
+          1. Nobody there (`None`)? Then it's 0.
+          2. Otherwise: ask `count(person.next)`, and add 1 for yourself.
+
+          No loop is needed.
+        hints:
+          - "`if person is None: return 0`"
+          - "`return 1 + count(person.next)`. Don't forget the `return`."
+        tests: [test_three_people, test_nobody]
+      - id: tallest
+        title: Who's the tallest?
+        body: |
+          Finish `tallest(person)`: the largest height in the queue. `person.val` is the height of one person. There's always at least one.
+
+          Think about it: what's the smallest queue for which you know the answer right away?
+        hints:
+          - "One person alone is the tallest: `if person.next is None: return person.val`."
+          - "Otherwise the answer is the larger of two numbers: your own height, and what comes back from behind."
+        tests: [test_tallest, test_one_person]
+    watch:
+      picture: { kind: nodes, shape: list, links: [next], visit: person }
+      cases:
+        - { label: Three people in a queue, run: "count(Person(170, Person(182, Person(165))))", expect: 3 }
+        - { label: The tallest of four, run: "tallest(Person(170, Person(182, Person(165, Person(178)))))", expect: 182 }
+    words:
+      - { term: Recursion, meaning: "A function calls itself, with a smaller problem." }
+      - { term: Base case, meaning: "The smallest problem. You know its answer without asking anybody." }
+    after: |
+      Look at the replay again: the calls go to the end of the queue, and **on the way back**, each one adds its part. Nothing is worked out until the last one has answered.
+
+      Each waiting call takes up a bit of memory. Python stops after about **1,000** calls that are waiting at the same time. So for a queue of 100,000 people, take a loop. For a tree, recursion is nearly always fine, because it's rarely more than 20 levels deep.
+
+  - id: asked-before
+    kind: code
+    title: I've been asked that before
+    goal: Notice when the same question comes again and again, and answer it only once.
+    tasks:
+      - id: ways
+        title: One step or two
+        body: |
+          You go up a staircase of `n` steps, and each time you take **one step or two**. In how many different ways can you get to the top?
+
+          Finish `ways(n, known)`. Leave `known` alone for now.
+
+          Think about your **last** move. Either you came from one step below, or from two below. So it's the ways to `n - 1` plus the ways to `n - 2`.
+        hints:
+          - "For 0 steps there's one way: you're there already. For 1 step there's one way, too."
+          - "`if n < 2: return 1`, and then `return ways(n - 1, known) + ways(n - 2, known)`."
+        tests: [test_few_steps]
+      - id: remember
+        title: Write it down
+        body: |
+          For 80 steps, this would take longer than you'll live. The reason: `ways(5)` is worked out again and again.
+
+          `known` is a list with a place for each number of steps, filled with `None` at first. When you've worked something out, write it into `known[n]`. And **before** you work something out, look there.
+        hints:
+          - "`if known[n] is None:` work it out and store it in `known[n]`. After that, always `return known[n]`."
+        tests: [test_many_steps, test_written_down]
+    watch:
+      picture: { kind: row, row: known, indexes: true, numbers: [n] }
+      cases:
+        - { label: Six steps, run: "ways(6, [None] * 7)", expect: 13 }
+    after: |
+      Two small lines turn "longer than you'll live" into a thousandth of a second. How can that be? Without writing anything down, each step up makes it about 1.6 times as much work. With it, each question is answered **once**, and there are only 80 of them.
+
+      This is called **memoisation**, and it's half of what people call dynamic programming. In an interview, always ask yourself: "Does the same question come again?" Draw the first three levels of calls on paper, and you'll see it.
+
+      Python can do it for you, too: write `@cache` above the function. Say so, and show that you could do it by hand.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: Use it on something that isn't a queue, without help.
+    minutes: 20
+    plan: "Before you code, say it in two or three sentences for each function: when do I know the answer right away? And if somebody gave me the answers for the boxes inside, how would I get mine?"
+    after: |
+      **One good way to say it:** "A box is a list, and in it are numbers and more boxes. For each thing in it I ask: is it a number? Then I know the answer. Is it a box? Then I ask the same function. For the weight, I add up. For the depth, I take the largest and add one for this box."
+
+      All three functions have the **same shape**: go through what's inside, ask for the boxes, and put the answers together. Only the last part is different. You'll find this shape again in trees, in folders on a disk, in comments below comments and in JSON.
+
+examples:
+  - id: train
+    title: "Tickets, please: from the first carriage to the last and back"
+    picture: { kind: nodes, shape: list, value: free, links: [next], visit: carriage }
+    code: |
+      class Carriage:
+          def __init__(self, free, next=None):
+              self.free = free
+              self.next = next
+
+      def free_seats(carriage):
+          if carriage is None:
+              return 0
+          behind = free_seats(carriage.next)
+          return behind + carriage.free
+    run: "free_seats(Carriage(4, Carriage(0, Carriage(7))))"
+    says:
+      "return 0": "Behind the last carriage there's nothing, so there are no free seats. **This is where the asking ends.**"
+      "return behind + carriage.free": "The answer has come from behind. The guard adds the seats of this one carriage, and passes it on to the front."

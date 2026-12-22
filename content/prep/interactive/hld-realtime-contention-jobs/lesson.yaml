@@ -1,0 +1,165 @@
+# Interactive version of the guide on real-time updates, contention and long jobs. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-realtime-contention-jobs
+minutes: 60
+skip: "Already know how news finds the right server, how to sell 1,000 phones to 100,000 people, and what to do with a job of four minutes? Go straight to the last step, answer it aloud, and come back only for what you missed."
+
+steps:
+  - id: find-the-line
+    kind: code
+    title: Which server has Asha's line?
+    goal: Send news only to the servers on which somebody is waiting for it.
+    tasks:
+      - id: post
+        title: Only where somebody listens
+        body: |
+          `self.where` in `Hub` says for each topic which servers want to hear about it, as a set.
+
+          1. `join(topic, server)` puts the server in.
+          2. `publish(topic, text)` calls `server.deliver(topic, text)`, but **only** on the servers in this set. It returns how many there were.
+        hints:
+          - "`self.where.setdefault(topic, set()).add(server)`"
+          - "`for server in self.where.get(topic, ()):`"
+        tests: [test_only_where_somebody_listens, test_nobody_listens]
+      - id: last-one
+        title: The last one turns off the light
+        body: |
+          In `Server`, `open(user, topic)` notes who is waiting. Only when the **first** user asks for a topic does the server call `self.hub.join`.
+
+          Finish `close(user, topic)`: the user is gone. If it was the **last** one for this topic, call `self.hub.leave(topic, self)`, and write `leave`, too.
+        hints:
+          - "`self.users[topic].remove(user)` and then look if the set is empty."
+          - "If it's empty, delete the topic from `self.users`. So `open` notices next time that it's the first again."
+        tests: [test_one_of_two_leaves, test_last_one_leaves, test_come_back]
+    watch:
+      picture: { kind: calls, caller: phones }
+      cases:
+        - label: Two servers, and one order
+          run: |
+            hub = Hub()
+            north = Server(hub)
+            south = Server(hub)
+            north.open("asha", "order 7")
+            south.open("ravi", "order 8")
+            hub.publish("order 7", "on the way")
+            north.close("asha", "order 7")
+            hub.publish("order 7", "delivered")
+    after: |
+      The hub never hears about Asha. It only knows: "the north server wants to know about order 7". So with a million users, it has to remember far less. In practice, this hub is often **Redis** or a message queue.
+
+      "And what if Asha's line is broken for a moment?" Then "delivered" goes nowhere. So each piece of news is also stored, with a number. When she comes back, she says which one she saw last, and gets the rest. You built that in the lesson about open lines.
+
+  - id: ten-oclock
+    kind: settings
+    title: 1,000 phones at 10 o'clock
+    goal: Sell each phone once, and give everybody a clear answer.
+    settings:
+      controls:
+        - id: door
+          label: At 10 o'clock
+          options: [[open, "all 100,000 come in at once"], [queue, "there's a waiting room, and 500 a second come in"]]
+          start: open
+        - id: count
+          label: Taking a phone
+          options: [[look, "look how many are left, then write one less"], [update, "\"one less, but only if more than 0\", in the database"], [memory, "the same step, in a store in memory"]]
+          start: look
+        - id: hold
+          label: Whoever gets one
+          options: [[0, "has it only after paying"], [10, "has 10 minutes to pay"], [180, "has 3 hours to pay"]]
+          start: 0
+      predict:
+        question: "One phone is left. Two people look at the same moment, and both see \"1 left\". Both write \"0 left\". How many phones have been sold?"
+        options:
+          - text: "Two, and the number doesn't even show it"
+            correct: true
+            why: "Looking and writing were two steps, and somebody got in between. The number says 0, as if all were well."
+          - text: "One, because the number can't go below 0"
+            why: "It never went below 0. Both wrote 0."
+      goals:
+        - { result: over, atMost: 0, text: "none" }
+        - { result: errors, atMost: 1, text: "at most 1%" }
+        - { result: angry, atMost: 0, text: "none" }
+        - { result: unsold, atMost: 20, text: "at most 20" }
+      done: "1,000 people have a phone. The other 99,000 knew after a few seconds that they don't."
+      field: "What do the 99,000 see who get nothing? Why does that matter?"
+      example: |
+        In the waiting room, they see how many are in front of them. As soon as all phones are held, everybody who's still waiting reads "sold out, but some may come back within 10 minutes". So nobody presses the button again and again, which would only bring us more load. An error page would be the worst answer: people don't know if they have one or not, so they all try again. A clear no is part of the design, too.
+
+  - id: long-job
+    kind: code
+    title: A job that takes four minutes
+    goal: Answer at once, and get the work done even if a worker dies.
+    tasks:
+      - id: submit
+        title: Here's your number
+        body: |
+          A restaurant wants a report on the whole year. Nobody keeps a line open for four minutes.
+
+          Finish `submit(key, what)`: store a `Job(what)` in `self.jobs` and return its number **at once**. The first one is number 0. If the same `key` comes again, because somebody was impatient, return the **same** number, and don't make a second job.
+        hints:
+          - "`self.keys` is a dictionary from the key to the number."
+          - "`len(self.jobs)` is the next number, before you append."
+        tests: [test_number_at_once, test_same_key]
+      - id: take
+        title: Mine, for a minute
+        body: |
+          Finish `take(worker, now)`: the first job that isn't done and that nobody has. Set `job.worker`, and `job.until` to `now + self.lease`. Return its number, or `None`.
+
+          A job is also free again if its worker hasn't been heard of for too long, so if `job.until <= now`.
+        hints:
+          - "`for number, job in enumerate(self.jobs):`"
+          - "`free = job.worker is None or job.until <= now`"
+        tests: [test_each_gets_another, test_dead_worker]
+      - id: report
+        title: I'm still here
+        body: |
+          Every few seconds, a worker calls `report(worker, number, percent, now)`. Store the percent, and move `job.until` on, so that nobody takes the job away. At 100, set `job.done` to `True`.
+
+          But if the job belongs to **somebody else** by now, return `False` and change nothing. Otherwise return `True`.
+        hints:
+          - "`if job.worker != worker or job.done: return False`"
+        tests: [test_long_work, test_woke_up_too_late, test_done_is_done]
+    watch:
+      picture: { kind: calls, caller: workers }
+      cases:
+        - label: The first worker dies
+          run: |
+            jobs = Jobs(lease=60)
+            number = jobs.submit("click-1", "report 2026")
+            jobs.take("w1", 0)
+            jobs.report("w1", number, 40, 30)
+            jobs.take("w2", 80)
+            jobs.take("w2", 90)
+            jobs.report("w1", number, 60, 91)
+    words:
+      - { term: 202 Accepted, meaning: "The answer to a request that has been accepted but isn't done yet. It carries the number of the job." }
+      - { term: Lease, meaning: "Something that's yours for a limited time, unless you ask for more in time." }
+    after: |
+      The app gets its number after a few milliseconds and shows a bar. For that, it asks "how far is number 7?" every few seconds, or it holds a line open.
+
+      The second worker **starts from the beginning**. So the work must do no harm if it's done twice: the report is written to a file that's named after the job, and is simply replaced. If the work is really long, cut it into twelve months. Then only one month has to be done again.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "50,000 tickets for a concert go on sale at 10 o'clock, and 2 million people want one. Design it."
+      minutes: 2
+      points:
+        - "I said first what must never happen: one seat sold twice."
+        - "I put a waiting room in front, and said how many come in per second."
+        - "I took the ticket in one step that can't be split."
+        - "I gave people a limited time to pay."
+        - "I moved slow work, such as the ticket as a PDF, behind the answer."
+        - "I said what the ones who get nothing see."
+        - "I said how people see their place in the queue without asking all the time."
+      example: |
+        One thing must never happen: the same ticket sold twice. And everybody should quickly know where they stand.
+
+        Two million people at the same second are too many for any database. So there's a waiting room in front. It's a simple page from the CDN. Everybody gets a place in the queue, and we let in 2,000 a second, as many as the shop can take. The place in the queue comes over an open line, so that nobody has to reload.
+
+        Inside, taking a ticket is one single step: one less, but only if any are left. The counter is in memory, because everybody wants the same one. If it works, the ticket is held for ten minutes. After that it's free again, without a timer, because whoever comes next looks at the time.
+
+        The payment runs outside. If it went through, the order is written down, and the rest can wait: making the PDF, sending the email. That goes into a queue, and workers do it. If one dies, another takes over its job after a minute.
+
+        As soon as all tickets are held, the waiting room says "sold out, but some may come back in the next ten minutes". That's better than an error, because then nobody presses again and again.

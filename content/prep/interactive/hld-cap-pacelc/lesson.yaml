@@ -1,0 +1,125 @@
+# Interactive version of the CAP and PACELC guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-cap-pacelc
+minutes: 45
+skip: "Already know what CAP says and what it doesn't? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: the-cable
+    kind: settings
+    title: The cable is cut
+    goal: Decide for each part of the app if it may be old, or if it had better say no.
+    settings:
+      controls:
+        - id: coupon
+          label: Using a coupon that works only once
+          options: [[mumbai, "always asks Mumbai"], [near, "is decided in the nearest city"]]
+          start: near
+        - id: menu
+          label: Reading a menu
+          options: [[mumbai, "always asks Mumbai"], [near, "comes from the copy in the nearest city"]]
+          start: mumbai
+        - id: address
+          label: Reading your own address
+          options: [[mumbai, "always asks Mumbai"], [near, "comes from the nearest copy"], [own, "comes from the nearest copy, but from Mumbai for 10 s after you changed it"]]
+          start: near
+      predict:
+        question: "The line between Mumbai and Kolkata is cut for an hour. Both cities go on taking coupons. What happens to a coupon that works only once?"
+        options:
+          - text: "It works once in each city"
+            correct: true
+            why: "Neither city can ask the other. So each one honestly believes that it's the first."
+          - text: "The second city notices it and refuses"
+            why: "It would have to ask the first city for that. And the line is cut."
+      goals:
+        - { result: twice, atMost: 0, text: "none" }
+        - { result: closed, atMost: 5, text: "at most 5%" }
+        - { result: missing, atMost: 0, text: "none" }
+        - { result: wait, atMost: 20, text: "at most 20 ms" }
+      done: "The coupon would rather say no. The menu would rather be a little old. And people see their own change at once."
+      field: "Somebody asks: \"Is your system CP or AP?\" What do you say?"
+      example: |
+        Neither, because it isn't one decision. A coupon is money, so if Kolkata can't reach Mumbai, it says "please try again later". That's consistency before availability. A menu may be a minute old, so Kolkata goes on showing its copy. That's availability first. And most days no cable is cut at all. Then the question is how long I wait: for the coupon 60 ms to Mumbai, and for the menu only 12 ms to the nearest copy.
+
+  - id: bring-together
+    kind: code
+    title: After the cut
+    goal: Bring two numbers together that have grown apart, without losing or counting anything twice.
+    tasks:
+      - id: own-line
+        title: Each city has its own line
+        body: |
+          In the editor, a city stores one number of likes. If two such numbers meet after the cut, nobody knows any more what belongs to whom.
+
+          1. Store in `self.likes` how many likes **each city** has seen: `{"mumbai": 7, "kolkata": 3}`.
+          2. `like()` adds 1 to its **own** city only.
+          3. `total()` is the sum.
+        hints:
+          - "`self.likes[self.city] = self.likes.get(self.city, 0) + 1`"
+          - "`sum(self.likes.values())`"
+        tests: [test_own_line]
+      - id: merge
+        title: The line is back
+        body: |
+          Finish `merge(other)`: take over what the other city knows. For each city, the **larger** number is the newer one, because likes only grow.
+
+          It must do no harm if it's called twice, or if both cities do it in any order.
+        hints:
+          - "`for city, count in other.likes.items():`"
+          - "`self.likes[city] = max(self.likes.get(city, 0), count)`"
+        tests: [test_merge, test_merge_twice, test_three_cities]
+      - id: unlike
+        title: Taking a like back
+        body: |
+          Now somebody takes a like back. If you simply subtract 1, the larger number wins in the next merge, and the like is there again.
+
+          So keep a **second** set of lines, `self.back`, for likes that were taken back. It grows as well. The total is all likes minus all that were taken back.
+        hints:
+          - "`self.back` works exactly like `self.likes`, in `unlike()` and in `merge()`."
+        tests: [test_unlike, test_unlike_survives_a_merge]
+    watch:
+      picture: { kind: calls, caller: people }
+      cases:
+        - label: Two cities, apart and together again
+          run: |
+            mumbai = Likes("mumbai")
+            kolkata = Likes("kolkata")
+            mumbai.like()
+            mumbai.like()
+            kolkata.like()
+            mumbai.merge(kolkata)
+            kolkata.merge(mumbai)
+            mumbai.total()
+            kolkata.total()
+    words:
+      - { term: Partition, meaning: "Some machines can't reach the others, although all of them are running." }
+      - { term: Eventually consistent, meaning: "If nothing new comes in, all copies are the same after a while." }
+      - { term: CRDT, meaning: "A kind of data that can be brought together in any order and as often as you like, and always gives the same result. You've just built one." }
+    after: |
+      Both cities could go on working during the cut, and in the end not a single like is missing.
+
+      It works because of the **kind** of data. "How many likes" can be brought together. "Who gets the last seat" can't: if two people have it, no clever addition helps. So this is the question that you ask for each piece of data: **if both sides go on, can I repair it afterwards?**
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "Your app runs in Mumbai and in Kolkata. The network between them fails for an hour. What do your users notice?"
+      minutes: 2
+      points:
+        - "I answered for each feature, and not for the whole system."
+        - "I named one thing that would rather refuse, and why."
+        - "I named one thing that goes on with old data, and how old it may be."
+        - "I said what happens when the line is back."
+        - "I also talked about normal days: how long do we wait for the newest value?"
+        - "I didn't say \"we chose CA\"."
+      example: |
+        That depends on what they're doing.
+
+        Whoever reads a menu in Kolkata notices nothing. It comes from the copy there. It may be up to an hour old now, and if a dish has run out in the meantime, the restaurant declines the order.
+
+        Whoever wants to use a coupon in Kolkata reads "please try again later". A coupon may work only once, and only Mumbai knows if it's been used. If both cities went on deciding for themselves, we'd pay twice, and nobody could repair that afterwards.
+
+        Likes and views go on in both cities. Each city counts its own, and when the line is back, they exchange their numbers. Nothing is lost, and nothing is counted twice.
+
+        But a cut like that happens perhaps once a year. The more important question is the normal day. For the coupon, I wait 60 milliseconds for Mumbai. For the menu, I take the copy nearby in 12. And after somebody has changed their address, their own reads go to Mumbai for a few seconds, so that they see what they've just typed.
