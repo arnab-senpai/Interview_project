@@ -1,0 +1,227 @@
+id: split-it-up
+minutes: 150
+outcome: >-
+  You will have an order store that is spread over several machines and can take in one more while customers keep
+  ordering. You will also have a one-page decision about how many parts to use, and three questions answered about a system you work on.
+entry: Orders
+run:
+  button: Add a fifth machine
+  unlock: The fifth machine unlocks
+  ready: Every step works. Now 20,000 orders are in, and a fifth machine arrives.
+
+ticket:
+  title: One machine can't hold our orders any more
+  from: Platform team, Monday 9:30 am
+  body: |
+    Last night, some customers waited 9 seconds for "Your order is in". The orders database is busy without a break from 7 to 10 pm, and its disk is 96% full.
+
+    We have already moved to a bigger machine twice. **This is the biggest one we can get.**
+
+    Please spread the orders over several machines. We are growing, so next month we'll need one more, and we can't close the app for it.
+  story: |
+    This is what the evening looked like for one customer.
+
+    ```scene
+    disk-full
+    ```
+
+    We do have three machines since module 4. Why don't they help? You don't have to know yet. The next step shows you.
+  done:
+    - "With four machines, none of them has more than 30% of the orders."
+    - "A fifth machine takes over its share, and at most 25% of the orders have to move for that."
+    - "Customers can order during the move. No order gets lost, and nobody waits longer than 50 ms."
+
+learn:
+  title: Why copies don't make room
+  goal: Find a rule that says which machine has which order.
+  runIntro: |
+    The program from the ticket is in the **Run it** panel. It has four machines, but it only knows how to use the first one. Press the arrow to go one step at a time.
+
+    Look at how the orders pile up on machine A. Then see what happens when a new machine arrives.
+  check:
+    question: "Thali splits its orders over four machines by the hour of the day, so orders from 8 pm to 9 pm are all on machine C. What happens at dinner time?"
+    options:
+      - text: The work is spread evenly, because each machine has 6 hours
+        why: "Each machine has 6 hours, but not every hour has the same number of orders. Hardly anybody orders at 4 am."
+      - text: Machine C gets every new order, and the others have nothing to do
+        correct: true
+        why: "Between 8 and 9 pm, every new order has the same hour. So three machines wait while one does all the work, as before."
+      - text: Customers can't find their orders any more
+        why: "They can, but it's slow: one customer's orders are spread over all four machines, so each time all of them have to be asked."
+  plan:
+    intro: "First split the orders by customer. Then make it possible to add a machine, because that's where the simple rule breaks."
+    steps:
+      - { sprint: sprint-1, text: "Give each customer one of the four machines, with a rule." }
+      - { sprint: sprint-2, text: "Split into 64 parts that can be moved, so that a new machine changes little." }
+      - { sprint: sprint-3, text: "Move the parts while customers keep ordering." }
+  words:
+    - { term: Shard, meaning: "One machine's share of the data. Splitting data like this is called sharding or partitioning." }
+    - { term: Partition key, meaning: "The thing that decides where a row goes. Here it's the customer." }
+    - { term: Hot machine, meaning: "A machine that gets much more work than the others, because the split isn't even." }
+
+sprints:
+  - id: sprint-1
+    title: Give every customer a machine
+    goal: Spread the orders, so that none of the four machines has more than 30%.
+    tasks:
+      - id: pick-a-machine
+        title: Pick a machine
+        body: |
+          Finish `machine_for(customer)`: make a number from the name with `number_of`, and use it to pick one of `self.machines`.
+        hints:
+          - "Divide by the number of machines, `len(self.machines)`, and take the rest."
+          - "`return self.machines[number_of(customer) % len(self.machines)]`"
+        tests: [test_the_same_customer_gets_the_same_machine, test_customers_are_spread]
+      - id: save-and-find
+        title: Save and find there
+        body: |
+          Change `save` and `find`, so that both use the customer's machine and no longer `self.machines[0]`. The customer is the first thing in an order, `order[0]`.
+        hints:
+          - "`self.machine_for(order[0])` is the right machine for an order."
+          - "In `find`: `return self.machine_for(customer).find(customer)`"
+        tests: [test_an_order_is_on_the_customers_machine, test_a_customer_finds_all_orders]
+      - id: ask-all
+        title: Ask every machine
+        body: |
+          Finish `total`: add up the `size()` of all machines.
+        hints:
+          - "`sum(...)` with a loop inside: `sum(machine.size() for machine in self.machines)`"
+        tests: [test_total_counts_all_machines]
+    words:
+      - { term: Hash function, meaning: "Turns any text into a number. The same text always gives the same number, and similar texts give very different ones." }
+      - { term: Scatter and gather, meaning: "Ask all machines at once, and put their answers together." }
+    after: |
+      The fullest of the four machines has **28%** of the orders, and before it was 100%. If the number of machines never changed, you'd be done.
+
+      But then the rig did what a team in a hurry would do. It put a fifth machine into the list. Now **806 of 1,000 customers** can't find their orders. Every order is still stored somewhere, just not where the rule looks for it.
+
+  - id: sprint-2
+    title: Make room for one more
+    goal: Give a fifth machine its share, and move at most 25% of the orders for it.
+    tasks:
+      - id: which-part
+        title: Which part?
+        body: |
+          Finish `part_of(customer)`. It's like `machine_for` from sprint 1, but it divides by the number of parts, `self.PARTS`.
+        hints:
+          - "`return number_of(customer) % self.PARTS`"
+        tests: [test_customers_use_all_parts, test_a_new_machine_changes_no_part]
+      - id: move-a-part
+        title: Move a part
+        body: |
+          Finish `move(part, new)`:
+
+          1. Remember the old machine, `self.home[part]`.
+          2. Read all orders of the part there, and add them to the new machine.
+          3. Change the board, and then drop the part on the old machine.
+        hints:
+          - "`old = self.home[part]` comes first, because the board changes later."
+          - "`new.add_all(old.read(part), part)`, then `self.home[part] = new`, and at the end `old.drop(part)`."
+        tests: [test_move_brings_the_orders, test_move_changes_the_board, test_move_clears_the_old_place]
+      - id: fair-share
+        title: A fair share
+        body: |
+          Finish `add_machine(new)`: move `self.PARTS // len(self.machines)` parts to the new machine. Take each one from the machine that has the most parts at that moment.
+        hints:
+          - "The fullest machine is `max(self.machines, key=self.home.count)`."
+          - "One of its parts is `self.home.index(fullest)`. Move it, and go on with the loop."
+        tests: [test_the_new_machine_gets_its_share, test_nobody_misses_an_order]
+    words:
+      - { term: Logical shard, meaning: "One of many small parts that data is split into for good. Also called a hash slot, a partition or a virtual node." }
+      - { term: Rebalancing, meaning: "Moving parts between machines, so that each has a fair share again." }
+    after: |
+      The fifth machine has its share, and only **17%** of the orders had to move for it. With the rule from sprint 1, it would have been 76%.
+
+      But look at the last two goals. **82 orders are gone.** They came in while their part was being moved. And whoever asked at the wrong moment waited 182 ms, because the machine was busy with one big copy.
+
+  - id: sprint-3
+    title: Move while people order
+    goal: Lose no order during the move, and let nobody wait longer than 50 ms.
+    carryOn: true
+    tasks:
+      - id: copy-in-batches
+        title: Copy in batches
+        body: |
+          1. If they aren't there yet, add `BATCH = 50` below `PARTS`, and a new method `copy_from(self, start, part, new)`.
+          2. In it, read `self.BATCH` orders at a time from the part's machine, beginning at `start`, and add them to `new`.
+          3. Stop when there are none left, and return how far you got.
+        hints:
+          - "It's the loop from the example, with `orders = old.read(part, start, self.BATCH)`."
+          - "When `orders` is empty, `return start`. Otherwise add them, and then `start += len(orders)`."
+        tests: [test_batches_are_small, test_copy_starts_where_you_say]
+      - id: close-and-switch
+        title: Close, finish, switch
+        body: |
+          Change `move`:
+
+          1. Copy the part from the start, and keep the number that `copy_from` returns.
+          2. Close the part on the old machine.
+          3. Copy the rest, from that number on.
+          4. Change the board, and drop the part on the old machine, as before.
+        hints:
+          - "`done = self.copy_from(0, part, new)` and then `old.close(part)`."
+          - "The second copy is `self.copy_from(done, part, new)`. It has to come before `self.home[part] = new`, because `copy_from` reads from the machine on the board."
+        tests: [test_an_order_during_the_copy_is_moved, test_an_order_after_the_last_look_is_moved, test_the_door_is_open_during_the_long_copy]
+      - id: say-not-now
+        title: Say "not now"
+        body: |
+          In `save`, return `False` if the machine raises `Closed`.
+        hints:
+          - "Put the line with `.add(...)` in a `try`, and `return False` in `except Closed:`."
+        tests: [test_a_closed_part_says_no, test_it_says_yes_again_after_the_move]
+    words:
+      - { term: Online migration, meaning: "Moving data to a new place while it's being used." }
+      - { term: Cutover, meaning: "The short moment when everybody switches from the old place to the new one." }
+      - { term: Hot key, meaning: "One single key with so much traffic that its machine can't keep up, however well the rest is split." }
+    after: |
+      All five goals are green. The new machine took over 12 parts in the middle of dinner, no order was lost, and the longest wait was **20 ms**.
+
+      The trick wasn't to make the copy faster. The whole move takes about as long as before. You only made sure that **the long part disturbs nobody, and that the part which disturbs is short.** You will meet the same trick again whenever something has to be replaced while it's running.
+
+decide:
+  intro: |
+    Good engineers leave a record of why, so the next person doesn't have to guess or argue it again. Write yours in one page. A few plain sentences in each box are enough.
+
+    Use the table as evidence. It runs **your own store** with 4, 16, 64 and 1,024 parts, and adds a fifth machine to each.
+  settings:
+    - [4]
+    - [16]
+    - [64]
+    - [1024]
+  fields:
+    - { id: context, label: "What problem are you solving?", hint: "What is full or slow, and how fast is it growing? Two or three sentences." }
+    - { id: options, label: "Which options did you compare?", hint: "At least two values of PARTS, with their numbers. A bigger machine, or deleting old orders, is an option too." }
+    - { id: choice, label: "What did you choose?", hint: "What you split by, how many parts, and on how many machines you start." }
+    - { id: cost, label: "What does it cost?", hint: "Which questions have to ask every machine now? What has to be looked after that wasn't there before?" }
+    - { id: change, label: "What would change your mind?", hint: "For example, one customer that grows very big, or a question across all customers that is asked all day." }
+  example: |
+    **Problem.** All orders are on one machine. Its disk is 96% full, it's too slow at dinner time, and there's no bigger one. We will need more machines again next year.
+
+    **Options.** Dividing by the number of machines: a fifth one puts 76% of the orders in the wrong place. With 4 parts, the fifth machine gets nothing at all. With 16, it gets 24%, but we can never use more than 16 machines. With 64, it gets 18%, and the move takes 2 seconds of work. With 1,024, the split is a little more even, and the move takes three times as long.
+
+    **Choice.** We split by customer into 64 parts, on four machines.
+
+    **Cost.** The report over all orders has to ask four machines. We have a board that must always be right, and a program that moves parts. Each of the four machines still needs its copies from module 4.
+
+    **What would change our mind.** If one office customer grows above 10% of all orders, it needs a rule of its own. If we ever expect more than 20 machines, 64 parts are too few, and we should choose more before we start.
+
+work:
+  intro: |
+    Now look at something real. Pick a service you work on, or one you use every day. If you don't know an answer, write down who would. Finding out is the useful part.
+  warning: "Only you can see these answers, but don't paste passwords, customer data or anything your company wouldn't want outside its own systems."
+  questions:
+    - { id: key, label: "What is your data split by, or what would you split it by?", hint: "Customer, date, country, order number? Think of the question that is asked most often. How many machines would it have to ask?" }
+    - { id: hot, label: "Which single customer or item gets the most traffic?", hint: "How big is its share? Is there a chart that would show you when it gets too big?" }
+    - { id: grow, label: "What happens when you need one more machine?", hint: "Who moves the data, how long does it take, and can people use the system meanwhile?" }
+  look:
+    - { system: Redis Cluster, setting: "16,384 hash slots", text: "These are the parts. A key's slot is a fixed sum, `CRC16(key) mod 16384`, and slots move between machines. A machine that doesn't have a slot answers `MOVED` and names the one that does.", url: "https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/" }
+    - { system: Apache Kafka, setting: "--partitions", text: "Kafka's usual rule is `hash(key) % number_of_partitions`, like your sprint 1. If you add partitions, new messages may go to another one, and old messages stay where they are. So choose enough at the start.", url: "https://kafka.apache.org/41/operations/basic-kafka-operations/" }
+    - { system: Amazon DynamoDB, setting: partition key, text: "You choose the key, and Amazon looks after the parts. Each part is made for at most 3,000 read units and 1,000 write units per second, so one very busy key can still be too much.", url: "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html" }
+
+next:
+  canDo:
+    - Choose what to split data by, and say which machine would get too much work with another choice.
+    - Explain why dividing by the number of machines goes wrong when you add one, and what to do instead.
+    - Move data to another machine while it's in use, and name the short moment that has to be closed.
+  reading: { guide: shelf-figma-sharding, why: "Figma split its busiest tables when no bigger machine was left. Look for how they chose what to split by, and how they could go back at every step." }
+  lesson: { guide: hld-sharding, why: "The interview view, with the same Thali orders, a number inside the order ID that names the shard, and what to say about hot keys." }

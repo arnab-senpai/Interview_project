@@ -1,0 +1,225 @@
+# Pictures for the lessons. A lesson places one with a ```scene or ```bars block.
+# `lanes` are rows of small cards; a step without them keeps the ones before.
+# `code` goes under the picture, and `lit` names the lines a step is about by a piece of their text.
+scenes:
+  - id: disk-full
+    title: Meera's Sunday dinner
+    cast:
+      - { id: phone, kind: phone, name: Meera's phone, keeps: true }
+      - { id: service, kind: server, name: Our order service, sub: a program on our server }
+      - { id: disk, kind: disk, name: The database machine, sub: every order since 2022 }
+    steps:
+      - say: "Meera orders dinner. Her order goes to the same machine as everybody else's."
+        clock: 7:40 pm
+        screen: { phone: "Placing your order", service: "1 of 900 this minute" }
+        focus: [service]
+      - say: "The machine has to store the order and find Meera's older ones. It does this for the whole country, one after the other."
+        clock: 7:41 pm
+        screen: { phone: "Still working", service: "Waiting for the database" }
+        focus: [disk]
+      - say: "After 9 seconds her order is in. Many others have given up by then."
+        clock: 7:41 pm
+        screen: { phone: "Your order is in", service: "Saved after 9 s" }
+        put: { "88": [disk] }
+        focus: [phone, disk]
+      - say: "Later that evening, the team looks at the disk. It is 96% full, and nobody sells a bigger one."
+        clock: 11:30 pm
+        screen: { service: "Disk 96% full" }
+        focus: [disk]
+
+  - id: one-counter
+    title: One counter, and then four
+    steps:
+      - say: "Every guest has a number on the ticket. All coats go to one counter, and after the show everybody stands in one line."
+        lanes:
+          - { title: Counter 0, sub: "full, long line", items: [{ lines: [guest 5], state: risk }, { lines: [guest 6], state: risk }, { lines: [guest 7], state: risk }, { lines: [guest 8], state: risk }, { lines: [guest 9], state: risk }] }
+      - say: "The theatre opens four counters. But where should guest 7 go? It needs a rule that everybody can work out alone."
+        lanes:
+          - { title: Counter 0, items: [] }
+          - { title: Counter 1, items: [] }
+          - { title: Counter 2, items: [] }
+          - { title: Counter 3, items: [] }
+      - say: "The rule: divide your number by 4, and go to the counter with the rest. 7 divided by 4 is 1, rest 3. So guest 7 goes to counter 3."
+        lanes:
+          - { title: Counter 0, items: [{ lines: [guest 8] }] }
+          - { title: Counter 1, items: [{ lines: [guest 5] }, { lines: [guest 9] }] }
+          - { title: Counter 2, items: [{ lines: [guest 6] }] }
+          - { title: Counter 3, items: [{ lines: [guest 7], state: hot }] }
+      - say: "After the show, guest 7 does the same sum again, and goes straight to the right counter."
+        lanes:
+          - { title: Counter 0, items: [{ lines: [guest 8] }] }
+          - { title: Counter 1, items: [{ lines: [guest 5] }, { lines: [guest 9] }] }
+          - { title: Counter 2, items: [{ lines: [guest 6] }] }
+          - { title: Counter 3, sub: "7 % 4 is 3", items: [{ lines: [guest 7], state: good }] }
+
+  - id: four-machines
+    title: Four machines, each with different orders
+    code: |
+      machine = machines[number_of(customer) % 4]
+      machine.add(order)
+      machine.find(customer)
+    steps:
+      - say: "Ravi places order 9. The rule turns his name into a number, and the number names a machine."
+        lit: ["number_of(customer) % 4"]
+        lanes:
+          - { title: Machine A, items: [{ lines: [6 Arun] }] }
+          - { title: Machine B, items: [{ lines: [7 Vikram] }] }
+          - { title: Machine C, items: [{ lines: [3 Dev] }, { lines: [4 Sana] }] }
+          - { title: Machine D, items: [{ lines: [1 Meera] }, { lines: [2 Ravi] }, { lines: [5 Meera] }] }
+      - say: "Only machine D has any work with this order. The other three can look after other customers."
+        lit: ["machine.add(order)"]
+        lanes:
+          - { title: Machine A, items: [{ lines: [6 Arun] }] }
+          - { title: Machine B, items: [{ lines: [7 Vikram] }] }
+          - { title: Machine C, items: [{ lines: [3 Dev] }, { lines: [4 Sana] }] }
+          - { title: Machine D, items: [{ lines: [1 Meera] }, { lines: [2 Ravi] }, { lines: [5 Meera] }, { lines: [9 Ravi], state: hot }] }
+      - say: "Meera opens \"My orders\". The same rule names machine D, and all her orders are there."
+        lit: ["machine.find(customer)"]
+        lanes:
+          - { title: Machine A, items: [{ lines: [6 Arun] }] }
+          - { title: Machine B, items: [{ lines: [7 Vikram] }] }
+          - { title: Machine C, items: [{ lines: [3 Dev] }, { lines: [4 Sana] }] }
+          - { title: Machine D, items: [{ lines: [1 Meera], state: good }, { lines: [2 Ravi] }, { lines: [5 Meera], state: good }, { lines: [9 Ravi] }] }
+
+  - id: ask-everyone
+    title: How many coats are there?
+    steps:
+      - say: "The fire officer wants to know how many coats there are. No counter knows that. So the question goes to all four."
+        lanes:
+          - { title: Counter 0, sub: "how many?", items: [{ lines: [guest 8], state: hot }] }
+          - { title: Counter 1, sub: "how many?", items: [{ lines: [guest 5], state: hot }, { lines: [guest 9], state: hot }] }
+          - { title: Counter 2, sub: "how many?", items: [{ lines: [guest 6], state: hot }] }
+          - { title: Counter 3, sub: "how many?", items: [{ lines: [guest 7], state: hot }] }
+      - say: "Each one counts its own coats, all at the same time. Then somebody adds up the four answers: 5."
+        lanes:
+          - { title: Counter 0, sub: "\"1\"", items: [{ lines: [guest 8] }] }
+          - { title: Counter 1, sub: "\"2\"", items: [{ lines: [guest 5] }, { lines: [guest 9] }] }
+          - { title: Counter 2, sub: "\"1\"", items: [{ lines: [guest 6] }] }
+          - { title: Counter 3, sub: "\"1\"", items: [{ lines: [guest 7] }] }
+
+  - id: fifth-counter
+    title: A fifth counter opens in the break
+    steps:
+      - say: "With four counters, guest 7 left a coat at counter 3, because 7 % 4 is 3."
+        lanes:
+          - { title: Counter 0, items: [{ lines: [guest 8] }] }
+          - { title: Counter 1, items: [{ lines: [guest 5] }, { lines: [guest 9] }] }
+          - { title: Counter 2, items: [{ lines: [guest 6] }] }
+          - { title: Counter 3, items: [{ lines: [guest 7], state: hot }] }
+      - say: "A fifth counter opens, and from now on everybody divides by 5. Guest 7 goes to counter 2, because 7 % 5 is 2. The coat isn't there."
+        lanes:
+          - { title: Counter 0, items: [{ lines: [guest 8] }] }
+          - { title: Counter 1, items: [{ lines: [guest 5] }, { lines: [guest 9] }] }
+          - { title: Counter 2, sub: "7 % 5 is 2", items: [{ lines: [guest 6] }, { lines: ["guest 7?"], state: wrong }] }
+          - { title: Counter 3, items: [{ lines: [guest 7] }] }
+          - { title: Counter 4, sub: new, items: [] }
+      - say: "The others have the same problem. All five coats are safe, and all five are at the wrong counter."
+        lanes:
+          - { title: Counter 0, sub: guest 5 looks here, items: [{ lines: [guest 8], state: wrong }] }
+          - { title: Counter 1, sub: guest 6 looks here, items: [{ lines: [guest 5], state: wrong }, { lines: [guest 9], state: wrong }] }
+          - { title: Counter 2, sub: guest 7 looks here, items: [{ lines: [guest 6], state: wrong }] }
+          - { title: Counter 3, sub: guest 8 looks here, items: [{ lines: [guest 7], state: wrong }] }
+          - { title: Counter 4, sub: guest 9 looks here, items: [] }
+
+  - id: racks
+    title: Eight racks and a board
+    steps:
+      - say: "There are 8 racks now, two at each counter. A guest's rack is the number % 8, so guest 9 has rack 1. This never changes."
+        lanes:
+          - { title: Counter 0, items: [{ lines: [rack 0, guest 8] }, { lines: [rack 4] }] }
+          - { title: Counter 1, items: [{ lines: [rack 1, guest 9], state: hot }, { lines: [rack 5, guest 5] }] }
+          - { title: Counter 2, items: [{ lines: [rack 2] }, { lines: [rack 6, guest 6] }] }
+          - { title: Counter 3, items: [{ lines: [rack 3] }, { lines: [rack 7, guest 7] }] }
+          - { title: The board, items: [{ lines: [rack 1, counter 1], state: hot }] }
+      - say: "A fifth counter opens. Somebody rolls one whole rack over, with all its coats, and changes one line on the board."
+        lanes:
+          - { title: Counter 0, items: [{ lines: [rack 0, guest 8] }, { lines: [rack 4] }] }
+          - { title: Counter 1, items: [{ lines: [rack 5, guest 5] }] }
+          - { title: Counter 2, items: [{ lines: [rack 2] }, { lines: [rack 6, guest 6] }] }
+          - { title: Counter 3, items: [{ lines: [rack 3] }, { lines: [rack 7, guest 7] }] }
+          - { title: Counter 4, sub: new, items: [{ lines: [rack 1, guest 9], state: hot }] }
+          - { title: The board, items: [{ lines: [rack 1, counter 4], state: hot }] }
+      - say: "Guest 9 still has rack 1. The board says counter 4, and the coat is there. Nobody else noticed anything."
+        lanes:
+          - { title: Counter 0, items: [{ lines: [rack 0, guest 8] }, { lines: [rack 4] }] }
+          - { title: Counter 1, items: [{ lines: [rack 5, guest 5] }] }
+          - { title: Counter 2, items: [{ lines: [rack 2] }, { lines: [rack 6, guest 6] }] }
+          - { title: Counter 3, items: [{ lines: [rack 3] }, { lines: [rack 7, guest 7] }] }
+          - { title: Counter 4, items: [{ lines: [rack 1, guest 9], state: good }] }
+          - { title: The board, items: [{ lines: [rack 1, counter 4] }] }
+
+  - id: late-coat
+    title: A coat that comes in too late
+    steps:
+      - say: "Rack 1 moves to counter 4. The two coats on it are carried over."
+        lanes:
+          - { title: Counter 1, sub: rack 1, items: [{ lines: [guest 1] }, { lines: [guest 9] }] }
+          - { title: Counter 4, sub: rack 1, items: [{ lines: [guest 1], state: hot }, { lines: [guest 9], state: hot }] }
+          - { title: The board, items: [{ lines: [rack 1, counter 1] }] }
+      - say: "In that moment, guest 17 comes in. The board still says counter 1, so the coat goes there."
+        lanes:
+          - { title: Counter 1, sub: rack 1, items: [{ lines: [guest 1] }, { lines: [guest 9] }, { lines: [guest 17], state: risk }] }
+          - { title: Counter 4, sub: rack 1, items: [{ lines: [guest 1] }, { lines: [guest 9] }] }
+          - { title: The board, items: [{ lines: [rack 1, counter 1] }] }
+      - say: "The board is changed, and the old rack is cleared. Guest 17 did everything right, and the coat is gone."
+        lanes:
+          - { title: Counter 1, sub: cleared, items: [{ lines: [guest 1], state: gone }, { lines: [guest 9], state: gone }, { lines: [guest 17], state: bad }] }
+          - { title: Counter 4, sub: rack 1, items: [{ lines: [guest 1] }, { lines: [guest 9] }] }
+          - { title: The board, items: [{ lines: [rack 1, counter 4], state: hot }] }
+
+  - id: close-the-door
+    title: Copy, close, copy the rest, switch
+    code: |
+      done = copy(old_rack, new_rack)
+      old_rack.close()
+      copy(old_rack, new_rack, start=done)
+      board[1] = new_rack
+      old_rack.clear()
+    steps:
+      - say: "Carry the coats over with the door open. Guest 17 comes in during that time, and that's fine."
+        lit: ["done = copy"]
+        lanes:
+          - { title: Counter 1, sub: door open, items: [{ lines: [guest 1] }, { lines: [guest 9] }, { lines: [guest 17], state: risk }] }
+          - { title: Counter 4, items: [{ lines: [guest 1], state: hot }, { lines: [guest 9], state: hot }] }
+          - { title: The board, items: [{ lines: [rack 1, counter 1] }] }
+      - say: "Now close the door. Guest 25 is asked to wait a moment. From here on, nothing new can appear on the old rack."
+        lit: ["old_rack.close()"]
+        lanes:
+          - { title: Counter 1, sub: "closed, \"one moment, please\"", items: [{ lines: [guest 1] }, { lines: [guest 9] }, { lines: [guest 17], state: risk }] }
+          - { title: Counter 4, items: [{ lines: [guest 1] }, { lines: [guest 9] }] }
+          - { title: The board, items: [{ lines: [rack 1, counter 1] }] }
+      - say: "Carry over what came in meanwhile. It's a single coat, so this is quick."
+        lit: ["start=done"]
+        lanes:
+          - { title: Counter 1, sub: closed, items: [{ lines: [guest 1] }, { lines: [guest 9] }, { lines: [guest 17] }] }
+          - { title: Counter 4, items: [{ lines: [guest 1] }, { lines: [guest 9] }, { lines: [guest 17], state: hot }] }
+          - { title: The board, items: [{ lines: [rack 1, counter 1] }] }
+      - say: "Change the board and clear the old rack. Guest 25 tries again, reads the board, and is served at counter 4."
+        lit: ["board[1] = new_rack", "old_rack.clear()"]
+        lanes:
+          - { title: Counter 1, sub: cleared, items: [{ lines: [guest 1], state: gone }, { lines: [guest 9], state: gone }, { lines: [guest 17], state: gone }] }
+          - { title: Counter 4, items: [{ lines: [guest 1] }, { lines: [guest 9] }, { lines: [guest 17] }, { lines: [guest 25], state: good }] }
+          - { title: The board, items: [{ lines: [rack 1, counter 4], state: hot }] }
+
+bars:
+  - id: split-by-what
+    title: Share of tonight's new orders on the busiest of four machines
+    unit: "%"
+    rows:
+      - label: Split by date
+        parts: [{ text: "all of them are from today", size: 100 }]
+      - label: Split by city, if half of the customers live in Mumbai
+        parts: [{ text: "Mumbai", size: 50 }]
+      - label: Split by customer
+        parts: [{ text: " ", size: 28 }]
+    note: "A perfect split is 25%. Customers come close, but one very big customer makes its machine a bit busier."
+
+  - id: one-go-or-many
+    title: Longest time that a machine does nothing but copy
+    unit: ms
+    rows:
+      - label: The biggest part in one go, about 450 orders
+        parts: [{ text: "everybody waits", size: 182 }]
+      - label: The same part, 50 orders at a time
+        parts: [{ text: " ", size: 20 }]
+    note: "Storing one order takes 0.4 ms here. Between two batches, waiting customers get their turn."
