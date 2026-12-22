@@ -192,7 +192,24 @@ class Bits(_Strict):
         return [*self.bits, *self.lists, *self.numbers]
 
 
-Picture = Row | Nodes | Bars | Tries | Grid | Graph | Forest | Bits | Calls
+class Ring(_Strict):
+    """Named places on a circle, as in consistent hashing. `points` holds [position, name] pairs."""
+
+    kind: Literal["ring"]
+    points: str
+    size: int = Field(ge=10, le=1000)  # once round
+    at: str | None = None  # a position from which you go clockwise
+    pointers: list[str] = Field(default_factory=list)  # indexes into points
+    chosen: str | None = None  # a list of names already taken
+    lists: list[str] = Field(default_factory=list)
+    numbers: list[str] = Field(default_factory=list)
+
+    @property
+    def names(self) -> list[str]:
+        return [n for n in (self.points, self.at, *self.pointers, self.chosen, *self.lists, *self.numbers) if n]
+
+
+Picture = Row | Nodes | Bars | Tries | Grid | Graph | Forest | Bits | Ring | Calls
 
 
 class Option(_Strict):

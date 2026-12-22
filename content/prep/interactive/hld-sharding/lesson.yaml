@@ -1,0 +1,176 @@
+# Interactive version of the sharding guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-sharding
+minutes: 50
+skip: "Already know shard keys, logical shards and hot keys? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: pick-the-key
+    kind: settings
+    title: Split by what?
+    goal: Keep the most common questions in one database, and all databases equally busy.
+    settings:
+      controls:
+        - id: key
+          label: Orders are split by
+          options: [[city, "city"], [restaurant, "restaurant"], [time, "day"], [customer, "customer"]]
+          start: city
+        - id: place
+          label: Which database gets which part?
+          options: [[order, "in order: the first eighth, the second eighth and so on"], [mod, "a scrambled number (a hash) % 8"], [slots, "a hash into 1,024 slots, and a list that says where each slot is"]]
+          start: order
+        - id: kitchen
+          label: A restaurant's live orders come from
+          options: [[ask, "the orders, wherever they are"], [copy, "a second copy that is split by restaurant"]]
+          start: ask
+      predict:
+        question: "Split by day looks tidy: each day's orders are together. What happens at dinner?"
+        options:
+          - text: "All of today's orders go to one database"
+            correct: true
+            why: "Seven databases keep the past, and one does all the work."
+          - text: "The load is spread evenly, because every day has about as many orders"
+            why: "Over a year, yes. But tonight everybody writes to the same day."
+      goals:
+        - { result: busiest, atMost: 130, text: "at most 1.3 ×" }
+        - { result: mine, atMost: 1, text: "only 1" }
+        - { result: asked, atMost: 1, text: "only 1" }
+        - { result: moved, atMost: 15, text: "at most 15%" }
+      done: "The common questions stay in one database, and a ninth one is an ordinary working day."
+      field: "Why by customer, and not by city? And what about the restaurants?"
+      example: |
+        Customers look at their own orders more often than anyone asks anything else, and by customer they're all in one database. Placing an order also stays in one database, so it can still be one transaction. By city, Mumbai would fill one database with 30% of everything. The restaurants need the same orders split another way, so they get a second copy. It's about a second behind, and for a kitchen screen that's fine.
+
+  - id: find-the-database
+    kind: code
+    title: Find the database
+    goal: Add a database and move only the customers who have to move.
+    tasks:
+      - id: look-up
+        title: From the customer to the database
+        body: |
+          Finish `database_for(owners, customer)`:
+
+          1. `number_of(customer)` gives a big number. Make a slot of it, from 0 to the last slot.
+          2. Return the name of the database that has this slot.
+        hints:
+          - "`slot = number_of(customer) % len(owners)`"
+        tests: [test_the_list_decides, test_customers_are_spread_evenly]
+      - id: ninth
+        title: A new database
+        body: |
+          Finish `add_database(owners, new)`. It returns a new list in which the new database has its fair share of the slots. With 12 slots in three databases, the fourth gets 12 ÷ 4 = 3.
+
+          Take them **one by one, always from the database that has the most**. No slot moves between the old ones.
+        hints:
+          - "The fair share is `len(owners) // (len(old) + 1)`. Do the taking that many times."
+          - "`Counter(owners)` counts how many slots each one has, and `max(old, key=lambda name: has[name])` is the fullest."
+          - "`owners.index(fullest)` finds one of its slots. Write `new` there."
+        tests: [test_a_fair_share, test_only_to_the_new_one, test_most_customers_stay]
+      - id: order-number
+        title: An order number that knows its slot
+        body: |
+          Support has only the order number, and not the customer. So which database?
+
+          Put the slot **into the number**. There are 1,024 slots, 0 to 1,023. `make_order_id(number, slot)` makes one number out of both, and `slot_of(order_id)` gets the slot back. Later orders must have bigger numbers.
+        hints:
+          - "How would you put 7 and 42 into one number, so that you can read both? 7042 works, and that is 7 × 1000 + 42."
+          - "The same with 1,024: `number * 1024 + slot`. The slot is what's left over: `order_id % 1024`."
+        tests: [test_the_slot_comes_back, test_no_two_orders_are_the_same]
+    watch:
+      picture: { kind: row, row: owners, indexes: true, pointers: [slot], numbers: [fullest, share] }
+      cases:
+        - label: A fourth database
+          run: 'add_database(["A", "B", "C", "A", "B", "C", "A", "B", "C", "A", "B", "C"], "D")'
+          expect: [D, D, D, A, B, C, A, B, C, A, B, C]
+        - label: A third one
+          run: 'add_database(["A", "A", "A", "B", "B", "B"], "C")'
+          expect: [C, A, A, C, B, B]
+    words:
+      - { term: Shard key, meaning: "The column that decides where a row goes. Here it's the customer." }
+      - { term: Hash, meaning: "A function that turns a text into a scrambled number. The same text always gives the same number." }
+      - { term: Logical shard, meaning: "The real name of our slots: many small parts, and each database has a lot of them." }
+    after: |
+      Nobody recalculated where the customers belong. **A customer's slot never changes**, only the slot's place does. Many databases do exactly this for you, for example DynamoDB, or Vitess for MySQL.
+
+      Where is the list? Every server needs it and it has to be right, so it's in a small, very careful store such as etcd, and the servers keep a copy.
+
+      And don't use Python's own `hash()` for this. For texts it gives another number after each start of the program.
+
+  - id: the-chef
+    kind: settings
+    title: A fifth of India wants one dish
+    goal: Get one famous restaurant through the evening, and leave all others alone.
+    settings:
+      controls:
+        - id: parts
+          label: The orders of one restaurant are split into
+          options: [[1, "1 part, as before"], [2, "2 parts"], [4, "4 parts"], [8, "8 parts"], [16, "16 parts"]]
+          start: 1
+        - id: who
+          label: This is done for
+          options: [[all, "every restaurant, so it's the same everywhere"], [hot, "only the chef's restaurant, tonight"]]
+          start: all
+      goals:
+        - { result: busiest, atMost: 150, text: "at most 1.5 ×" }
+        - { result: normal, atMost: 1, text: "only 1" }
+        - { result: chef, atMost: 8, text: "at most 8" }
+      done: "You know who will be famous tonight, so only they get more counters."
+      field: "How do you know which restaurant to split? And what else could you do?"
+      example: |
+        For a planned event, marketing tells us weeks before. For surprises, I'd count orders for each key and get an alarm when one key has more than, say, 2% of the load. Before I split anything, I'd put the chef's menu into a cache, because most of the traffic only looks. And with slots I have one more way: give the chef's slot a database of its own for the evening.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "Our orders table grows by 11 TB a year, and one database can't hold it any more. How do you split it?"
+      minutes: 2
+      points:
+        - "I said what I'd try before: old orders out, a bigger machine."
+        - "I asked for the most common questions before I chose the key."
+        - "I named the key, and which questions stay in one database."
+        - "I said what gets harder, and what I do about it."
+        - "I explained how a new database comes in without moving everything."
+        - "I said what happens when one key gets very popular."
+        - "I said that a transaction should stay within one shard."
+      example: |
+        First I'd ask if we have to. Old orders can go to cheaper storage, and a bigger machine is the simplest fix. But 11 TB a year is too much for that.
+
+        Then I'd look at the questions. By far the most common one is a customer's own orders. So I split by customer. All of a customer's orders are in one database, and placing an order is still one transaction in one place.
+
+        I don't use "hash modulo number of databases", because then a new database moves almost everyone. I use 1,024 slots and a small list that says which database has which slot. A new database takes over a few whole slots. The order number has the slot in it, so support finds an order by its number.
+
+        What gets harder is the restaurant's screen, because its orders are now everywhere. For that I keep a second copy, split by restaurant, that's filled in the background and about a second behind.
+
+        And I'd watch for hot keys. If one restaurant gets a fifth of all orders, an even split doesn't help. I'd cache its menu, and split only this restaurant into eight parts for the evening.
+
+examples:
+  - id: lockers
+    title: Twelve children, and a new cupboard
+    picture: { kind: row, row: children, pointers: [i], numbers: [before, after, moved] }
+    code: |
+      def who_moves(children, cupboards):
+          moved = 0
+          for i in range(len(children)):
+              before = children[i] % cupboards
+              after = children[i] % (cupboards + 1)
+              if before != after:
+                  moved = moved + 1
+          return moved
+    run: "who_moves([20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], 4)"
+    says:
+      "before = children[i] % cupboards": "Four cupboards. Each child has a number, and what's left after dividing by 4 is the cupboard."
+      "after = children[i] % (cupboards + 1)": "Now there are five, and the same child divides by 5."
+      "moved = moved + 1": "Another cupboard. This child has to carry everything over."
+      "return moved": "**8 of 12** have to move, and for big numbers it's 4 of 5. The new cupboard needed only a few of them."
+    ask:
+      line: "after = children[i] % (cupboards + 1)"
+      when: "i == 4"
+      question: "20 to 23 could stay where they are. How does it go on for the others?"
+      options:
+        - text: "Most of them stay, too"
+          why: "The two remainders were the same only by luck. 24 is 0 for four cupboards, and 4 for five."
+        - text: "From here on, every one of them moves"
+          correct: true
+          why: "Dividing by 5 shifts everything. It takes until 40 before the two agree again."

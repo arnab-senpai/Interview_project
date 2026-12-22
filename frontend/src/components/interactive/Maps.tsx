@@ -1,5 +1,5 @@
 import { useId, useMemo } from "react";
-import type { BitsPicture, ForestPicture, GraphPicture, GridPicture, LineRecording, NodesPicture, TriesPicture, Value } from "../../api/interactive";
+import type { BitsPicture, ForestPicture, GraphPicture, GridPicture, LineRecording, NodesPicture, RingPicture, TriesPicture, Value } from "../../api/interactive";
 import { Heads, Node, R, width } from "./Pictures";
 import { text } from "./values";
 
@@ -388,6 +388,72 @@ export function BitsView({ picture, recording, at }: { picture: BitsPicture; rec
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+const RING = { r: 92, x: 190, y: 128 };
+
+export function RingView({ picture, recording, at }: { picture: RingPicture; recording: LineRecording; at: number }) {
+  const { vars } = recording.steps[at];
+  const all = vars[picture.points];
+  const points = (Array.isArray(all) ? all : []).flatMap((p) => (Array.isArray(p) && typeof p[0] === "number" ? [{ at: p[0], name: text(p[1]) }] : []));
+  const taken = picture.chosen ? vars[picture.chosen] : undefined;
+  const chosen = new Set(Array.isArray(taken) ? taken.map((t) => text(t)) : []);
+  const place = picture.at && typeof vars[picture.at] === "number" ? (vars[picture.at] as number) : null;
+  const angle = (v: number) => (2 * Math.PI * v) / picture.size;
+  const spot = (v: number, r: number) => ({ x: RING.x + r * Math.sin(angle(v)), y: RING.y - r * Math.cos(angle(v)) });
+  const names = (k: number) => picture.pointers.filter((n) => vars[n] === k);
+  const first = picture.pointers.map((n) => vars[n]).find((v): v is number => typeof v === "number" && v >= 0 && v < points.length);
+  const way = () => {
+    if (place === null || first === undefined) return null;
+    const turn = (points[first].at - place + picture.size) % picture.size;
+    if (turn === 0) return null;
+    const [a, b] = [spot(place, RING.r), spot(points[first].at, RING.r)];
+    return <path className="il-ring-way" d={`M${a.x} ${a.y} A${RING.r} ${RING.r} 0 ${turn * 2 > picture.size ? 1 : 0} 1 ${b.x} ${b.y}`} />;
+  };
+  const label = points.map((p) => `${p.name} at ${p.at}`).join(", ") + (place === null ? "" : `. You start at ${place}`);
+  return (
+    <div className="il-ring" tabIndex={0}>
+      <svg viewBox="0 0 380 256" role="img" aria-label={label}>
+        <circle className="il-ring-line" cx={RING.x} cy={RING.y} r={RING.r} />
+        {way()}
+        <text className="il-ring-hint" x={RING.x} y={RING.y - 3}>
+          clockwise
+        </text>
+        <text className="il-ring-hint" x={RING.x} y={RING.y + 14}>
+          0 to {picture.size}
+        </text>
+        {points.map((p, k) => {
+          const dot = spot(p.at, RING.r);
+          const word = spot(p.at, RING.r + 15 + 8 * Math.abs(Math.cos(angle(p.at)))); // words are wide, so they need more room above and below
+          const side = Math.sin(angle(p.at));
+          const here = names(k);
+          return (
+            <g key={k} data-now={here.length > 0} data-chosen={chosen.has(p.name)}>
+              <circle className="il-ring-dot" cx={dot.x} cy={dot.y} r={8} />
+              <text className="il-ring-name" x={word.x} y={word.y + 4} textAnchor={side > 0.25 ? "start" : side < -0.25 ? "end" : "middle"}>
+                {p.name}
+                <tspan className="il-ring-at"> {p.at}</tspan>
+                {here.length > 0 && <tspan className="il-ring-pointer"> {here.join(", ")}</tspan>}
+              </text>
+            </g>
+          );
+        })}
+        {place !== null && (
+          <g>
+            <rect className="il-ring-key" x={spot(place, RING.r).x - 6} y={spot(place, RING.r).y - 6} width={12} height={12} transform={`rotate(45 ${spot(place, RING.r).x} ${spot(place, RING.r).y})`} />
+            <text className="il-ring-start" x={spot(place, RING.r - 26).x} y={spot(place, RING.r - 26).y + 4}>
+              {place}
+            </text>
+          </g>
+        )}
+      </svg>
+      <div className="il-key">
+        {place !== null && <span data-tone="start">you start here</span>}
+        {picture.pointers.length > 0 && <span data-tone="now">looked at now</span>}
+        {picture.chosen && <span data-tone="good">taken</span>}
+      </div>
     </div>
   );
 }

@@ -1,0 +1,193 @@
+# Interactive version of the consistent hashing guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-consistent-hashing
+minutes: 45
+skip: "Already know the hash ring, virtual nodes and replicas on the ring? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: the-ring
+    kind: code
+    title: Servers on a ring
+    goal: Add a fifth cache server without emptying the other four.
+    tasks:
+      - id: clockwise
+        title: The first one clockwise
+        body: |
+          Finish `server_for(points, place)`: return the server of the first point whose position is **at `place` or after it**. If there's none before the end, it's the first point of the list.
+
+          Real rings have thousands of points, and this runs for every request. So don't read them one by one: the list is sorted.
+        hints:
+          - "It's the binary search that finds the first point that isn't smaller. `low` and `high` close in on it."
+          - "At the end `low` can be `len(points)`, when nobody comes any more. `low % len(points)` makes 0 of that."
+        tests: [test_the_next_one_clockwise, test_past_the_last_one, test_a_big_ring_is_quick]
+      - id: join
+        title: A new server, many places
+        body: |
+          Finish `add_server(points, server, copies)`. Return a **new** sorted list that also has `copies` points for this server.
+
+          `place_of(text)` gives a position for a text. Each point needs another text, or they'd all be in the same place.
+        hints:
+          - "`for n in range(copies): points.append([place_of(f\"{server} {n}\"), server])`"
+          - "Begin with `points = list(points)`, so the old list stays as it is. Return `sorted(points)`."
+        tests: [test_many_places_each, test_the_old_ring_stays, test_the_fifth_takes_only_its_share]
+    watch:
+      picture: { kind: ring, points: points, size: 360, at: place, pointers: [i] }
+      cases:
+        - label: From 150
+          run: 'server_for([[40, "A"], [130, "B"], [200, "C"], [310, "D"]], 150)'
+          expect: C
+        - label: Past the last one
+          run: 'server_for([[40, "A"], [130, "B"], [200, "C"], [310, "D"]], 330)'
+          expect: A
+    words:
+      - { term: Consistent hashing, meaning: "Placing keys so that a new or lost server moves only its own share of them." }
+      - { term: Virtual node, meaning: "One of the many places that a server has on the ring." }
+    after: |
+      From now on a fifth server takes over a fifth of the menus, and **nobody else loses anything**. If a server dies, its menus go to the next ones clockwise, and because it had many places, that's spread over all the others.
+
+      In Python you'd write `bisect_left(points, [place])` for the search. It's the same thing.
+
+      Last lesson's slots solve the same problem. Slots need a **list** that somebody looks after. On a ring, everyone who knows the servers' names can work it out alone. That's why caches like it.
+
+  - id: diwali-again
+    kind: settings
+    title: The same evening again
+    goal: Add the fifth server at 7:55, and let nobody notice.
+    settings:
+      controls:
+        - id: rule
+          label: Where is a menu?
+          options: [[mod, "hash % number of servers"], [ring, "the next server on the ring"]]
+          start: mod
+        - id: copies
+          label: Places on the ring for each server
+          options: [[1, "1"], [10, "10"], [200, "200"]]
+          start: 1
+        - id: hot
+          label: The chef's menu is on
+          options: [[1, "1 server, like all others"], [2, "2 servers"]]
+          start: 1
+      goals:
+        - { result: load, atMost: 80, text: "at most 8 ×" }
+        - { result: busiest, atMost: 140, text: "at most 1.4 ×" }
+      done: "Only the new server starts empty, and the famous menu has two homes."
+      field: "The chef changes a price at 8:30. What must happen now that the menu is on two servers?"
+      example: |
+        The copy has to be deleted on both servers. If one is forgotten, half of the customers see the old price until that copy expires. So I'd also give the copies a short life, a minute or so, and then a forgotten one can't do much harm. The price that counts is checked again anyway when someone orders.
+
+  - id: two-homes
+    kind: code
+    title: Three copies on three servers
+    goal: Use the ring to choose where the copies go.
+    tasks:
+      - id: different-servers
+        title: Never the same server twice
+        body: |
+          `homes(points, place, count)` should return the first `count` **different** servers clockwise. The code in the editor takes the next points, whoever they belong to.
+
+          And if there are fewer servers than `count`, return the ones there are. Don't go round and round forever.
+        hints:
+          - "Skip a server that's already in `found`."
+          - "Go round once at most: `for _ in range(len(points)):`, and stop early when `found` is full."
+        tests: [test_no_server_twice, test_it_ends_when_there_are_not_enough]
+      - id: one-is-down
+        title: "Change request: one server is down"
+        body: |
+          `down` holds the names of servers that don't answer at the moment. Skip them, too. The next server clockwise takes over.
+        hints:
+          - "`if server not in found and server not in down:`"
+        tests: [test_the_next_one_takes_over, test_all_are_down]
+    watch:
+      picture: { kind: ring, points: points, size: 360, at: place, pointers: [i], chosen: found }
+      cases:
+        - label: Two homes from 10
+          run: 'homes([[20, "A"], [70, "A"], [110, "B"], [180, "A"], [230, "C"], [300, "B"]], 10, 2)'
+          expect: [A, B]
+        - label: And if B is down?
+          run: 'homes([[20, "A"], [70, "A"], [110, "B"], [180, "A"], [230, "C"], [300, "B"]], 10, 2, ["B"])'
+          expect: [A, C]
+    words:
+      - { term: Replica, meaning: "One of the servers that have a copy of an entry." }
+    after: |
+      The ring says **which** three servers have an entry. How many of them must answer is another question, and you know it already: two and two, so that they always share one.
+
+      Real systems skip more than the same server. They also want the three to be in different buildings, so that one power cut can't take all of them.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "We added a cache server before the big sale. A minute later the database was on its knees. Why, and how do you prevent it?"
+      minutes: 2
+      points:
+        - "I explained why hash % N moves almost every key."
+        - "I described the ring, and how a key finds its server."
+        - "I said how much moves now, and where to."
+        - "I explained why each server has many places."
+        - "I said that a ring doesn't help with one very popular key."
+        - "I said what happens when a server dies."
+      example: |
+        You found a key's server with hash modulo the number of servers. When that number changes from four to five, about 80% of the keys belong to another server, and there they're missing. So almost everything went to the database at once.
+
+        I'd put the servers on a ring. Each server and each key gets a position by its hash, and a key belongs to the next server clockwise. A fifth server then takes over only the piece in front of it, so about a fifth of the keys, and all others stay where they are.
+
+        Each server gets one or two hundred places on the ring instead of one. That makes the pieces about equal. And if a server dies, its keys are spread over all the others, and not all given to one neighbour.
+
+        It doesn't help when one key is very popular, because that's still one server. I'd keep such a key on the next two servers and choose one at random.
+
+        And whatever the rule is, I wouldn't add a server five minutes before the sale. I'd do it in the morning, when a fifth of the misses hurts nobody.
+
+examples:
+  - id: petrol
+    title: The next petrol station
+    picture: { kind: ring, points: stations, size: 100, at: km, pointers: [i] }
+    code: |
+      def next_station(stations, km):
+          i = 0
+          while i < len(stations):
+              if stations[i][0] >= km:
+                  return stations[i][1]
+              i = i + 1
+          i = 0
+          return stations[i][1]
+    run: 'next_station([[10, "Anand"], [45, "Bharat"], [70, "City"]], 80)'
+    says:
+      "while i < len(stations)": "A ring road of 100 km. You join it at km 80 and drive clockwise."
+      "i = i + 1": "This station is behind you. On to the next one in the list."
+    ask:
+      line: "i = i + 1"
+      when: "i == 3"
+      question: "There's no station between km 80 and km 100. Where do you fill up?"
+      options:
+        - text: "At City, km 70. It's the nearest"
+          why: "It's behind you, and you only drive clockwise."
+        - text: "At Anand, km 10, after passing the start"
+          correct: true
+          why: "It's a ring. After 100 comes 0, and the first station in the list is next."
+  - id: judges
+    title: Two judges from different schools
+    picture: { kind: ring, points: table, size: 360, pointers: [i], chosen: judges }
+    code: |
+      def two_judges(table, i):
+          judges = []
+          while len(judges) < 2:
+              school = table[i][1]
+              if school not in judges:
+                  judges.append(school)
+              i = (i + 1) % len(table)
+          return judges
+    run: 'two_judges([[0, "Pune"], [60, "Goa"], [120, "Goa"], [180, "Delhi"], [240, "Pune"], [300, "Goa"]], 1)'
+    says:
+      "judges.append(school)": "A school that isn't chosen yet. Take this one."
+      "i = (i + 1) % len(table)": "On to the next chair, clockwise."
+      "return judges": "The second chair was Goa again, so it was skipped."
+    ask:
+      line: "judges.append(school)"
+      when: "len(judges) == 1"
+      question: "What would happen if everybody at the table were from Goa?"
+      options:
+        - text: "It would return only one judge"
+          why: "The loop ends only when there are two. Nobody tells it that it has already gone round."
+        - text: "It would go round and round forever"
+          correct: true
+          why: "A second school never comes. Your own code should stop after one round."

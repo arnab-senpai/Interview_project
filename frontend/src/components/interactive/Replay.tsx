@@ -4,7 +4,7 @@ import type { CallRecording, CallsPicture, LessonExample, LineRecording, LineSte
 import { renderInline } from "../../utils/markdown";
 import { LitCode } from "../build/LitCode";
 import { Choices } from "./Choices";
-import { BitsView, ForestView, GraphView, GridView, TrieView, TriesView } from "./Maps";
+import { BitsView, ForestView, GraphView, GridView, RingView, TrieView, TriesView } from "./Maps";
 import { BarsView, HeapView, NodesView } from "./Pictures";
 import { text } from "./values";
 
@@ -41,6 +41,8 @@ function Drawing({ picture, recording, at }: { picture: Exclude<LinePicture, Row
       return <ForestView picture={picture} recording={recording} at={at} />;
     case "bits":
       return <BitsView picture={picture} recording={recording} at={at} />;
+    case "ring":
+      return <RingView picture={picture} recording={recording} at={at} />;
   }
 }
 
