@@ -420,6 +420,15 @@ export const authStorage = {
 };
 
 export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+  return (await fetchChecked(url, init)).json() as Promise<T>;
+}
+
+export async function fetchBlob(url: string): Promise<Blob> {
+  return (await fetchChecked(url)).blob();
+}
+
+/** A request with the session's token. Throws the server's own message, and signs out on a 401. */
+async function fetchChecked(url: string, init?: RequestInit): Promise<Response> {
   const token = authStorage.getToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -448,7 +457,7 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> 
     }
     throw new Error(msg || `API ${res.status}`);
   }
-  return res.json() as Promise<T>;
+  return res;
 }
 
 export const api = {

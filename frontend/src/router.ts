@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState } from "react";
  *   /plan/mock/:id                 a mock interview
  *   /plan/stories                  the story bank for behavioural rounds
  *   /plan/machine/:id              a 90-minute machine coding build
+ *   /plan/repair/:id               a broken project to download and repair
  *   /plan/check/:id                a baseline or checkpoint on its own clock
  *   /learn                         the plan's HLD topics, layer by layer (shown under Library)
  *   /learn/:topicId[/:stepKey]     a chapter, optionally at one step
@@ -43,6 +44,7 @@ export type Route =
   | { name: "check"; id: string }
   | { name: "stories" }
   | { name: "machine"; id: string }
+  | { name: "repair"; id: string }
   | { name: "learn" }
   | { name: "chapter"; topicId: string; stepKey?: string }
   | { name: "review"; topicId?: string; all?: boolean }
@@ -70,6 +72,7 @@ export function parseRoute(pathname: string, search = ""): Route {
       if (a === "edit") return { name: "plan", edit: true };
       if (a === "mock" && b) return { name: "mock", id: b };
       if (a === "machine" && b) return { name: "machine", id: b };
+      if (a === "repair" && b) return { name: "repair", id: b };
       if (a === "stories") return { name: "stories" };
       if (a === "check" && b) return { name: "check", id: b };
       return { name: "plan" };
@@ -122,6 +125,8 @@ export function routeToPath(r: Route): string {
       return `/plan/mock/${enc(r.id)}`;
     case "machine":
       return `/plan/machine/${encodeURIComponent(r.id)}`;
+    case "repair":
+      return `/plan/repair/${enc(r.id)}`;
     case "stories":
       return "/plan/stories";
     case "check":
@@ -160,6 +165,7 @@ export function navKey(r: Route): NavKey {
     case "mistakes":
     case "mock":
     case "machine":
+    case "repair":
     case "stories":
     case "check":
     case "design":

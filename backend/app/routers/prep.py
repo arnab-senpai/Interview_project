@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
@@ -14,7 +14,7 @@ from backend.app.content.exercises import parse_exercises
 from backend.app.content.interactive import Lesson, get_interactive, scene_ids
 from backend.app.content.prep import Check, get_prep
 from backend.app.db.database import record_daily_activity, user_today
-from backend.app.services import checks, machine, pace, prep, shelf, stories
+from backend.app.services import checks, machine, pace, prep, repair, shelf, stories
 from backend.app.services.auth import require_user
 from backend.app.services.lesson_steps import StepIn, load_steps, save_step
 
@@ -714,6 +714,74 @@ def post_machine_result(run_id: str, payload: MachineResultIn, user: dict = Depe
 def finish_machine_run(run_id: str, payload: MachineFinishIn, user: dict = Depends(require_user)) -> dict:
     try:
         out = machine.finish(user["id"], run_id, payload.seconds)
+    except prep.DrillError as e:
+        _raise(e)
+        raise
+    record_daily_activity(user["id"], "plan")
+    return out
+
+
+def _project(project_id: str):
+    p = get_prep().repair.get(project_id)
+    if not p:
+        raise HTTPException(status_code=404, detail="Unknown project")
+    return p
+
+
+class RepairStopIn(BaseModel):
+    seconds: int = Field(ge=0, le=86400)
+
+
+class RepairFinishIn(BaseModel):
+    fixed: list[str] = Field(max_length=20)
+    broke_other: bool = Field(alias="brokeOther")
+    note: str = Field(default="", max_length=1000)
+
+
+@router.get("/repair")
+def list_repair(user: dict = Depends(require_user)) -> dict:
+    """The broken projects, with this learner's runs."""
+    return {"projects": [repair.overview(user["id"], p) for p in get_prep().repair.values()]}
+
+
+@router.get("/repair/{project_id}")
+def get_repair(project_id: str, user: dict = Depends(require_user)) -> dict:
+    return repair.overview(user["id"], _project(project_id))
+
+
+@router.get("/repair/{project_id}/download")
+def download_repair(project_id: str, user: dict = Depends(require_user)) -> Response:
+    return Response(_project(project_id).zip(), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{project_id}.zip"'})
+
+
+@router.post("/repair/{project_id}/runs", status_code=201)
+def post_repair_run(project_id: str, user: dict = Depends(require_user)) -> dict:
+    return repair.start(user["id"], _project(project_id))
+
+
+@router.get("/repair-runs/{run_id}")
+def get_repair_run(run_id: str, user: dict = Depends(require_user)) -> dict:
+    try:
+        return repair.get_run(user["id"], run_id)
+    except prep.DrillError as e:
+        _raise(e)
+        raise
+
+
+@router.post("/repair-runs/{run_id}/stop")
+def stop_repair_run(run_id: str, payload: RepairStopIn, user: dict = Depends(require_user)) -> dict:
+    try:
+        return repair.stop(user["id"], run_id, payload.seconds)
+    except prep.DrillError as e:
+        _raise(e)
+        raise
+
+
+@router.post("/repair-runs/{run_id}/finish")
+def finish_repair_run(run_id: str, payload: RepairFinishIn, user: dict = Depends(require_user)) -> dict:
+    try:
+        out = repair.finish(user["id"], run_id, payload.fixed, payload.broke_other, payload.note)
     except prep.DrillError as e:
         _raise(e)
         raise

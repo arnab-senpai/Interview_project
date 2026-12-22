@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .scenes import Scene, scene_ids_in
 from .exercises import check_exercises, parse_exercises
 from .machine import MachineBuild, check_build, load_builds
+from .repair import RepairProject, check_project, load_projects
 
 PREP_DIR = Path(__file__).resolve().parents[3] / "content" / "prep"
 
@@ -97,6 +98,7 @@ class Task(_Strict):
     mock_id: str | None = Field(default=None, alias="mockId")
     check_id: str | None = Field(default=None, alias="checkId")
     machine_id: str | None = Field(default=None, alias="machineId")
+    repair_id: str | None = Field(default=None, alias="repairId")
     # For a task with no page of its own: the screen where it is done.
     link: Literal["practice", "notes", "stories", "library-dsa", "library-lld"] | None = None
     language: Language | None = None
@@ -557,10 +559,13 @@ class PrepContent:
                  designs: dict[str, Design] | None = None, drills: DrillSet | None = None,
                  mocks: MockSet | None = None, days: DaySet | None = None,
                  scenes: dict[str, Scene] | None = None, mock_guides: dict[str, MockGuide] | None = None,
-                 stories: StorySet | None = None, machine: dict[str, MachineBuild] | None = None) -> None:
+                 stories: StorySet | None = None, machine: dict[str, MachineBuild] | None = None,
+                 repair: dict[str, RepairProject] | None = None) -> None:
         self.plan = plan
         self.machine = machine or {}
         self.machine_tasks = {t.machine_id: t.id for w in plan.weeks for t in w.tasks if t.machine_id}
+        self.repair = repair or {}
+        self.repair_tasks = {t.repair_id: t.id for w in plan.weeks for t in w.tasks if t.repair_id}
         self.stories = stories
         self.mock_guides = mock_guides or {}
         self.scenes = scenes or {}
@@ -626,7 +631,8 @@ class PrepContent:
                 "drillUpToWeek": t.drill_up_to_week if self.drills else None,
                 "mockId": t.mock_id if t.mock_id in self.mocks else None,
                 "checkId": t.check_id if t.check_id in self.checks else None,
-                "machineId": t.machine_id if t.machine_id in self.machine else None, "link": t.link,
+                "machineId": t.machine_id if t.machine_id in self.machine else None,
+                "repairId": t.repair_id if t.repair_id in self.repair else None, "link": t.link,
                 "language": t.language or self.plan.defaults.language, "javaReason": t.java_reason,
                 "short": t.id in self.condensed}
 
@@ -734,7 +740,7 @@ def load_prep(prep_dir: Path = PREP_DIR) -> PrepContent:
     if (prep_dir / "stories.yaml").exists():
         stories = StorySet.model_validate(yaml.safe_load((prep_dir / "stories.yaml").read_text(encoding="utf-8")))
     return PrepContent(plan, dsa, guides, designs, drills, mocks, days, scenes, mock_guides, stories,
-                       load_builds(prep_dir / "machine"))
+                       load_builds(prep_dir / "machine"), load_projects(prep_dir / "repair"))
 
 
 
@@ -901,12 +907,18 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
                 errors.append(f"task {t.id}: a check needs a checkId, so it has a page of its own")
             if t.machine_id and t.machine_id not in content.machine:
                 errors.append(f"task {t.id}: machineId {t.machine_id} has no folder in content/prep/machine")
+            if t.repair_id and t.repair_id not in content.repair:
+                errors.append(f"task {t.id}: repairId {t.repair_id} has no folder in content/prep/repair")
             if t.drill_up_to_week and t.kind != "drill":
                 errors.append(f"task {t.id}: only drill tasks may have drillUpToWeek")
     for bid, b in content.machine.items():
         errors += check_build(b)
         if bid in content.machine_tasks and content.tasks[content.machine_tasks[bid]][1].minutes < b.meta.minutes:
             errors.append(f"machine/{bid}: its task has fewer minutes than the build")
+    for rid, project in content.repair.items():
+        errors += check_project(project)
+        if rid in content.repair_tasks and content.tasks[content.repair_tasks[rid]][1].minutes < project.meta.minutes:
+            errors.append(f"repair/{rid}: its task has fewer minutes than the project")
     for cid, c in content.checks.items():
         if cid not in content.check_tasks:
             errors.append(f"check {cid}: no task in plan.yaml points to it")
@@ -937,7 +949,7 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
     for w in content.plan.weeks:
         for t in w.tasks:
             if not any((t.topic_id, t.guide_id, t.design_id, t.drill_up_to_week, t.mock_id, t.check_id, t.machine_id,
-                        t.link)):
+                        t.repair_id, t.link)):
                 errors.append(f"task {t.id}: nothing to open; give it a guideId, topicId, designId or link")
     errors += check_days(content)
     errors += check_shelf(content, topic_ids)

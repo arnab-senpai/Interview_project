@@ -384,10 +384,10 @@ weeks:
         tasks: [w9-assessment-3]
         problems: [best-time-to-buy-and-sell-stock-with-cooldown, coin-change-ii]
       - day: 4
-        title: "Food delivery"
+        title: "Repair a broken project"
         level: core
-        note: "The biggest LLD problem: three actors and an order lifecycle. Keep the scope small and say so out loud."
-        tasks: [w9-lld-food]
+        note: "Some companies now hand you an existing project with bugs, and an assistant. Read the short lesson, then repair Tiffin on your own computer. Food delivery, the biggest LLD problem, is in the Library if you want it."
+        tasks: [w9-repair-lesson, w9-repair-tiffin]
         problems: [target-sum]
       - day: 5
         catchUp: true

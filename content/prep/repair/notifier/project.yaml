@@ -1,0 +1,56 @@
+id: notifier
+title: "Notifier: a queue, retries and quiet hours"
+summary: "The service that sends reminders by SMS, email and push. Four tickets, and quiet hours that nobody finished."
+minutes: 75
+failing:
+  - test_each_channel_uses_its_own_provider
+  - test_a_provider_that_is_down_is_not_a_sent_message
+  - test_three_tries_and_no_more
+  - test_again_the_next_day
+  - test_a_push_at_night_waits_until_morning
+bugs:
+  - id: last-sender
+    title: "All three senders share the last provider"
+    file: notifier/channels.py
+    tests: [test_each_channel_uses_its_own_provider, test_only_sms_texts_are_cut]
+    cause: "The `lambda` is made in a loop and looks up `provider` and `longest` when it is called, not when it is made. By then the loop has ended, and both hold the values for push."
+    find: "Everything goes to push, and push is the last name in `CHANNELS`. When only the last item of a loop works, look for a function made inside that loop."
+    fix: "Make each sender in a function of its own, so that each has its own `provider` and `longest`."
+    trap: "Keeping `provider` with a default argument and forgetting `longest`. The ticket is closed, and long SMS texts still go out uncut."
+    ask: "In build_senders, which variables does the lambda read, and what values do they have when it is called?"
+  - id: always-sent
+    title: "A failed job is marked as sent"
+    file: notifier/worker.py
+    tests: [test_a_provider_that_is_down_is_not_a_sent_message, test_a_job_that_gives_up_has_failed, test_another_error_fails_without_a_second_try]
+    cause: "`job.status = \"SENT\"` stands after the `try` block, so it runs after every error too. It also overwrites the FAILED that `_try_later` has just set."
+    find: "The errors are stored on the job, so the worker did notice them. Follow one job through `_handle` line by line after an error."
+    fix: "Set SENT in the `else` of the `try`, which runs only when nothing went wrong. An error that is not `ProviderDown` sets FAILED."
+    trap: "Returning early for `ProviderDown` only. A wrong address is then still reported as sent."
+    ask: "List every path through _handle and the status the job has at the end of each."
+  - id: fourth-try
+    title: "The worker tries four times"
+    file: notifier/worker.py
+    tests: [test_three_tries_and_no_more, test_the_waits_double]
+    cause: "`_try_later` compares `tries` with the limit before it counts the try that has just failed. After the third failure `tries` is still 2."
+    find: "Write down `tries` after each failure: 0, 1, 2, 3. The check sees the number from before the failure."
+    fix: "Count the try first, then compare. The wait now needs `tries - 1`, so that the first one stays 1 minute."
+    trap: "Setting `MAX_TRIES` to 2. It gives three tries and leaves a constant that says something false. Moving the count without changing the wait is the other trap, because the waits become 2 and 4 minutes."
+    ask: "What is job.tries at the top of _try_later after the first, second and third failure?"
+  - id: once-ever
+    title: "Once a day became once ever"
+    file: notifier/service.py
+    tests: [test_again_the_next_day, test_a_new_day_starts_at_midnight]
+    cause: "The key that stops repeats holds the customer and the topic, and not the day."
+    find: "The comment on `remind` promises once a day. Look for the day in the key, and it is missing."
+    fix: "Add `now.date()` to the key."
+    trap: "Forgetting a key after 24 hours. A reminder at 23:50 would then block the one on the next morning."
+    ask: "What makes two calls to remind count as the same reminder?"
+  - id: quiet-hours
+    title: "Quiet hours do nothing"
+    file: notifier/quiet.py
+    tests: [test_a_push_at_night_waits_until_morning, test_quiet_hours_after_midnight, test_quiet_hours_within_one_day, test_the_edges_of_quiet_hours]
+    cause: "The function was left as a stub that returns the time it was given."
+    find: "`service.py` already calls it with the right values, so only this one function has to change."
+    fix: "Handle two shapes. When the start is before the end, quiet means between them. When it is after, quiet means after the start or before the end. The end is today if it is still to come, and tomorrow if not."
+    trap: "Always adding a day to the end. It works at 23:30 and makes a message from 03:00 wait for 28 hours."
+    ask: "Give me six test times for quiet hours 22:00 to 07:00, including both edges. Do not write the function."
