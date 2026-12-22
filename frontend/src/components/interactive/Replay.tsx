@@ -526,7 +526,8 @@ function CallsView({ picture, recording, at }: { picture: CallsPicture; recordin
           return (
             <li key={k} data-kind={e.kind} data-now={k === at} data-dir={self ? "self" : a < b ? "right" : "left"} data-edge={self && edge}>
               <span className="il-msg" style={self ? (edge ? { right: `${50 / names.length}%` } : { left: pct(a) }) : { left: pct(Math.min(a, b)), width: `${(Math.abs(a - b) / names.length) * 100}%` }}>
-                <em>{e.text || (e.kind === "return" ? "done" : "")}</em>
+                {/* The whole text stands below the picture. */}
+                <em>{(e.text.length > 40 ? `${e.text.slice(0, 37)}…` : e.text) || (e.kind === "return" ? "done" : "")}</em>
               </span>
             </li>
           );

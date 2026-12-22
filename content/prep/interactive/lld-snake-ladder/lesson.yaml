@@ -1,0 +1,151 @@
+# Interactive version of the snakes and ladders guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-snake-ladder
+minutes: 55
+skip: "Already designed a board game? Go straight to the last step, build the dice game without help, and come back only for what you missed."
+
+steps:
+  - id: one-player
+    kind: code
+    title: One player, one die
+    goal: Move over the board, and be able to test every single move.
+    tasks:
+      - id: jumps
+        title: Snakes and ladders are the same
+        body: |
+          `walk(board, rolls)` returns the square on which the player stands in the end. The code in the editor doesn't know any snakes or ladders.
+
+          `board` is a list. `board[4]` says where you **end up** if you land on 4. On a normal square, that's the square itself.
+        hints:
+          - "No `if` is needed. Whatever stands on the square is the new place: `at = board[at + roll]`."
+        tests: [test_ladder, test_snake, test_plain_square]
+      - id: finish
+        title: Exactly onto the last square
+        body: |
+          The last square has to be hit exactly. If the roll is too high, the player stays where they are and rolls again the next time. Whoever is on the last square is done, and the other rolls don't count any more.
+        hints:
+          - "`last = len(board) - 1`"
+          - "`if at + roll > last: continue`. If `at` is the last square, every roll is too high, so that's covered, too."
+        tests: [test_too_high, test_done]
+    watch:
+      picture: { kind: row, row: board, pointers: [at], indexes: true, numbers: [roll] }
+      cases:
+        - label: A ladder from 2 to 7, and a snake from 8 to 3
+          run: "walk([0, 1, 7, 3, 4, 5, 6, 7, 3, 9, 10], [2, 1, 6, 4, 1])"
+          expect: 10
+    after: |
+      A snake and a ladder differ only in the picture. In the code, both are "land here, end up there". Two classes `Snake` and `Ladder` would have the same content. Interviewers see that very often, and they like it when somebody **leaves it out**.
+
+  - id: whole-game
+    kind: code
+    title: A whole game
+    goal: Let several people play, without the game knowing who throws the die or who's watching.
+    tasks:
+      - id: turns
+        title: Taking turns
+        body: |
+          Finish `turn()`: the person whose turn it is rolls once with `self.roll()` and moves. Then it's the next one's turn. If somebody reaches the last square, they are `self.winner`.
+
+          `self.roll` is a function that returns a number. The tests decide what it rolls. `self.board.move(at, roll)` is ready, and does what you wrote in the last step.
+        hints:
+          - "`name = self.order[0]`, and at the end `self.order.append(self.order.pop(0))`."
+          - "`self.places[name] = self.board.move(self.places[name], roll)`"
+        tests: [test_turns, test_winner]
+      - id: watchers
+        title: Tell those who watch
+        body: |
+          A screen should show each move. But don't write any `print` into the game. Instead, call each function in `self.watchers` after each move: `watcher(name, roll, old, new)`.
+        hints:
+          - "Keep the old place in a variable before you move."
+        tests: [test_watchers]
+      - id: game-over
+        title: The game is over
+        body: |
+          If somebody calls `turn()` although there's a winner, raise a `ValueError`. And nobody rolls for it.
+        hints:
+          - "The very first line of `turn`."
+        tests: [test_game_over]
+    watch:
+      picture: { kind: calls, caller: table }
+      cases:
+        - label: Asha takes the ladder, and Ravi doesn't
+          run: |
+            rolls = iter([2, 1, 3])
+            game = Game(Board(10, {2: 7}), ["asha", "ravi"], lambda: next(rolls))
+            game.turn()
+            game.turn()
+            game.turn()
+    after: |
+      The die is a function from outside. In the real game it's `lambda: random.randint(1, 6)`, and in a test it rolls whatever you need: "two sixes, and then a one". This is the point where most people lose this interview. Their game works, and they can't test a single rule of it.
+
+      The screen is a function from outside, too. That's the **Observer** in its smallest form.
+
+  - id: house-rules
+    kind: code
+    title: House rules
+    goal: Allow different rules, without an if in every corner.
+    tasks:
+      - id: six-again
+        title: Six? Roll again
+        body: |
+          In many families, whoever rolls a six rolls again. If `self.rules.six_again` is `True`, one `turn()` goes on as long as sixes come. If it's `False`, everything stays as it was.
+
+          If somebody wins with a six, the game is over, and there's no more roll.
+        hints:
+          - "A loop: `while True:` roll, move, and `break` if it isn't a six, if the rule is off, or if somebody has won."
+        tests: [test_rule_off, test_six_again, test_win_with_a_six]
+      - id: three-sixes
+        title: Three sixes in a row
+        body: |
+          Three sixes in one turn are too many. If the third comes, the player goes back to where they stood **at the beginning of this turn**, and it's the next one's turn.
+
+          `self.rules.most_sixes` says how many are too many. With 0, this rule is off.
+        hints:
+          - "Before the loop: `start = self.places[name]` and `sixes = 0`."
+          - "Check it right after the roll, before you move."
+        tests: [test_third_six, test_two_sixes_are_fine, test_rule_for_two, test_no_limit]
+    after: |
+      The rules stand together in one small object. Whoever reads `Rules(six_again=True, most_sixes=3)` knows how it's played, and a test can try each combination.
+
+      When is that no longer enough? When a new rule isn't a yes or no, but **does something new**: "land on somebody, and they go back to the start". Then give the rule its own class with one method, `after_move(game, name)`. Say it in the interview, and don't build it before somebody asks.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: The same kind of problem in another place, without help.
+    minutes: 30
+    plan: "Before you code, say it in three or four sentences: what comes in from outside, what belongs to a turn and what to the whole game, and who decides if somebody goes on?"
+    after: |
+      **One good way to say it:** "Three things come in from outside: the die, the players' decisions and the watchers. A player is a name and a function that says 'go on' or 'stop'. The points of a turn are a local variable, because they're gone after a one. Only the points that are safe belong to the game. So `turn` is a loop with three ways out: a one, a stop, or enough points to win."
+
+      How each player decides is a **Strategy**. A careful one, a bold one, or a person at a keyboard: the game doesn't notice the difference. This way you could let two strategies play 10,000 games against each other, and find out which is better.
+
+examples:
+  - id: weather
+    title: A picnic, and the weather comes from outside
+    picture: { kind: calls, caller: test }
+    code: |
+      class Weather:
+          def __init__(self, *days):
+              self.days = list(days)
+
+          def today(self):
+              return self.days.pop(0)
+
+      class Picnic:
+          def __init__(self, weather):
+              self.weather = weather
+              self.basket = "packed"
+
+          def morning(self):
+              if self.weather.today() == "sun":
+                  self.basket = "empty"
+                  return "we go"
+              return "we wait"
+    run: |
+      picnic = Picnic(Weather("rain", "sun"))
+      picnic.morning()
+      picnic.morning()
+    says:
+      "return self.days.pop(0)": "The test has written down the weather for two days. It doesn't have to wait for rain."
+      "return \"we wait\"": "`Picnic` doesn't know that the weather is made up. It only asks."
+      "return \"we go\"": "So both cases can be tested in a moment: rain and sun."
