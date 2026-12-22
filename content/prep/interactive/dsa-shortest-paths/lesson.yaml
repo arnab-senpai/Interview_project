@@ -1,0 +1,200 @@
+# Interactive version of the shortest paths guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-shortest-paths
+minutes: 60
+skip: "Can you write Dijkstra, a search with at most k stops, and Kruskal from memory, and say when each one is wrong? Go straight to the last step, and come back only for what you missed."
+
+steps:
+  - id: nearest-first
+    kind: code
+    title: "Dijkstra: the nearest one next"
+    goal: Find the quickest way when the roads aren't equally long.
+    tasks:
+      - id: fastest
+        title: How long to each hub?
+        body: |
+          `roads` is a list of `[hub, hub, minutes]`, and every road goes both ways. Finish `fastest(roads, start)`. It returns the dict `time`, from each hub to the minutes that you need for it.
+
+          `heap` holds `(minutes, hub)`: everything that you could go to next.
+
+          1. Take the smallest entry out of the heap.
+          2. If the hub is in `time` already, you've found a quicker way before. Go on with the next entry.
+          3. If not, the time is **final**. Write it down, and put all its neighbours into the heap, with their minutes from the start.
+        hints:
+          - "`minutes, hub = heappop(heap)`, and then `if hub in time: continue`."
+          - "`time[hub] = minutes`, and `for other, more in near[hub]: heappush(heap, (minutes + more, other))`."
+        tests: [test_detour_is_quicker, test_not_reachable, test_big_city]
+      - id: which-way
+        title: Which way is it?
+        body: |
+          Write `fastest_way(roads, start, goal)`. It returns the list of hubs on the quickest way, from start to goal, or `[]` if there's none.
+
+          For that, each hub has to know **where you came from**.
+        hints:
+          - "Put a third thing into the heap: `(minutes, hub, before)`. When a hub becomes final, store `came_from[hub] = before`."
+          - "At the end, walk backwards from the goal: `while hub is not None: way.append(hub); hub = came_from[hub]`. Then return `way[::-1]`."
+        tests: [test_way, test_no_way]
+    watch:
+      picture: { kind: graph, edges: roads, at: hub, seen: time, values: time, lists: [heap], spots: { Andheri: [0, 1], Juhu: [1, 0], Bandra: [2, 0], Worli: [3, 1], A: [0, 0], B: [1, 0], C: [2, 0], D: [1, 1] } }
+      cases:
+        - { label: "Across Mumbai", run: 'fastest([["Andheri", "Juhu", 10], ["Juhu", "Bandra", 15], ["Bandra", "Worli", 10], ["Andheri", "Worli", 70]], "Andheri")', expect: { Andheri: 0, Juhu: 10, Bandra: 25, Worli: 35 } }
+        - { label: "Two ways to B", run: 'fastest([["A", "B", 9], ["A", "D", 2], ["D", "B", 3], ["B", "C", 1]], "A")', expect: { A: 0, D: 2, B: 5, C: 6 } }
+    words:
+      - { term: Weight, meaning: "The number on an edge: minutes, kilometres or rupees." }
+      - { term: Dijkstra's algorithm, meaning: "BFS with a heap in place of the queue. The nearest one that isn't finished comes next." }
+      - { term: Stale entry, meaning: "An old entry in the heap for a hub that already has a quicker time. You throw it away." }
+    after: |
+      Why is a time final as soon as it comes out of the heap? Everything else in there is **further away**. A detour over one of those can only be longer.
+
+      That's true only if no road has a negative number. With a road that gives you 30 minutes back, Dijkstra is wrong, and it doesn't even notice.
+
+      It takes O(E log E) for E roads. If all roads are equally long, take BFS.
+
+  - id: only-k-stops
+    kind: code
+    title: At most k stops
+    goal: Look for the cheapest way when the number of steps is limited.
+    tasks:
+      - id: rounds
+        title: One flight more each round
+        body: |
+          Finish `cheapest(flights, start, goal, stops)`. `flights` is a list of `[from, to, price]`, and they go in **one** direction only. With `stops` stops in between you may take `stops + 1` flights. If you can't get there, return -1.
+
+          `cost` has the cheapest price for each city that you've reached so far. In each round, everybody may take **one more** flight:
+
+          1. Begin with a copy of `cost`, and call it `new`.
+          2. For each flight whose start is in `cost`: is the price with it smaller than the one in `new`? Then write it into `new`.
+          3. At the end of the round, `new` becomes `cost`.
+        hints:
+          - "`for a, b, price in flights: if a in cost: total = cost[a] + price`"
+          - "`if b not in new or total < new[b]: new[b] = total`. Read from `cost`, and write into `new`."
+        tests: [test_more_stops_are_cheaper, test_not_two_flights_in_one_round, test_cannot_get_there]
+    watch:
+      picture: { kind: graph, edges: flights, directed: true, values: new, numbers: [round, total], spots: { Delhi: [0, 0], Pune: [1, 0], Goa: [2, 0], Kochi: [1, 1] } }
+      cases:
+        - { label: "No stop", run: 'cheapest([["Delhi", "Pune", 100], ["Pune", "Goa", 100], ["Goa", "Kochi", 100], ["Delhi", "Kochi", 700]], "Delhi", "Kochi", 0)', expect: 700 }
+        - { label: "Two stops", run: 'cheapest([["Delhi", "Pune", 100], ["Pune", "Goa", 100], ["Goa", "Kochi", 100], ["Delhi", "Kochi", 700]], "Delhi", "Kochi", 2)', expect: 300 }
+    words:
+      - { term: Bellman-Ford, meaning: "Go over all edges, again and again. After k rounds, you know the cheapest way with at most k edges." }
+    after: |
+      Why not Dijkstra? For Dijkstra, a city is finished as soon as it has its cheapest price. But here, a more expensive way with **fewer flights** may be the only one that still gets you to the goal.
+
+      The copy is the important part. Without it, a price from this round is used again in the same round, and that's two flights at once.
+
+      Bellman-Ford also works with negative numbers, if you do as many rounds as there are cities, minus one.
+
+  - id: connect-all
+    kind: code
+    title: Connect everybody
+    goal: Use as little cable as possible, so that everybody is connected.
+    tasks:
+      - id: kruskal
+        title: The cheapest net
+        body: |
+          `cables` is a list of `[hub, hub, price]`: what each possible cable would cost. The hubs are numbers from 0 to n - 1.
+
+          Finish `cheapest_net(n, cables)`. It returns the total price if all hubs are connected as cheaply as possible, or -1 if that can't be done.
+
+          Go through the cables from cheap to expensive. Take each one that connects two groups. `join(parent, a, b)` from the last lesson is ready: it returns False if both are in the same group already. Keep the ones you take in `chosen`.
+        hints:
+          - "`for a, b, price in sorted(cables, key=lambda cable: cable[2]):`"
+          - "`if join(parent, a, b):` put `[a, b]` into `chosen`, and add the price to `total`."
+          - "To connect n hubs, you need n - 1 cables. If `chosen` has fewer, return -1."
+        tests: [test_net, test_expensive_but_needed, test_not_possible, test_one_hub]
+    watch:
+      picture: { kind: graph, edges: cables, chosen: chosen, numbers: [price, total], spots: { "0": [0, 0], "1": [1, 0], "2": [2, 0], "3": [0, 1], "4": [1, 1] } }
+      cases:
+        - { label: "Five hubs", run: "cheapest_net(5, [[0, 1, 4], [0, 3, 2], [1, 3, 3], [1, 2, 6], [1, 4, 5], [2, 4, 1]])", expect: 11 }
+        - { label: "One is left out", run: "cheapest_net(4, [[0, 1, 1], [1, 3, 2], [0, 3, 1]])", expect: -1 }
+    words:
+      - { term: Minimum spanning tree, meaning: "The cheapest set of edges that connects everything. It never has a loop, because one cable in a loop would be for nothing." }
+      - { term: Kruskal's algorithm, meaning: "Sort the edges, and take each one that brings two groups together." }
+    after: |
+      Don't mix these two up:
+
+      - **Shortest paths:** from **one** place to the others, each as quick as possible.
+      - **Minimum spanning tree:** all places together, with as little cable as possible. The way from one to another may well be a detour.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A map with another rule, with no picture and no hints.
+    minutes: 25
+    plan: "Before you code, say it in two or three sentences: what's a node, what do you want to be small, and what does the number in the heap mean?"
+    after: |
+      **One good way to say it:** "It's Dijkstra, but the number in the heap isn't a sum. It's the biggest step on the way so far. If I go on to a neighbour, the new number is the larger one of that and the step to the neighbour. It can never get smaller on the way, so the first time I take a block out of the heap, its number is final."
+
+      That last sentence is the whole condition: **the number may not get smaller as you go on**. Whenever that's true, Dijkstra works, with sums, with a maximum, and with other rules, too.
+
+examples:
+  - id: fuses
+    title: Fire on long and short fuses
+    picture: { kind: graph, edges: fuses, at: spot, seen: burns, values: burns, lists: [burning], spots: { match: [0, 0], red: [1, 0], blue: [0, 1], rocket: [2, 0.5] } }
+    code: |
+      def light(fuses, first):
+          burns = {}
+          burning = [[0, first]]
+          while burning:
+              seconds, spot = min(burning)
+              burning.remove([seconds, spot])
+              if spot in burns:
+                  continue
+              burns[spot] = seconds
+              for a, b, length in fuses:
+                  if a == spot:
+                      burning.append([seconds + length, b])
+          return burns
+    run: 'light([["match", "red", 7], ["match", "blue", 2], ["blue", "red", 3], ["red", "rocket", 2], ["blue", "rocket", 9]], "match")'
+    says:
+      "seconds, spot = min(burning)": "Several fuses are burning. **What does the fire reach next?** The one with the fewest seconds."
+      "if spot in burns": "Has the fire been here before?"
+      "continue": "It has, by a shorter way. This fuse comes too late, and nothing happens."
+      "burns[spot] = seconds": "Fire! This time is final. Everything else that's still burning needs longer."
+      "burning.append([seconds + length, b])": "From here, the fire runs on. When will it arrive?"
+    ask:
+      line: "seconds, spot = min(burning)"
+      when: 'spot == "red" and seconds == 5'
+      question: "The direct fuse from the match to red is 7 long. Why is red reached after 5 seconds?"
+      options:
+        - { text: "Because the way over blue is shorter: 2 + 3.", correct: true, why: "The fire doesn't count how many fuses there are. It only counts the seconds." }
+        - { text: "Because blue was lit first, and the first way always wins.", why: "Not always. If the fuse from blue to red were 6 long, the direct one would win with 7 against 8." }
+
+  - id: night-trains
+    title: One night train each night
+    picture: { kind: graph, edges: trains, directed: true, seen: here, numbers: [night], spots: { Rome: [0, 0], Wien: [1, 0], Prag: [2, 0], Oslo: [1, 1] } }
+    code: |
+      def reachable(trains, first, nights):
+          here = [first]
+          for night in range(1, nights + 1):
+              tomorrow = here.copy()
+              for a, b in trains:
+                  if a in here and b not in tomorrow:
+                      tomorrow.append(b)
+              here = tomorrow
+          return here
+    run: 'reachable([["Rome", "Wien"], ["Wien", "Prag"], ["Prag", "Oslo"]], "Rome", 2)'
+    says:
+      "tomorrow = here.copy()": "Where can I be tomorrow? In any case, where I can be today."
+      "tomorrow.append(b)": "There's a train to it **tonight**, from a city where I can be today."
+      "here = tomorrow": "The night is over. Only now does the new list count. If it had counted at once, I'd have reached Oslo in a single night."
+
+  - id: village-paths
+    title: Paths in a village
+    picture: { kind: graph, edges: paths, chosen: built, seen: joined, numbers: [metres], spots: { well: [0, 0], school: [1, 0], shop: [2, 0], farm: [0, 1], mill: [2, 1] } }
+    code: |
+      def build(paths, first):
+          joined, built = [first], []
+          metres = 0
+          while True:
+              edge = [p for p in paths if (p[0] in joined) != (p[1] in joined)]
+              if not edge:
+                  return metres
+              a, b, length = min(edge, key=lambda p: p[2])
+              built.append([a, b])
+              joined.append(b if a in joined else a)
+              metres += length
+    run: 'build([["well", "school", 30], ["school", "shop", 20], ["well", "farm", 10], ["farm", "school", 25], ["farm", "mill", 60], ["shop", "mill", 40]], "well")'
+    says:
+      "edge = [p for p in paths if (p[0] in joined) != (p[1] in joined)]": "Which paths would bring in somebody **new**? One end is inside, and the other one is outside."
+      "built.append([a, b])": "The shortest of them is built."
+      "metres += length": "One more house is connected. No path was built between two that were connected already."
+      "return metres": "Everybody can get to everybody. The path from the well to the school was never needed."

@@ -1,0 +1,192 @@
+# Interactive version of the 2-D dynamic programming guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-dp-2d
+minutes: 60
+skip: "Can you fill the tables for a grid path, edit distance and 0/1 knapsack from memory? Go straight to the last step, and come back only for what you missed."
+
+steps:
+  - id: one-way-streets
+    kind: code
+    title: One-way streets
+    goal: Fill a table with one box for each block of a map.
+    tasks:
+      - id: least-delay
+        title: The way with the least waiting
+        body: |
+          All streets are one-way: a rider can only go right or down. `delay` has the minutes that each block costs. Finish `least_delay(delay)`: the smallest total from the top left to the bottom right, with both of them counted.
+
+          `best[r][c]` is the smallest total to get to this block. The rider came from **above** or from the **left**.
+        hints:
+          - "The first block costs only itself. In the first row there's no \"above\", and in the first column no \"left\"."
+          - "`up = best[r - 1][c] if r > 0 else INF` and `left = best[r][c - 1] if c > 0 else INF`."
+          - "`best[r][c] = delay[r][c] + (0 if r == c == 0 else min(up, left))`"
+        tests: [test_least, test_one_row_or_column, test_big_map]
+      - id: closed
+        title: "Change request: closed blocks"
+        body: |
+          "For the festival, some blocks are closed." In `delay`, a closed block is a `None`. Nobody can go through it. If there's no way at all, return -1.
+        hints:
+          - "A closed block gets INF. Then nobody comes through it, because every other way is smaller."
+          - "At the end: `return best[-1][-1] if best[-1][-1] < INF else -1`. The first block can be closed, too."
+        tests: [test_closed, test_no_way]
+    watch:
+      picture: { kind: grid, grid: best, at: [r, c], corner: delay, numbers: [up, left] }
+      cases:
+        - { label: "Nine blocks", run: "least_delay([[3, 1, 4], [6, 8, 1], [2, 5, 2]])", expect: 11 }
+        - { label: "Down is better", run: "least_delay([[1, 9, 1], [1, 1, 9], [9, 1, 1]])", expect: 5 }
+    words:
+      - { term: 2-D DP, meaning: "The small question depends on **two** things, here the row and the column. So the answers stand in a table." }
+      - { term: Order, meaning: "You may fill a box only when the boxes that it looks at are full. Here: from the top, and from left to right." }
+    after: |
+      The rule only looks at the row above and at the box to the left. So **one** row is enough, and you write over it as you go. Say that as an improvement when the table works.
+
+      Could the rider also go up and left? Then there's no order in which all boxes before are full. That's a case for Dijkstra.
+
+  - id: typos
+    kind: code
+    title: How many typos?
+    goal: Compare two texts, letter by letter.
+    tasks:
+      - id: edits
+        title: The fewest changes
+        body: |
+          Somebody types `idly` and means `idli`. Finish `edits(typed, dish)`: how many changes does it take at least? One change is: replace a letter, delete one, or insert one.
+
+          `best[r][c]` compares only the first `r` letters of `typed` with the first `c` letters of `dish`. Row 0 and column 0 are ready.
+
+          - Are the last two letters the same? Then they cost nothing: `best[r - 1][c - 1]`.
+          - If not, one change is needed. Take the smallest of the three neighbours: the one diagonally above, above, and to the left. Then add 1.
+        hints:
+          - "The last letters are `typed[r - 1]` and `dish[c - 1]`, because row 0 stands for \"no letter\"."
+          - "`best[r][c] = 1 + min(best[r - 1][c - 1], best[r - 1][c], best[r][c - 1])`"
+        tests: [test_one_letter, test_insert_and_delete, test_empty, test_long_texts]
+      - id: closest
+        title: What did they mean?
+        body: |
+          Write `closest(typed, menu)`: the dish that needs the fewest changes. If two are equally close, take the one that comes first on the menu.
+        hints:
+          - "`min(menu, key=...)` always returns the first of the smallest ones."
+        tests: [test_closest]
+    watch:
+      picture: { kind: grid, grid: best, at: [r, c], heads: [typed, dish] }
+      cases:
+        - { label: "idly and idli", run: 'edits("idly", "idli")', expect: 1 }
+        - { label: "naan and nan", run: 'edits("naan", "nan")', expect: 1 }
+    words:
+      - { term: Edit distance, meaning: "The fewest changes that make one text into another. Also called Levenshtein distance." }
+    after: |
+      What do the three neighbours mean?
+
+      - **Diagonally above:** replace the letter.
+      - **Above:** delete a letter from what was typed.
+      - **Left:** insert a letter.
+
+      The extra row and column for "no letter" save you all special cases at the edge. Do this whenever two texts are compared.
+
+  - id: the-bag
+    kind: code
+    title: What goes into the bag?
+    goal: Choose from many things when there's only so much room.
+    tasks:
+      - id: bag
+        title: The most valuable bag
+        body: |
+          A bag carries `room` kilos. `orders` is a list of `[kilos, rupees]`, and each order is there once. Finish `best_bag(orders, room)`: the largest value that fits.
+
+          `best[r][c]` is the most you can get from the first `r` orders with `c` kilos of room.
+
+          - Leave order `r` out: the box right above.
+          - Take it, if it fits: its value, plus what's possible with the **remaining** room, **one row above**.
+        hints:
+          - "`kilos, rupees = orders[r - 1]`"
+          - "`best[r][c] = best[r - 1][c]`, and then `if kilos <= c: best[r][c] = max(best[r][c], best[r - 1][c - kilos] + rupees)`."
+        tests: [test_bag, test_each_only_once, test_nothing_fits]
+      - id: one-row
+        title: One row is enough
+        body: |
+          Each row looks only at the one above. Write `best_bag_row(orders, room)` with a single list.
+
+          Be careful: go through the room **from large to small**. Otherwise you look at a box that has this order in it already, and take it twice.
+        hints:
+          - "`best = [0] * (room + 1)`, then for each order `for c in range(room, kilos - 1, -1):`."
+          - "`best[c] = max(best[c], best[c - kilos] + rupees)`"
+        tests: [test_one_row, test_one_row_is_small]
+    watch:
+      picture: { kind: grid, grid: best, at: [r, c], heads: [orders, columns], numbers: [kilos, rupees] }
+      cases:
+        - { label: "Room for 5 kilos", run: "best_bag([[3, 50], [2, 40], [4, 80]], 5)", expect: 90 }
+        - { label: "Room for 4 kilos", run: "best_bag([[1, 10], [3, 30], [4, 35]], 4)", expect: 40 }
+    words:
+      - { term: Knapsack, meaning: "The name for these problems: things with a weight and a value, and only so much room. \"0/1\" means that each thing is there once." }
+    after: |
+      The most valuable **per kilo** first: that sounds good, but it isn't always right. An order can't be cut in half, and then there may be some room left that nobody can use.
+
+      From large to small: each order once. From small to large: as often as you like. **One word in the loop**, and it's another problem. That's a favourite question in interviews.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A map with a question that doesn't look like a table at first.
+    minutes: 25
+    plan: "Before you code, say the four sentences: state, rule, start and order. What does a box have to know, so that the next one can use it?"
+    after: |
+      **One good way to say it:** "`best[r][c]` is the side of the largest square whose **bottom right corner** is this block. If the block isn't served, it's 0. If it is, I look at the box above, the one to the left and the one diagonally above. The smallest of them limits the square, so it's that one plus 1. The answer is the largest value in the table, times itself."
+
+      Why the smallest? A square with side 3 has to contain three squares with side 2: shifted up, shifted left, and shifted both ways. If one of them is smaller, there's a hole.
+
+examples:
+  - id: chess-walk
+    title: How many ways lead through the park?
+    picture: { kind: grid, grid: ways, at: [r, c] }
+    code: |
+      def walks(rows, cols):
+          ways = [[1] * cols for _ in range(rows)]
+          for r in range(1, rows):
+              for c in range(1, cols):
+                  ways[r][c] = ways[r - 1][c] + ways[r][c - 1]
+          return ways[-1][-1]
+    run: "walks(3, 4)"
+    says:
+      "ways = [[1] * cols for _ in range(rows)]": "Only right and down. Along the edge there's **one** way: always straight on."
+      "ways[r][c] = ways[r - 1][c] + ways[r][c - 1]": "You came from above or from the left. Both boxes are full already, so you just add them up."
+      "return ways[-1][-1]": "Ten ways, and none of them was walked."
+
+  - id: playlists
+    title: What do two playlists have in common?
+    picture: { kind: grid, grid: same, at: [r, c], heads: [mine, yours] }
+    code: |
+      def in_common(mine, yours):
+          same = [[0] * (len(yours) + 1) for _ in range(len(mine) + 1)]
+          for r in range(1, len(mine) + 1):
+              for c in range(1, len(yours) + 1):
+                  if mine[r - 1] == yours[c - 1]:
+                      same[r][c] = same[r - 1][c - 1] + 1
+                  else:
+                      same[r][c] = max(same[r - 1][c], same[r][c - 1])
+          return same[-1][-1]
+    run: 'in_common("ABCD", "BDC")'
+    says:
+      "same = [[0] * (len(yours) + 1) for _ in range(len(mine) + 1)]": "How many songs are in both lists **in the same order**? The first row and column stand for an empty list."
+      "same[r][c] = same[r - 1][c - 1] + 1": "The same song in both! That's one more than without this song in either list, so look **diagonally above**."
+      "same[r][c] = max(same[r - 1][c], same[r][c - 1])": "Not the same. Then one of the two songs is left out, whichever is better."
+      "return same[-1][-1]": "Two songs: B and then C, or B and then D."
+
+  - id: scales
+    title: Which weights can you put together?
+    picture: { kind: grid, grid: can, at: [r, c], heads: [stones, columns], numbers: [stone] }
+    code: |
+      def possible(stones, most):
+          columns = list(range(most + 1))
+          can = [[0] * (most + 1) for _ in range(len(stones) + 1)]
+          can[0][0] = 1
+          for r, stone in enumerate(stones, start=1):
+              for c in columns:
+                  can[r][c] = can[r - 1][c]
+                  if stone <= c and can[r - 1][c - stone]:
+                      can[r][c] = 1
+          return [c for c in columns if can[-1][c]]
+    run: "possible([1, 4, 2], 7)"
+    says:
+      "can[0][0] = 1": "Without any stone, you can only make 0."
+      "for r, stone in enumerate(stones, start=1)": "One more stone may be used. That's one row further down."
+      "can[r][c] = can[r - 1][c]": "What worked without this stone still works."
+      "can[r][c] = 1": "The new stone goes on the scales, and **the rest was possible without it**: that's why you look one row above."

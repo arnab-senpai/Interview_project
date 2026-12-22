@@ -9,6 +9,8 @@ export interface RowPicture {
   window: [string, string] | null;
   /** The second index is one past the window. */
   halfOpen: boolean;
+  /** Number the cells, and show the empty ones of a table that is still being filled. */
+  indexes: boolean;
   pointers: string[];
   counts: string | null;
   /** A list whose end is the top. */
@@ -60,6 +62,10 @@ export interface GridPicture {
   /** A set of cells, or a dict from a cell to a number. */
   seen: string | null;
   waiting: string | null;
+  /** What stands beside the rows and above the columns. */
+  heads: [string, string] | null;
+  /** A second grid, written small into the corners. */
+  corner: string | null;
   lists: string[];
   numbers: string[];
 }
@@ -73,6 +79,8 @@ export interface GraphPicture {
   at: string | null;
   seen: string | null;
   values: string | null;
+  /** A list of edges to draw thick. */
+  chosen: string | null;
   lists: string[];
   numbers: string[];
 }
@@ -86,13 +94,24 @@ export interface ForestPicture {
   numbers: string[];
 }
 
+/** Whole numbers as rows of switches. */
+export interface BitsPicture {
+  kind: "bits";
+  bits: string[];
+  width: number;
+  /** A name for each switch, from left to right. */
+  labels: string[];
+  lists: string[];
+  numbers: string[];
+}
+
 /** Objects side by side, with the calls between them. */
 export interface CallsPicture {
   kind: "calls";
   caller: string;
 }
 
-export type Picture = RowPicture | NodesPicture | BarsPicture | TriesPicture | GridPicture | GraphPicture | ForestPicture | CallsPicture;
+export type Picture = RowPicture | NodesPicture | BarsPicture | TriesPicture | GridPicture | GraphPicture | ForestPicture | BitsPicture | CallsPicture;
 
 export type Value = null | boolean | number | string | Value[] | { [key: string]: Value };
 

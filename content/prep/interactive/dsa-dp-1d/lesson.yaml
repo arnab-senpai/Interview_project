@@ -1,0 +1,195 @@
+# Interactive version of the 1-D dynamic programming guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-dp-1d
+minutes: 60
+skip: "Can you solve house robber, coin change and word break, and name state, rule, start and order for each? Go straight to the last step, and come back only for what you missed."
+
+steps:
+  - id: take-or-leave
+    kind: code
+    title: Take it or leave it
+    goal: Answer the small questions first, and build the big answer out of them.
+    tasks:
+      - id: best
+        title: The rider's best evening
+        body: |
+          `bonus` has the bonus for each time slot of an evening. After a slot, the rider needs a break, so **two slots in a row aren't allowed**. Finish `best_bonus(bonus)`: the largest possible total.
+
+          `best[i]` answers a smaller question: how much can you get from the first `i` slots? For slot `i` there are only two choices:
+
+          - Leave it: then it's the same as before, `best[i - 1]`.
+          - Take it: its bonus, plus the best from everything **up to two before**, `best[i - 2]`.
+        hints:
+          - "The list starts with `best = [0]`: from no slots at all you get 0. For the first slot, it's `bonus[0]`."
+          - "The first `i` slots end with `bonus[i - 1]`. So taking it gives `best[i - 2] + bonus[i - 1]`."
+          - "`leave = best[i - 1]`, then `take = bonus[i - 1] + (best[i - 2] if i >= 2 else 0)`, and `best.append(max(leave, take))`."
+        tests: [test_best, test_short_evenings, test_long_evening]
+      - id: circle
+        title: "Change request: round the clock"
+        body: |
+          "We're open all night now. So the last slot is right before the first one."
+
+          Write `best_circle(bonus)`: as before, but the first and the last slot can't both be taken.
+        hints:
+          - "Either you leave out the first one, or the last one. For both cases, you already have a function."
+          - "`max(best_bonus(bonus[1:]), best_bonus(bonus[:-1]))`. With only one slot, there's nothing before or after it."
+        tests: [test_circle]
+    watch:
+      picture: { kind: row, row: best, indexes: true, pointers: [i], lists: [bonus], numbers: [leave, take] }
+      cases:
+        - { label: "Six slots", run: "best_bonus([40, 90, 60, 30, 80, 20])", expect: 180 }
+        - { label: "One big one", run: "best_bonus([10, 100, 10])", expect: 100 }
+    words:
+      - { term: Dynamic programming, meaning: "Solve small questions once, write the answers down, and build the big answer out of them. DP for short." }
+      - { term: State, meaning: "What a small question depends on. Here it's only one number: how many slots there are so far." }
+      - { term: Recurrence, meaning: "The rule that makes an answer out of smaller answers. Here: the larger one of leaving and taking." }
+    after: |
+      Four sentences belong to every DP. Say them **before** you code:
+
+      1. **State:** `best[i]` is the most you can get from the first i slots.
+      2. **Rule:** the larger one of `best[i - 1]` and `best[i - 2] + bonus[i - 1]`.
+      3. **Start:** `best[0]` is 0.
+      4. **Order:** from small to large, and the answer is the last one.
+
+      The rule only looks back at two values. So two variables are enough, and you don't need the list. Say that at the end, when it works.
+
+  - id: fewest
+    kind: code
+    title: As few as possible
+    goal: Go through all possible last pieces.
+    tasks:
+      - id: vouchers
+        title: The fewest vouchers
+        body: |
+          There are vouchers for 10, 30 and 40 rupees, as many as you like. Finish `fewest(values, total)`: the smallest number of vouchers for **exactly** this total, or -1 if it can't be done.
+
+          `best[t]` is the answer for the amount `t`. What was the **last** voucher? If it was `value`, then the rest is `t - value`, and you know its answer already.
+        hints:
+          - "`best = [0]`: for nothing you need nothing. Then `for t in range(1, total + 1):`"
+          - "Begin each amount with `few = float(\"inf\")`. For each value that fits: `few = min(few, best[t - value] + 1)`. Then `best.append(few)`."
+          - "At the end: if `best[total]` is still infinite, return -1."
+        tests: [test_fewest, test_big_first_is_wrong, test_not_possible, test_large_total]
+      - id: which
+        title: Which ones are they?
+        body: |
+          Write `which_ones(values, total)`. It returns a list of the vouchers, for example `[30, 30]` for 60. If it can't be done, return `[]`. The order doesn't matter.
+        hints:
+          - "For each amount, also remember **the last voucher**: a second list, `last`."
+          - "Then go back: `while total > 0: picked.append(last[total]); total -= last[total]`."
+        tests: [test_which]
+    watch:
+      picture: { kind: row, row: best, indexes: true, pointers: [t], lists: [values], numbers: [value, few] }
+      cases:
+        - { label: "Total 6 with 1, 3 and 4", run: "fewest([1, 3, 4], 6)", expect: 2 }
+        - { label: "Total 7 with 2 and 4", run: "fewest([2, 4], 7)", expect: -1 }
+    after: |
+      "Always take the biggest one that fits" is a greedy rule. For 60 with 10, 30 and 40, it gives 40 + 10 + 10, which is three. But 30 + 30 is only two.
+
+      For Indian notes and coins, the greedy rule works. For any list of values, it doesn't. If you can't **prove** a greedy rule, use DP.
+
+      It takes O(total × number of values).
+
+  - id: cut-it
+    kind: code
+    title: Can it be cut?
+    goal: Use the same idea for a text.
+    tasks:
+      - id: can
+        title: Is it all dishes?
+        body: |
+          Somebody typed `paneertikkanaan`, without spaces. Finish `can_cut(text, menu)`: can the text be cut into dishes from the menu, with nothing left over?
+
+          `ok[end]` says whether the first `end` letters can be cut. That's true if there's a `start` before it with `ok[start]`, and `text[start:end]` is a dish.
+        hints:
+          - "`ok = [True]`: nothing at all can always be cut."
+          - "For each `end` from 1 to `len(text)`: `found = False`, then for each `start` in `range(end)`: `if ok[start] and text[start:end] in menu: found = True`. Then `ok.append(found)`."
+        tests: [test_can, test_dead_end, test_quick]
+      - id: how-many
+        title: In how many ways?
+        body: |
+          Write `count_cuts(text, menu)`: in how many ways can it be cut?
+
+          It's the same table with numbers in it. If several last pieces fit, their numbers are **added up**.
+        hints:
+          - "`ways = [1]`. For each `end`: the sum of `ways[start]` for all starts where the last piece is a dish."
+        tests: [test_count]
+    watch:
+      picture: { kind: row, row: ok, indexes: true, pointers: [end, start], lists: [menu] }
+      cases:
+        - { label: "dalroti", run: 'can_cut("dalroti", ["dal", "roti", "da"])', expect: true }
+        - { label: "dalrot", run: 'can_cut("dalrot", ["dal", "roti", "da"])', expect: false }
+    after: |
+      In the lesson about backtracking, you listed **all** ways. Here you only ask whether there's one, or how many there are. So you don't have to walk through each of them.
+
+      Forty times the letter `a`, with the dishes `a` and `aa`: that's more than 165 million ways. Your table needs 41 numbers for it.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem, in which you have to find the state yourself.
+    minutes: 25
+    plan: "Before you code, say the four sentences: state, rule, start and order. Where in the table is the answer?"
+    after: |
+      **One good way to say it:** "`best[i]` is the longest climb that **ends** with day i. For that, I look at all earlier days with fewer orders, take the longest climb that ends there, and add one. If there's none, it's 1. The answer is the largest value in the table, and not the last one."
+
+      The word "ends" is the trick. "The longest climb in the first i days" isn't enough, because then you don't know which number it ended with, and whether day i may follow.
+
+      That's O(n²). There's also a way with binary search in O(n log n). Mention it, and write it only if you're asked.
+
+examples:
+  - id: stairs
+    title: In how many ways can you climb the stairs?
+    picture: { kind: row, row: ways, indexes: true, pointers: [i] }
+    code: |
+      def climb(stairs):
+          ways = [1, 1]
+          for i in range(2, stairs + 1):
+              ways.append(ways[i - 1] + ways[i - 2])
+          return ways[stairs]
+    run: "climb(6)"
+    says:
+      "ways = [1, 1]": "One or two stairs at a time. For 0 stairs there's one way: do nothing. For 1 stair, there's also one."
+      "ways.append(ways[i - 1] + ways[i - 2])": "**Where did the last jump come from?** From one stair below or from two below. Both answers are in the list already."
+      "return ways[stairs]": "The last box is the big question. Nobody had to walk up all 13 ways."
+    ask:
+      line: "ways.append(ways[i - 1] + ways[i - 2])"
+      when: "i == 4"
+      question: "There were 3 ways for three stairs. Now there are 5 for four stairs. Where does the 5 come from?"
+      options:
+        - { text: "3 ways end with a jump of one stair, and 2 end with a jump of two.", correct: true, why: "That's `ways[3] + ways[2]`. Every way has exactly one last jump, so nothing is counted twice." }
+        - { text: "For each new stair, there are two more ways.", why: "That's only by chance. For five stairs there are 8, and for six there are 13." }
+
+  - id: darts
+    title: As few darts as possible
+    picture: { kind: row, row: darts, indexes: true, pointers: [points], numbers: [from_5, from_3] }
+    code: |
+      def fewest_darts(goal):
+          darts = [0]
+          for points in range(1, goal + 1):
+              from_5 = darts[points - 5] if points >= 5 else 99
+              from_3 = darts[points - 3] if points >= 3 else 99
+              darts.append(1 + min(from_5, from_3))
+          return darts[goal]
+    run: "fewest_darts(11)"
+    says:
+      "from_5 = darts[points - 5] if points >= 5 else 99": "This board has only 5 and 3. If the last dart was a 5, how many were there before it?"
+      "from_3 = darts[points - 3] if points >= 3 else 99": "And if it was a 3? 99 or more stands for \"that can't be done\"."
+      "darts.append(1 + min(from_5, from_3))": "The better one of the two, **and the last dart**."
+      "return darts[goal]": "5 + 3 + 3. Three darts."
+
+  - id: frog
+    title: A frog on stones
+    picture: { kind: row, row: stones, indexes: true, pointers: [i], lists: [safe] }
+    code: |
+      def can_cross(stones):
+          safe = [True]
+          for i in range(1, len(stones)):
+              from_2 = i >= 2 and safe[i - 2]
+              from_3 = i >= 3 and safe[i - 3]
+              safe.append(stones[i] == "o" and (from_2 or from_3))
+          return safe[-1]
+    run: 'can_cross("oxoxoo")'
+    says:
+      "for i in range(1, len(stones))": "The frog jumps exactly 2 or 3 stones. An `x` is a loose stone."
+      "from_2 = i >= 2 and safe[i - 2]": "Could it have come from two stones back? Only if it was able to get **there**."
+      'safe.append(stones[i] == "o" and (from_2 or from_3))': "The stone holds, **and** there's a way to it. Both are needed."
+      "return safe[-1]": "From 0 over 2 to 5."

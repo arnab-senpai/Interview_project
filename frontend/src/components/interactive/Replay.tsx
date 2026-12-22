@@ -4,7 +4,7 @@ import type { CallRecording, CallsPicture, LessonExample, LineRecording, LineSte
 import { renderInline } from "../../utils/markdown";
 import { LitCode } from "../build/LitCode";
 import { Choices } from "./Choices";
-import { ForestView, GraphView, GridView, TrieView, TriesView } from "./Maps";
+import { BitsView, ForestView, GraphView, GridView, TrieView, TriesView } from "./Maps";
 import { BarsView, HeapView, NodesView } from "./Pictures";
 import { text } from "./values";
 
@@ -18,9 +18,10 @@ const namesIn = (p: LinePicture): string[] => {
   if (p.kind === "bars") return [...p.bars, ...(p.now ?? []), ...p.lists, ...p.numbers, ...some([p.at])];
   const state = [...p.lists, ...p.numbers];
   if (p.kind === "tries") return [p.path, ...some([p.found]), ...state];
-  if (p.kind === "grid") return [p.grid, ...(p.at ?? []), ...some([p.seen, p.waiting]), ...state];
-  if (p.kind === "graph") return [p.edges, ...some([p.at, p.seen, p.values]), ...state];
+  if (p.kind === "grid") return [p.grid, ...(p.at ?? []), ...some([p.seen, p.waiting, p.corner]), ...state];
+  if (p.kind === "graph") return [p.edges, ...some([p.at, p.seen, p.values, p.chosen]), ...state];
   if (p.kind === "forest") return [p.parent, ...p.pointers, ...state];
+  if (p.kind === "bits") return [...p.bits, ...state];
   return [...p.pointers, ...state];
 };
 
@@ -38,6 +39,8 @@ function Drawing({ picture, recording, at }: { picture: Exclude<LinePicture, Row
       return <GraphView picture={picture} recording={recording} at={at} />;
     case "forest":
       return <ForestView picture={picture} recording={recording} at={at} />;
+    case "bits":
+      return <BitsView picture={picture} recording={recording} at={at} />;
   }
 }
 
@@ -186,6 +189,22 @@ function LineFact({ picture, recording, at, source }: { picture: LinePicture; re
       {parts.map((name, k) => {
         const now = vars[name];
         const was = before[name];
+        if (picture.kind === "grid" && name === picture.grid && Array.isArray(now) && Array.isArray(was)) {
+          // The box that was written, and not the whole table again.
+          const boxes = now.flatMap((row, r) => (Array.isArray(row) ? row.flatMap((v, c) => (text((was[r] as Value[] | undefined)?.[c]) !== text(v) ? [[r, c, v] as const] : [])) : []));
+          if (boxes.length === 1) {
+            const [r, c, v] = boxes[0];
+            return (
+              <span key={name}>
+                {k > 0 && " "}
+                <code>
+                  {name}[{r}][{c}]
+                </code>{" "}
+                is now <b>{text(v)}</b>.
+              </span>
+            );
+          }
+        }
         const keys = isDict(now) ? [...new Set([...Object.keys(isDict(was) ? was : {}), ...Object.keys(now)])].filter((x) => (isDict(was) ? was[x] : undefined) !== now[x]) : null;
         return (
           <span key={name}>
@@ -358,6 +377,7 @@ function RowView({ picture, recording, at }: { picture: RowPicture; recording: L
     if (cell.offsetLeft + cell.offsetWidth > el.scrollLeft + el.clientWidth || cell.offsetLeft < el.scrollLeft) el.scrollTo({ left: cell.offsetLeft - el.clientWidth / 2 });
   }, [last]);
 
+  const longest = useMemo(() => Math.max(0, ...recording.steps.map((s) => { const v = s.vars[picture.row]; return Array.isArray(v) || typeof v === "string" ? v.length : 0; })), [recording, picture.row]);
   const row = vars[picture.row];
   if (missing.length || !(Array.isArray(row) || typeof row === "string")) {
     return (
@@ -384,12 +404,23 @@ function RowView({ picture, recording, at }: { picture: RowPicture; recording: L
         <ol>
           {cells.map((c, k) => (
             <li key={k} data-in={inside(k)} data-first={inside(k) && k === left} data-last={inside(k) && k === end} data-at={!picture.window && marks.some((m) => vars[m] === k)}>
+              {picture.indexes && <span className="il-index">{k}</span>}
               <span className="il-slot">
                 <span className="il-cell">{text(c)}</span>
               </span>
               {marks.length > 0 && under(k)}
             </li>
           ))}
+          {picture.indexes &&
+            Array.from({ length: longest - cells.length }, (_, n) => cells.length + n).map((k) => (
+              <li key={k} data-empty data-at={marks.some((m) => vars[m] === k)}>
+                <span className="il-index">{k}</span>
+                <span className="il-slot">
+                  <span className="il-cell">&nbsp;</span>
+                </span>
+                {marks.length > 0 && under(k)}
+              </li>
+            ))}
           {/* An index may stand one past the last cell. */}
           {picture.halfOpen && (
             <li className="il-past" aria-hidden>

@@ -1,0 +1,1 @@
+VEG, JAIN, SPICY, NUTS = 8, 4, 2, 1
