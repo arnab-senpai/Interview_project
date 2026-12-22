@@ -1,0 +1,201 @@
+# Interactive version of the LRU cache guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-lru-cache
+minutes: 60
+skip: "Can you write an LRU cache with a dict and a doubly linked list from memory? Go straight to the last step and try it, and come back only for what you missed."
+
+steps:
+  - id: the-rule
+    kind: code
+    title: Who has to go?
+    goal: Understand the rule with the simplest code that works.
+    tasks:
+      - id: count-paid
+        title: How often do you pay?
+        body: |
+          The camera service costs money for each photo it reads. Your desk has room for the answers of `size` photos.
+
+          Finish `paid_reads(photos, size)`: how many reads do you have to pay for? `desk` is a list, with the oldest at the front.
+
+          1. The photo is on the desk: you don't pay. But it was used just now, so it moves **to the end**.
+          2. It isn't: you pay, and it goes to the end.
+          3. Now there are more than `size` on the desk: the one at the **front** goes.
+        hints:
+          - "On the desk: `desk.remove(photo)`. Not on the desk: `paid += 1`. In both cases, `desk.append(photo)`."
+          - "At the end of the round: `if len(desk) > size: desk.pop(0)`."
+        tests: [test_paid, test_used_again_counts, test_room_for_one, test_nothing]
+    watch:
+      picture: { kind: row, row: photos, pointers: [i], lists: [desk], numbers: [paid] }
+      cases:
+        - { label: "Room for 2", run: 'paid_reads(["A", "B", "A", "C", "A", "B"], 2)', expect: 4 }
+        - { label: "Room for 3", run: 'paid_reads(["A", "B", "A", "C", "A", "B"], 3)', expect: 3 }
+    words:
+      - { term: Cache, meaning: "A small, quick store for answers that you'd otherwise have to fetch again." }
+      - { term: LRU, meaning: "Least recently used. When the cache is full, the entry goes that nobody has used for the longest time." }
+      - { term: Evict, meaning: "To throw an entry out, because there's no more room." }
+    after: |
+      The rule is short: **what you touch becomes the newest, and the oldest goes**.
+
+      The code is right, but `desk.remove` searches the whole list, and `pop(0)` moves everything up. With 10,000 photos on the desk, each read is 10,000 small steps. In an interview, write this first. Then say what is slow about it.
+
+  - id: two-moves
+    kind: code
+    title: Two quick moves
+    goal: Take something out of the middle without searching or pushing.
+    tasks:
+      - id: take-out
+        title: Take one out
+        body: |
+          Now each entry is a node that knows **both** neighbours: `node.prev` and `node.next`. At the two ends there are two fixed nodes, `front` and `back`. So every real node always has two neighbours.
+
+          Finish `take_out(node)`: the two neighbours should point to each other.
+        hints:
+          - "The one before gets a new `next`: `node.prev.next = node.next`."
+          - "And the one after gets a new `prev`: `node.next.prev = node.prev`."
+        tests: [test_take_from_the_middle, test_take_the_only_one]
+      - id: put-first
+        title: Put one at the front
+        body: |
+          Finish `put_first(front, node)`: the node goes right behind `front`. **Four** arrows have to be set.
+        hints:
+          - "First the node's own arrows: `node.prev = front` and `node.next = front.next`. Nothing gets lost that way."
+          - "Then the two others: `front.next.prev = node`, and last `front.next = node`."
+        tests: [test_put_into_an_empty_list, test_put_before_others, test_move_to_the_front]
+    watch:
+      picture: { kind: nodes, shape: list, value: key, links: [next, prev], pointers: [node] }
+      cases:
+        - { label: "Take B out", run: 'keys(removed(row("A", "B", "C"), "B"))', expect: [A, C] }
+        - { label: "Put D first", run: 'keys(added(row("A", "B"), "D"))', expect: [D, A, B] }
+    words:
+      - { term: Doubly linked list, meaning: "A chain in which each node knows the one after it and also the one before it." }
+      - { term: Sentinel, meaning: "A fixed node at the end of the chain that holds no data. With it, you never have to ask whether a neighbour exists." }
+    after: |
+      Two arrows to take out, four to put in. It's **always** that many, whether there are 3 nodes or 3 million.
+
+      Only one question is left: how do you get to the node without walking along the chain?
+
+  - id: both-together
+    kind: code
+    title: A dict that points into the chain
+    goal: Put the two together, so that get and put are both O(1).
+    tasks:
+      - id: get
+        title: get
+        body: |
+          `self.map` is a dict from each key **to its node**. The newest node is right behind `front`, and the oldest is right before `back`.
+
+          Finish `get(key)`: return -1 if the key isn't there. If it is, move its node to the front and return its `value`.
+
+          `take_out` and `put_first` from the last step are ready to use.
+        hints:
+          - "`node = self.map[key]` gets you the node at once. Then `take_out(node)` and `put_first(self.front, node)`."
+        tests: [test_get_missing, test_get_moves_to_the_front]
+      - id: put
+        title: put
+        body: |
+          Finish `put(key, value)`:
+
+          1. The key is there: change the value and move the node to the front. **Nobody has to go.**
+          2. It's new: make a `Node(key, value)`, put it at the front and into the dict.
+          3. Now there are too many: the node before `back` goes, from the chain **and** from the dict.
+        hints:
+          - "For an old key: `self.map[key].value = value`, then `self.get(key)` moves it for you. Then `return`."
+          - "The oldest is `last = self.back.prev`. After `take_out(last)` comes `del self.map[last.key]`. That's why the node knows its key."
+        tests: [test_evicts_the_oldest, test_update_evicts_nobody, test_room_for_one, test_against_the_slow_one]
+    watch:
+      picture: { kind: nodes, shape: list, value: key, links: [next, prev], pointers: [node, last] }
+      cases:
+        - { label: "Room for 2: put A, put B, get A, put C", run: 'play(LRUCache(2), "put A", "put B", "get A", "put C")', expect: [C, A] }
+        - { label: "Room for 2: put A twice", run: 'play(LRUCache(2), "put A", "put B", "put A")', expect: [A, B] }
+    after: |
+      Each one alone can't do it. The dict finds things at once, but it doesn't know the order. The chain knows the order, but it can't find anything. **Together** they can do both, and that's the whole trick.
+
+      In Python, `OrderedDict` already has it: `move_to_end(key)` and `popitem(last=False)`. Say that first in an interview, and then offer to build it by hand.
+
+      And if many threads use the cache? Then `get` needs the lock, too. It looks like reading, but it changes the order.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: The whole cache from an empty page, the way an interviewer asks for it.
+    minutes: 30
+    plan: "Before you code, say it in three sentences: what does the dict do, what does the chain do, and what are the steps when it's full?"
+    checks:
+      - "class RecentCache"
+    after: |
+      **One good way to say it:** "I use a dict from the key to a node, and a doubly linked list in the order of use. Get finds the node in the dict and moves it to the front. Put does the same, or adds a new node, and if there are too many, the node before the back goes. Both are O(1). `peek` only looks into the dict, and `forget` is the same two steps as an eviction."
+
+      How did the last test find a slow version? It counts how often two keys are compared. A `list.remove` compares its way through the list, and a dict goes almost straight to the right key. With `OrderedDict`, your cache passes as well, and that's fair.
+
+examples:
+  - id: bedside
+    title: The books on a bedside table
+    picture: { kind: row, row: nights, pointers: [i], stack: pile }
+    code: |
+      def pile_after(nights):
+          pile = []
+          for i, book in enumerate(nights):
+              if book in pile:
+                  pile.remove(book)
+              pile.append(book)
+          return pile[0]
+    run: 'pile_after(["Emma", "Dune", "Emma", "Kim", "Emma"])'
+    says:
+      "for i, book in enumerate(nights)": "Which book did you read each night?"
+      "pile.remove(book)": "It's in the pile already. **Pull it out**, wherever it is."
+      "pile.append(book)": "After reading, it lies on top. So the pile sorts itself by when you last read a book."
+      "return pile[0]": "At the bottom is the book that you haven't touched for the longest time. If the table is full, that one goes."
+
+  - id: queue-leaves
+    title: Somebody leaves the queue
+    picture: { kind: nodes, shape: list, value: name, links: [behind, ahead], pointers: [person, a, b] }
+    code: |
+      class Person:
+          def __init__(self, name):
+              self.name = name
+              self.ahead = None
+              self.behind = None
+
+      def line_up(names):
+          people = [Person(name) for name in names]
+          for one, two in zip(people, people[1:]):
+              one.behind = two
+              two.ahead = one
+          return people
+
+      def leave(person):
+          a = person.ahead
+          b = person.behind
+          a.behind = b
+          b.ahead = a
+          return a.name + " stands before " + b.name
+    run: 'leave(line_up(["Asha", "Ravi", "Meera", "Tom"])[1])'
+    says:
+      "a = person.ahead": "Ravi knows who stands before them..."
+      "b = person.behind": "...and who stands behind them. So nobody has to count along the queue."
+      "a.behind = b": "Asha now has Meera behind them."
+      "b.ahead = a": "And Meera has Asha ahead. **Two arrows, and the gap is closed.** Ravi still remembers the old neighbours, but nobody points to Ravi any more."
+
+  - id: name-tags
+    title: Straight to the right wagon
+    picture: { kind: nodes, shape: list, value: name, links: [next, prev], pointers: [wagon] }
+    code: |
+      class Wagon:
+          def __init__(self, name):
+              self.name = name
+              self.next = None
+              self.prev = None
+
+      def couple(names):
+          train = [Wagon(name) for name in names]
+          for one, two in zip(train, train[1:]):
+              one.next = two
+              two.prev = one
+          return {wagon.name: wagon for wagon in train}
+
+      def neighbours(list_of_wagons, name):
+          wagon = list_of_wagons[name]
+          return [wagon.prev.name, wagon.next.name]
+    run: 'neighbours(couple(["engine", "post", "beds", "food", "end"]), "beds")'
+    says:
+      "wagon = list_of_wagons[name]": "**No walking along the train.** The guard has a list with every wagon, and the list says exactly where it is."
+      "return [wagon.prev.name, wagon.next.name]": "And from there, the neighbours are one step away in both directions."
