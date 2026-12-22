@@ -11,10 +11,12 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from backend.app.content.exercises import parse_exercises
+from backend.app.content.interactive import Lesson, get_interactive, scene_ids
 from backend.app.content.prep import get_prep
 from backend.app.db.database import record_daily_activity, user_today
 from backend.app.services import pace, prep, shelf
 from backend.app.services.auth import require_user
+from backend.app.services.lesson_steps import StepIn, load_steps, save_step
 
 JUDGE_HARNESS = Path(__file__).resolve().parents[1] / "content" / "judge_harness.py"
 
@@ -255,9 +257,34 @@ def get_guide(guide_id: str, user: dict = Depends(require_user)) -> dict:
         raise HTTPException(status_code=404, detail="Unknown guide")
     scenes = get_prep().scenes
     out = {**g.json(), "scenes": {sid: scenes[sid].json() for sid in g.scene_ids if sid in scenes}}
+    if guide_id in get_interactive():
+        out["interactive"] = True
     if g.meta.read:
         out["readOn"] = shelf.read_on(user["id"], guide_id)
     return out
+
+
+@router.get("/interactive/{guide_id}")
+def get_interactive_lesson(guide_id: str, user: dict = Depends(require_user)) -> dict:
+    """The guide's interactive lesson, the scenes it places, and the learner's work in it."""
+    lesson = _interactive(guide_id)
+    scenes, key = get_prep().scenes, f"lesson:{guide_id}"
+    return {"lesson": lesson.json(), "scenes": {sid: scenes[sid].json() for sid in scene_ids(lesson)},
+            "progress": load_steps(user["id"], key).get(key, {})}
+
+
+@router.put("/interactive/{guide_id}/steps/{step_id}")
+def put_interactive_step(guide_id: str, step_id: str, payload: StepIn, user: dict = Depends(require_user)) -> dict:
+    if step_id not in {s.id for s in _interactive(guide_id).steps}:
+        raise HTTPException(status_code=404, detail="No such step")
+    return {"step": save_step(user["id"], f"lesson:{guide_id}", step_id, payload, "plan")}
+
+
+def _interactive(guide_id: str) -> Lesson:
+    lesson = get_interactive().get(guide_id)
+    if not lesson:
+        raise HTTPException(status_code=404, detail="This guide has no interactive lesson")
+    return lesson
 
 
 class ShelfReadIn(BaseModel):

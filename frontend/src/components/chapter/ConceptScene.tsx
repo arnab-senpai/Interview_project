@@ -57,8 +57,10 @@ export const ConceptScene: React.FC<{ spec: SceneSpec }> = ({ spec }) => {
   useLayoutEffect(() => {
     const el = boxRef.current;
     if (!el) return;
-    setWidth(el.clientWidth);
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    // Zero while hidden, such as behind the Lesson switch on a phone: keep the last real width.
+    const measure = () => el.clientWidth > 0 && setWidth(el.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);

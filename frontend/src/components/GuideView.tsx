@@ -17,6 +17,7 @@ import { ExerciseProvider } from "./exercise/ExerciseContext";
 
 const CodeBlock = lazy(() => import("./CodeBlock"));
 const ConceptScene = lazy(() => import("./chapter/ConceptScene"));
+const InteractiveLesson = lazy(() => import("./interactive/InteractiveLesson"));
 
 interface GuideViewProps {
   guideId: string;
@@ -32,7 +33,8 @@ const KIND_LABEL: Record<PrepGuide["kind"], string> = {
   reading: "Reading",
 };
 
-type Layer = "learn" | "notes";
+/** "interactive" only exists on the guides that have an interactive lesson, and is where those open. */
+type Layer = "interactive" | "learn" | "notes";
 
 /**
  * A beginner lesson ends with an "## Interview notes" section, the short revision layer. Splits the body into
@@ -242,14 +244,17 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
   // A figure chip picked in the text shows its section's figures until the reader moves to another section.
   const [focusSection, setFocusSection] = useState<number | null>(null);
   const paneRef = useRef<HTMLDivElement | null>(null);
-  const [layer, setLayer] = useState<Layer>("learn");
+  const [pickedLayer, setPickedLayer] = useState<Layer | null>(null);
 
   useEffect(() => {
-    setLayer(safeStorage.getItem(`systemcraft-guide-layer:${guideId}`) === "notes" ? "notes" : "learn");
+    const l = safeStorage.getItem(`systemcraft-guide-layer:${guideId}`);
+    setPickedLayer(l === "notes" || l === "learn" || l === "interactive" ? l : null);
   }, [guideId]);
+  const interactive = !!guide?.interactive && (pickedLayer ?? "interactive") === "interactive";
+  const layer = pickedLayer === "notes" ? "notes" : "learn"; // the text layer
 
   const pickLayer = (l: Layer) => {
-    setLayer(l);
+    setPickedLayer(l);
     safeStorage.setItem(`systemcraft-guide-layer:${guideId}`, l);
     setActive(0);
     scrollRef.current?.scrollTo({ top: 0 });
@@ -382,9 +387,9 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
   }, [sections, wide, xwide, pinFigures, problems.length]);
 
   useEffect(() => {
-    if (!guide) return;
+    if (!guide || interactive) return;
     saveLastRead({ guideId: guide.id, title: guide.title, section: sections[active] ?? "", index: active, count: sections.length });
-  }, [guide, sections, active]);
+  }, [guide, interactive, sections, active]);
 
   const jump = (i: number) => {
     document.getElementById(headingId(sections[i]))?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -407,6 +412,27 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
 
   if (error) return <div className="learn-home"><p className="prep-error">{error}</p></div>;
   if (!guide) return <div className="learn-home"><div className="learn-loading">Loading…</div></div>;
+
+  if (interactive) {
+    return (
+      <Suspense fallback={<div className="learn-home"><div className="learn-loading">Loading…</div></div>}>
+        <InteractiveLesson
+          guideId={guide.id}
+          title={guide.title}
+          onBack={onBack}
+          onText={pickLayer}
+          finale={
+            problems.length > 0 && (
+              <section className="build-card">
+                <h3>Keep going on LeetCode</h3>
+                <ApplyList problems={problems} tags={tags} onLogged={() => loadProblems(guide)} />
+              </section>
+            )
+          }
+        />
+      </Suspense>
+    );
+  }
 
   /** A ```scene fence names a scene the guide API sent along; an unknown id shows nothing rather than code. */
   const renderScene = (id: string, key?: string) => {
@@ -544,6 +570,11 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
       {layers && (
         <>
           <div className="guide-layers" role="group" aria-label="Which layer to read">
+            {guide.interactive && (
+              <button className="guide-layer-btn" aria-pressed={false} onClick={() => pickLayer("interactive")}>
+                Do it, step by step
+              </button>
+            )}
             <button className="guide-layer-btn" aria-pressed={layer === "learn"} onClick={() => pickLayer("learn")}>
               Learn it
             </button>

@@ -1,0 +1,191 @@
+# Interactive version of the sliding window guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: dsa-sliding-window
+minutes: 45
+skip: "Already know sliding windows? Go straight to the last step, solve it without help, and come back only for what you missed."
+
+steps:
+  - id: grow-and-shrink
+    kind: code
+    title: Grow and shrink
+    goal: Find the longest run in one pass, instead of trying every start and every end.
+    tasks:
+      - id: take-it-in
+        title: Take the next pickup in
+        body: |
+          The loop already moves `right` along the pickups. Under it:
+
+          1. Add the pickup `r` to `in_bag`.
+          2. At the end of the loop, record the longest run so far in `best`.
+
+          This works for every list that has at most two restaurants. The next task handles the rest.
+        hints:
+          - "`in_bag` is a `Counter`, so `in_bag[r] += 1` works even the first time."
+          - "The run goes from `left` to `right`, so its length is `right - left + 1`."
+        tests: [test_two_restaurants_all_fit, test_no_pickups]
+      - id: pull-the-tail
+        title: Pull the tail in
+        body: |
+          Between those two lines, add a `while` loop. While the bag holds **more than two** restaurants, take the pickup at `left` out of `in_bag` and move `left` forward.
+
+          When a restaurant's count reaches 0, delete it. `len(in_bag)` counts every key, even one whose count is 0.
+        hints:
+          - "The condition is `while len(in_bag) > 2:`."
+          - "Inside: `out = pickups[left]`, then `in_bag[out] -= 1`, then `left += 1`."
+          - "Delete with `if in_bag[out] == 0: del in_bag[out]`, before the loop checks the length again."
+        tests: [test_the_riders_list, test_one_step_is_not_enough, test_a_whole_day_is_fast]
+    watch:
+      picture: { kind: row, row: pickups, window: [left, right], counts: in_bag, numbers: [best] }
+      cases:
+        - label: The rider's list
+          run: 'longest_run(["Anand", "Bawarchi", "Anand", "Chutneys", "Chutneys", "Anand", "Chutneys", "Bawarchi"])'
+          expect: 5
+        - label: Only two restaurants
+          run: 'longest_run(["Anand", "Bawarchi", "Bawarchi", "Anand"])'
+          expect: 4
+        - label: The tail has to move three times
+          run: 'longest_run(["Anand", "Anand", "Anand", "Bawarchi", "Chutneys"])'
+          expect: 4
+      rule:
+        var: best
+        valid: "len(set(pickups[left:right + 1])) <= 2"
+        say: "`best` was updated here, while the run still held three restaurants. That run doesn't fit in the bag."
+    words:
+      - { term: Window, meaning: "A run of neighbours, from `left` to `right`, that moves along the list." }
+      - { term: Invalid, meaning: "The window breaks the rule. Here: more than two restaurants." }
+    after: |
+      Look at what you did not do: you never went back. `left` and `right` only move forward, so each pickup enters once and leaves once. That is **O(n)**, although there is a loop inside a loop. Interviewers ask about that inner `while`, so have the sentence ready.
+
+  - id: new-rule
+    kind: code
+    title: Same window, new rule
+    goal: Change the rule and see how much of the loop stays the same.
+    tasks:
+      - id: no-repeats
+        title: The longest stretch without a repeat
+        body: |
+          Finish `longest_no_repeat(banners)`: the length of the longest run in which **no restaurant appears twice**.
+
+          Start from the three moves: take one in, shrink while the rule is broken, record.
+        hints:
+          - "What breaks the rule now? Only the banner you just took in can be a repeat: `in_view[b] > 1`."
+          - "Shrink while that is true. You don't need to delete zero counts this time. Why not?"
+        tests: [test_a_repeat_after_three, test_repeat_from_before_the_window, test_all_different, test_no_banners, test_long_list_is_fast]
+    watch:
+      picture: { kind: row, row: banners, window: [left, right], counts: in_view, numbers: [best] }
+      cases:
+        - label: "A B C A D"
+          run: 'longest_no_repeat(["Anand", "Bawarchi", "Chutneys", "Anand", "Dakshin"])'
+          expect: 4
+        - label: "A B B A"
+          run: 'longest_no_repeat(["Anand", "Bawarchi", "Bawarchi", "Anand"])'
+          expect: 2
+      rule:
+        var: best
+        valid: "len(set(banners[left:right + 1])) == right - left + 1"
+        say: "`best` was updated here, while a restaurant was in the stretch twice."
+    after: |
+      Only two things changed: what the window remembers, and the test in the `while`. That is the pattern to look for in any new problem: **what does the window remember, and what breaks it?**
+
+      This is LeetCode's "Longest Substring Without Repeating Characters". There is a shortcut that remembers each item's last position and jumps `left` straight there. It is the same O(n), so the version you wrote is a fine interview answer.
+
+  - id: shortest
+    kind: code
+    title: Shortest instead of longest
+    goal: Turn the loop around to find the shortest run that is enough.
+    tasks:
+      - id: fewest-minutes
+        title: The fewest minutes to reach a target
+        body: |
+          `per_minute` lists the orders placed in each minute. Finish `fewest_minutes(per_minute, target)`: the length of the shortest run whose orders add up to **at least** `target`, or 0 if no run does.
+        hints:
+          - "Keep a running `total`. Add `per_minute[right]` each time round."
+          - "While `total >= target`, the window is enough. Record its length, then take `per_minute[left]` out and move `left`."
+          - "`best` starts at infinity, so turn that into 0 at the end: `return 0 if best == float(\"inf\") else best`."
+        tests: [test_two_minutes, test_one_big_minute, test_never, test_whole_evening, test_long_evening]
+    watch:
+      picture: { kind: row, row: per_minute, window: [left, right], numbers: [total, best] }
+      cases:
+        - label: At least 7 orders
+          run: "fewest_minutes([2, 3, 1, 2, 4, 3], 7)"
+          expect: 2
+        - label: Never enough
+          run: "fewest_minutes([1, 1, 1, 1], 11)"
+          expect: 0
+      rule:
+        var: best
+        valid: "sum(per_minute[left:right + 1]) >= target"
+        say: "`best` was updated here, while the run was still below the target."
+    after: |
+      Longest and shortest are the same loop with the record in a different place:
+
+      - **Longest:** shrink while the window is broken, then record **after** the inner loop.
+      - **Shortest:** shrink while the window is still enough, and record **inside** it.
+
+      One warning: this needs numbers that are never negative. With negative numbers, taking one more in can make the total smaller, and the window no longer knows which way to move.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new problem with no picture and no hints, as in an interview.
+    minutes: 15
+    plan: "Before you code, say it in one or two sentences: what does the window remember, what breaks it, and when do you record?"
+    after: |
+      **One good way to say it:** "The window remembers how many late days it holds. More than `k` late days breaks it, so I move the left edge until it is allowed again. I want the longest, so I record after shrinking. Each day enters once and leaves once, so it's O(n) time and O(1) space."
+
+      Try one more tomorrow without looking at this page. Permutation in String uses a window of fixed size, and Minimum Window Substring is the hard version of the "shortest" loop.
+
+examples:
+  - id: calm-minutes
+    title: The longest stretch the kitchen can handle
+    picture: { kind: row, row: orders, window: [left, right], numbers: [total, best] }
+    code: |
+      def longest_calm(orders, most):
+          total = left = best = 0
+          for right, n in enumerate(orders):
+              total += n
+              while total > most:
+                  total -= orders[left]
+                  left += 1
+              best = max(best, right - left + 1)
+          return best
+    run: "longest_calm([2, 3, 1, 5, 1, 1, 2], 8)"
+    says:
+      "total += n": "**Take one in.** The head moves, and its orders join the total."
+      "while total > most": "**Is the rule broken?** More than 8 orders is too many."
+      "total -= orders[left]": "**Shrink.** The minute at the tail leaves the total."
+      "left += 1": "The tail moves forward one minute."
+      "best = max": "**Record.** This stretch is allowed, so it counts."
+    ask:
+      line: "while total > most"
+      when: "total > most and right == 3"
+      question: "The total is 11 and the limit is 8. How far must the tail move?"
+      options:
+        - text: "One minute"
+          why: "Not enough: taking out the 2 leaves 9, which is still more than 8. That is why the code says `while` and not `if`."
+        - text: "Two minutes"
+          correct: true
+          why: "Taking out the 2 leaves 9, and taking out the 3 leaves 6. Now it's allowed again."
+        - text: "Back to the start"
+          why: "The tail never moves back. A stretch that starts earlier would hold even more orders."
+
+  - id: first-both
+    title: The shortest run with both a dosa and an idli
+    picture: { kind: row, row: dishes, window: [left, right], counts: seen, numbers: [best] }
+    code: |
+      def shortest_with_both(dishes):
+          seen = {"dosa": 0, "idli": 0, "vada": 0}
+          left, best = 0, 99
+          for right, d in enumerate(dishes):
+              seen[d] += 1
+              while seen["dosa"] and seen["idli"]:
+                  best = min(best, right - left + 1)
+                  seen[dishes[left]] -= 1
+                  left += 1
+          return best
+    run: 'shortest_with_both(["dosa", "vada", "vada", "idli", "vada", "dosa"])'
+    says:
+      "seen[d] += 1": "**Take one in.**"
+      'while seen["dosa"]': "**Is it enough?** It has to hold both a dosa and an idli."
+      "best = min": "**Record while it's enough**, before anything leaves."
+      "seen[dishes[left]] -= 1": "**Shrink**, to see if a shorter run is enough too."
+      "left += 1": "The tail moves forward."

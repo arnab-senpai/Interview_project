@@ -1,0 +1,293 @@
+"""Interactive lessons: a second way through a guide, with a small task after each idea (a three-lesson pilot).
+
+One folder per guide in content/prep/interactive/<guide id>/:
+
+    lesson.yaml            the steps: tasks, pictures, settings and questions
+    <step>.md              the step's text; ```replay, ```scene and ```task blocks place the rest
+    <step>.start.py        what the editor opens with          (code and solo steps)
+    <step>.answer.py       one good answer
+    <step>.tests.py        test_* functions, run by judge_harness
+    <step>.model.py        run(**settings) -> list of results   (settings steps)
+    <step>.kit.py          optional code the learner's code can use
+
+A step is one of:
+
+    code      a lesson beside an editor, one task per idea, and a replay of the learner's own run
+    solo      one problem with no pictures and no hints, against the clock
+    bucket    a token bucket to press buttons on
+    settings  choices whose cost shows in numbers; the server works out every combination once
+    speak     a spoken or written answer, then a checklist to mark it with
+
+The lesson's own examples are recorded here with the same recorder (replay.py) that runs in the browser on the
+learner's code. tests/test_interactive.py runs every answer, example and setting.
+"""
+
+from __future__ import annotations
+
+import itertools
+import re
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic.alias_generators import to_camel
+
+from . import judge_harness
+from .build import ID, Task, Word
+
+INTERACTIVE_DIR = Path(__file__).resolve().parents[3] / "content" / "prep" / "interactive"
+RECORDER = (Path(__file__).parent / "replay.py").read_text(encoding="utf-8")
+BLOCK = re.compile(r"^```(replay|scene|task)\n(\S+)\n```", re.M)
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, alias_generator=to_camel)
+
+
+class Row(_Strict):
+    """A row of cells with a window on it. Everything is named after a variable in the code."""
+
+    kind: Literal["row"]
+    row: str
+    window: tuple[str, str]
+    counts: str | None = None  # a dict to show as chips
+    numbers: list[str] = Field(default_factory=list)
+
+
+class Calls(_Strict):
+    """Objects side by side, with each method call between them."""
+
+    kind: Literal["calls"]
+    caller: str  # the name for whoever runs the script
+
+
+Picture = Row | Calls
+
+
+class Option(_Strict):
+    text: str
+    correct: bool = False
+    why: str
+
+
+class Question(_Strict):
+    question: str
+    options: list[Option] = Field(min_length=2, max_length=4)
+
+    @model_validator(mode="after")
+    def _one_right(self) -> "Question":
+        if sum(o.correct for o in self.options) != 1:
+            raise ValueError("a question needs exactly one correct option")
+        return self
+
+
+class Ask(Question):
+    """A question that waits at one step of a replay."""
+
+    line: str  # text in the line that has just run
+    when: str = "True"  # over the variables after that line
+
+
+class Example(_Strict):
+    """A recorded run of the lesson's own code, on a different problem from the task beside it."""
+
+    id: str = Field(pattern=ID)
+    title: str
+    code: str
+    run: str  # a call for a row, a script for calls
+    picture: Picture = Field(discriminator="kind")
+    says: dict[str, str] = Field(default_factory=dict)  # text in a line -> what that line is for
+    ask: Ask | None = None
+    ask_at: int | None = None  # worked out from ask
+    recording: dict[str, Any] = Field(default_factory=dict)  # worked out from code and run
+
+
+class Case(_Strict):
+    label: str
+    run: str
+    expect: Any = None  # what the call should return (row pictures)
+
+
+class Rule(_Strict):
+    """Finds the step where a run goes wrong: `var` changed while `valid` was false."""
+
+    var: str
+    valid: str
+    say: str
+
+
+class Watch(_Strict):
+    """How to replay the learner's own code."""
+
+    picture: Picture = Field(discriminator="kind")
+    cases: list[Case] = Field(min_length=1)
+    rule: Rule | None = None
+
+
+class Control(_Strict):
+    id: str = Field(pattern=r"^[a-z_]+$")
+    label: str
+    hint: str = ""
+    options: list[tuple[Any, str]] = Field(min_length=2, max_length=7)  # value, label
+    start: Any
+
+
+class Goal(_Strict):
+    result: str
+    at_most: float
+    text: str  # the same limit in words
+
+
+class Settings(_Strict):
+    controls: list[Control] = Field(min_length=1, max_length=4)
+    predict: Question | None = None
+    goals: list[Goal] = Field(default_factory=list)
+    done: str  # said when every goal is met
+    field: str  # the question to answer in words
+    example: str
+    results: dict[str, Any] = Field(default_factory=dict)  # every combination, worked out from the model
+
+
+class Speak(_Strict):
+    question: str
+    minutes: int = Field(ge=1, le=30)
+    points: list[str] = Field(min_length=3)
+    example: str
+
+
+class Step(_Strict):
+    id: str = Field(pattern=ID)
+    kind: Literal["code", "solo", "bucket", "settings", "speak"]
+    title: str
+    goal: str
+    text: str = ""  # <step>.md
+    tasks: list[Task] = Field(default_factory=list)
+    words: list[Word] = Field(default_factory=list)
+    checks: list[str] = Field(default_factory=list)
+    builds_on: str | None = None  # opens with the learner's code from this step, and notes which classes they edit
+    watch: Watch | None = None
+    after: str = ""
+    minutes: int | None = None  # solo: a fair time limit
+    plan: str = ""  # solo: what to say before coding
+    settings: Settings | None = None
+    speak: Speak | None = None
+    start: str = ""
+    answer: str = ""
+    tests: str = ""
+    kit: str = ""
+
+    @model_validator(mode="after")
+    def _has_its_parts(self) -> "Step":
+        need = {"code": self.tasks and self.after, "solo": self.minutes and self.plan, "settings": self.settings,
+                "speak": self.speak, "bucket": True}[self.kind]
+        if not need:
+            raise ValueError(f"step {self.id}: a {self.kind} step is missing a part")
+        return self
+
+    @property
+    def coded(self) -> bool:
+        return self.kind in ("code", "solo")
+
+
+class Lesson(_Strict):
+    guide: str
+    minutes: int = Field(ge=10, le=120)
+    skip: str  # the invitation for someone who knows the topic
+    steps: list[Step] = Field(min_length=2)
+    examples: list[Example] = Field(default_factory=list)
+
+    def json(self) -> dict:
+        return {**self.model_dump(by_alias=True, mode="json"), "recorder": RECORDER}
+
+
+def _record(ex: Example) -> None:
+    fn, args = ("record_lines", [ex.run]) if ex.picture.kind == "row" else ("record_calls", [ex.run])
+    out = judge_harness.call([RECORDER], ex.code, fn, args)
+    if out["error"] or out["value"]["error"]:
+        raise ValueError(f"example {ex.id} does not run: {out['error'] or out['value']['error']}")
+    ex.recording = out["value"]
+    lines = ex.code.splitlines()
+    for piece in [*ex.says, *([ex.ask.line] if ex.ask else [])]:
+        if sum(piece in ln for ln in lines) != 1:
+            raise ValueError(f"example {ex.id}: {piece!r} must be in exactly one line of the code")
+    if ex.ask:
+        ex.ask_at = next((i for i, s in enumerate(ex.recording["steps"])
+                          if ex.ask.line in lines[s["line"] - 1] and eval(ex.ask.when, {}, dict(s["vars"]))), None)  # noqa: S307
+        if ex.ask_at is None:
+            raise ValueError(f"example {ex.id}: the question's moment never comes")
+
+
+def setting_key(values: list[Any]) -> str:
+    return "|".join(str(v) for v in values)
+
+
+def _work_out(step: Step, model: str) -> None:
+    s = step.settings
+    scope: dict[str, Any] = {}
+    exec(compile(model, f"{step.id}.model.py", "exec"), scope)  # noqa: S102 - our own content
+    for combo in itertools.product(*([o[0] for o in c.options] for c in s.controls)):
+        s.results[setting_key(list(combo))] = scope["run"](**dict(zip([c.id for c in s.controls], combo)))
+    for c in s.controls:
+        if c.start not in [o[0] for o in c.options]:
+            raise ValueError(f"step {step.id}: {c.id} starts at {c.start}, which is not an option")
+    known = {r["id"] for r in next(iter(s.results.values()))["results"]}
+    if {g.result for g in s.goals} - known:
+        raise ValueError(f"step {step.id}: a goal names a result the model doesn't give")
+
+
+def load_lesson(folder: Path) -> Lesson:
+    def text(name: str) -> str:
+        return (folder / name).read_text(encoding="utf-8")
+
+    lesson = Lesson.model_validate(yaml.safe_load(text("lesson.yaml")))
+    if lesson.guide != folder.name:
+        raise ValueError(f"guide {lesson.guide} must match the folder name")
+    ids = [s.id for s in lesson.steps]
+    if len(set(ids)) != len(ids):
+        raise ValueError("step ids must be unique")
+    placed: list[str] = []
+    for i, s in enumerate(lesson.steps):
+        s.text = text(f"{s.id}.md")
+        blocks = BLOCK.findall(s.text)
+        placed += [name for kind, name in blocks if kind == "replay"]
+        tasks = [name for kind, name in blocks if kind == "task"]
+        if tasks != [t.id for t in s.tasks]:
+            raise ValueError(f"step {s.id}: the text places tasks {tasks}, lesson.yaml has {[t.id for t in s.tasks]}")
+        if s.coded:
+            s.start, s.answer, s.tests = (text(f"{s.id}.{part}.py") for part in ("start", "answer", "tests"))
+            if (folder / f"{s.id}.kit.py").exists():
+                s.kit = text(f"{s.id}.kit.py")
+        if s.kind == "code":
+            names = sorted(re.findall(r"^def (test_\w+)", s.tests, re.M))
+            if sorted(t for task in s.tasks for t in task.tests) != names:
+                raise ValueError(f"step {s.id}: every test belongs to exactly one task")
+        if s.builds_on and s.builds_on not in ids[:i]:
+            raise ValueError(f"step {s.id}: builds on {s.builds_on}, which doesn't come before it")
+        if s.settings:
+            _work_out(s, text(f"{s.id}.model.py"))
+    if sorted(placed) != sorted(e.id for e in lesson.examples):
+        raise ValueError(f"each example is placed exactly once; placed {placed}")
+    for ex in lesson.examples:
+        _record(ex)
+    return lesson
+
+
+def load_interactive(root: Path = INTERACTIVE_DIR) -> dict[str, Lesson]:
+    out: dict[str, Lesson] = {}
+    for folder in sorted(p for p in root.iterdir() if p.is_dir()) if root.exists() else []:
+        try:
+            out[folder.name] = load_lesson(folder)
+        except Exception as e:  # name the folder: pydantic's message doesn't
+            raise ValueError(f"interactive/{folder.name}: {e}") from e
+    return out
+
+
+@lru_cache(maxsize=1)
+def get_interactive() -> dict[str, Lesson]:
+    return load_interactive()
+
+
+def scene_ids(lesson: Lesson) -> list[str]:
+    return [name for s in lesson.steps for kind, name in BLOCK.findall(s.text) if kind == "scene"]
