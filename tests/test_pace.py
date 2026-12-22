@@ -171,3 +171,15 @@ def test_review_queue_is_capped_per_day(client: TestClient) -> None:
     q = client.get("/api/review/queue?limit=50", headers=h).json()
     assert q["dailyCap"] == 15 and q["reviewedToday"] == 10 and q["due"] == 20
     assert q["waiting"] == 15 and q["clearsInDays"] == 1
+
+
+def test_when_everything_still_fits_the_check_in_says_how_full_the_days_get(client: TestClient) -> None:
+    """Three weeks behind with room to spare: nothing is trimmed, so it says what a day takes, and more time a day
+    (which would buy nothing) is not offered."""
+    h, uid = _signup(client, "roomy")
+    client.put("/api/prep/plan", headers=h, json={"startDate": (_today() - timedelta(weeks=3)).isoformat(), "timelineWeeks": 26, "level": "sde1",
+                                                  "weekdayMinutes": 120, "weekendMinutes": 150})
+    options = {o["choice"]: o for o in pace.pace(uid, prep.get_plan(uid))["checkin"]["options"]}
+    trim = options["trim"]
+    assert trim["dropsItems"] == 0 and trim["fits"] and 0 < trim["dayMinutes"] <= 120
+    assert "add_time" not in options

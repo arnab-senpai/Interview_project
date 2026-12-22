@@ -75,7 +75,7 @@ def test_plan_defaults_start_next_monday_and_wait(client: TestClient) -> None:
     plan = client.put("/api/prep/plan", headers=h, json={}).json()
     start = date.fromisoformat(plan["startDate"])
     assert start.weekday() == 0 and start >= datetime.now(timezone.utc).date() - timedelta(days=1)
-    assert plan["hoursPerWeek"] == 15 and plan["language"] == "python" and plan["level"] == "sde2-senior"
+    assert plan["hoursPerWeek"] == 15 and "language" not in plan and plan["level"] == "sde2"
     assert date.fromisoformat(plan["endDate"]) - start == timedelta(days=83)
     if start > datetime.now(timezone.utc).date():
         today = client.get("/api/prep/today", headers=h).json()
@@ -100,11 +100,14 @@ def test_week_one_monday_plan(client: TestClient) -> None:
     today = prep.plan_today(uid, plan, now=_at(monday))
     assert today["state"] == "active" and today["week"] == 1 and today["minutes"] == 120
     assert today["day"]["day"] == 1 and today["day"]["label"] == "Mon" and not today["day"]["catchUp"]
-    content = prep.get_prep()
-    day1 = content.days(1)[0]
-    # 3 months at the suggested time is the designed pace: today is exactly day 1 of the hand-made split: its problems and its tasks, nothing from later days.
+    day1 = schedule.for_plan(plan).weeks[0].days[0]
+    # Today is exactly the plan's day 1: its problems and its tasks, nothing from later days.
     dsa = next(c for c in today["cards"] if c["kind"] == "dsa")
     assert [p["id"] for p in dsa["problems"]] == day1.problems
+    # The pattern's lesson comes before its first problem, and its minutes are in the day's time.
+    assert [x["guideId"] for x in dsa["lessons"]] == ["dsa-arrays-hashing"] and dsa["lessons"][0]["minutes"] == 45
+    assert prep.week_view(uid, plan, 1, now=_at(monday))["days"][0]["minutes"] == (
+        sum(prep.get_prep().tasks[t][1].minutes for t in day1.tasks) + 25 * len(day1.problems) + 45)
     assert dsa["problems"][0]["url"].startswith("https://leetcode.com/problems/")
     tasks = next(c for c in today["cards"] if c["kind"] == "tasks")
     assert [t["id"] for t in tasks["tasks"]] == day1.tasks
@@ -130,15 +133,15 @@ def test_missed_day_carries_over_and_catch_up_day_gathers(client: TestClient) ->
     monday = _this_monday() - timedelta(days=7)
     client.put("/api/prep/plan", headers=h, json={"startDate": monday.isoformat()})
     plan = prep.get_plan(uid)
-    content = prep.get_prep()
-    w2 = content.days(2)
+    w2 = schedule.for_plan(plan).weeks[1].days
     # Nothing done on week 2's Monday: on Tuesday its work comes back, marked as carried over, not missed.
     tuesday = prep.plan_today(uid, plan, now=_at(monday + timedelta(days=8)))
     assert tuesday["day"]["day"] == 2 and tuesday["day"]["carried"] == len(w2[0].tasks) + len(w2[0].problems)
     # Carried work fits beside today's own as far as today's minutes allow; the rest waits, counted.
     assert 0 <= tuesday["day"]["carriedShown"] <= tuesday["day"]["carried"]
-    # With room to spare (5 hours a day; the plan keeps the same days), all of Monday's leftovers join Tuesday.
+    # With room to spare (5 hours a day), all of Monday's leftovers join Tuesday.
     client.put("/api/prep/plan", headers=h, json={"weekdayMinutes": 300, "weekendMinutes": 300, "timelineWeeks": 12})
+    w2 = schedule.for_plan(prep.get_plan(uid)).weeks[1].days
     roomy = prep.plan_today(uid, prep.get_plan(uid), now=_at(monday + timedelta(days=8)))
     assert roomy["day"]["carriedShown"] == roomy["day"]["carried"]
     whys = [i.get("why") for c in roomy["cards"] for i in c.get("problems", []) + c.get("tasks", [])]
@@ -151,7 +154,8 @@ def test_missed_day_carries_over_and_catch_up_day_gathers(client: TestClient) ->
     assert friday["isBuffer"] is True and friday["week"] == 2 and friday["day"]["catchUp"]
     card = next(c for c in friday["cards"] if c["kind"] == "tasks")
     assert card["tasks"][0]["week"] == 1 and card["tasks"][0]["why"] == "Left over from week 1"
-    assert friday["backlog"] == {"problems": 8, "tasks": 8}
+    week1 = schedule.for_plan(plan).weeks[0]
+    assert friday["backlog"] == {"problems": len(week1.problems), "tasks": len(week1.tasks)}
 
 
 def test_done_day_offers_the_next_one(client: TestClient) -> None:
@@ -599,22 +603,113 @@ def _sched(weeks: int, weekday: int = 120, weekend: int = 150, levels: dict | No
     return schedule.build(prep.get_prep(), start, weeks, weekday, weekend, levels or {})
 
 
-def test_every_timeline_keeps_the_essentials_and_fills_by_priority() -> None:
+LEVELS = ("sde1", "sde2", "senior")
+
+
+def _level(level: str, weeks: int, weekday: int = 120, weekend: int = 150, levels: dict | None = None) -> schedule.Schedule:
+    return schedule.build(prep.get_prep(), date(2027, 1, 4), weeks, weekday, weekend, levels or {}, level)
+
+
+@pytest.mark.parametrize("level", LEVELS)
+def test_every_timeline_keeps_the_levels_must_list(level: str) -> None:
+    """1, 2 and 3 months at the suggested time: the whole must list is in, the plan fits, and lessons are counted."""
     content = prep.get_prep()
-    essentials = {i.id for i in schedule.spine(content) if i.priority == 1}
+    lv = content.levels[level]
     kept = {}
-    for weeks in (3, 4, 6, 8, 12, 16, 26):
-        s = _sched(weeks)
+    for weeks in (4, 8, 12):
+        s = _level(level, weeks)
         ids = {i.id for i in s.kept}
-        assert essentials <= ids, weeks
-        # Something of a lower priority joins only when every item of the priorities above it did, or the budget ran out.
-        top = max(i.priority for i in s.kept)
-        assert all(i.priority >= top - 1 for i in s.left_out) or not s.left_out, weeks
-        kept[weeks] = ids - set(content.condensed)  # short lessons stand in for what short plans leave out
-    assert kept[4] <= kept[8] <= kept[12] and len(kept[4]) < len(kept[8]) < len(kept[12])
-    assert not _sched(12).left_out and _sched(12).fits  # 3 months at the suggested time: the whole syllabus
-    one_month = schedule.summary(content, _sched(4).kept)
-    assert one_month["patterns"] == 12 and 40 <= one_month["problems"] <= 50 and one_month["mocks"] == 2
+        assert set(lv.tasks) <= ids and not set(lv.not_asked) & ids, weeks
+        by_pattern: dict[str, list[schedule.Item]] = {}
+        for i in s.kept:
+            if i.kind == "problem":
+                by_pattern.setdefault(content.problems[i.id][0].id, []).append(i)
+        assert all(len(by_pattern[p]) >= 2 for p in lv.patterns), weeks
+        for p, items in by_pattern.items():  # the lesson's time sits on the pattern's first problem, once
+            minutes = content.guides[content.primers[p]].meta.minutes if p in content.primers else 0
+            assert [i.lesson for i in items] == [minutes] + [0] * (len(items) - 1), p
+        assert s.fits and s.weekday_minutes_needed == 120, weeks
+        assert s.need_minutes == pytest.approx(sum(i.cost for i in s.kept)) and s.need_minutes <= s.budget_minutes * 1.02
+        kept[weeks] = len(ids)
+    assert kept[4] < kept[8] < kept[12]
+
+
+def test_the_target_level_changes_the_plan() -> None:
+    kept = {lv: {i.id for i in _level(lv, 8, 90, 30).kept} for lv in LEVELS}
+    assert "w1-lld-oop" in kept["sde1"] and "w1-lld-oop" not in kept["senior"]
+    assert {"w5-lld-concurrency", "w7-lld-booking", "w4-hld-service", "w9-mock2"} <= kept["sde2"] - kept["sde1"]
+    assert {"w8-hld-reliability", "w7-hld-outbox", "w11-hld-payments"} <= kept["senior"] - kept["sde2"]
+    content = prep.get_prep()
+    assert schedule.summary(content, _level("sde1", 26).kept)["designs"] == 2  # a short look at HLD, at any length
+    assert not _level("sde2", 12).left_out  # 3 months at the suggested time: the whole syllabus
+    # Ids saved before the three levels still work.
+    assert {i.id for i in _level("staff", 8).kept} == {i.id for i in _level("senior", 8).kept}
+    assert {i.id for i in _level("sde2-senior", 8).kept} == {i.id for i in _level("sde2", 8).kept}
+
+
+def test_new_to_a_track_is_taught_before_it_is_tested() -> None:
+    both = {"w1-baseline-code", "w1-baseline-design"}
+    assert both <= {i.id for i in _level("sde2", 12).kept}
+    assert not both & {i.id for i in _level("sde2", 12, levels={"dsa": "new", "hld": "new"}).kept}
+    only_dsa = {i.id for i in _level("sde2", 12, levels={"dsa": "new"}).kept}
+    assert "w1-baseline-code" not in only_dsa and "w1-baseline-design" in only_dsa
+
+
+def test_mocks_have_their_own_days_and_leave_a_week_to_fix_things() -> None:
+    content = prep.get_prep()
+    mock_ids = set(content.mock_tasks.values())
+    for level in LEVELS:
+        for weeks in (4, 8, 12, 13):
+            for weekday, weekend in ((120, 150), (90, 30), (120, 0), (60, 90)):
+                for start in (date(2027, 1, 4), date(2027, 1, 6)):  # a Monday and a Wednesday
+                    s = schedule.build(content, start, weeks, weekday, weekend, {}, level)
+                    days = [d for w in s.weeks for d in w.days]
+                    case = (level, weeks, weekday, weekend, start)
+                    placed = [i.id for d in days for i in d.items]
+                    assert sorted(placed) == sorted(i.id for i in s.kept), case
+                    assert all(len(mock_ids & {i.id for i in d.items}) <= 1 for d in days), case
+                    last = max(d.date for d in days if d.mock)
+                    assert (s.end - last).days >= 7, case
+                    assert not any(d.items or d.mock for d in days if not d.minutes), case
+                    for m in mock_ids & set(placed):  # its rounds are on consecutive study days and add up
+                        span = [d for d in days if d.mock == m]
+                        assert [d.mock_part for d in span] == list(range(1, len(span) + 1)), case
+                        assert all(d.mock_minutes <= d.minutes for d in span), case
+
+
+def test_day_titles_name_what_the_day_holds() -> None:
+    content = prep.get_prep()
+    for s in (_level("sde2", 12), _level("senior", 4), _level("sde1", 8, 90, 30)):
+        for w in s.weeks:
+            for d in w.days:
+                if d.items:
+                    names = {schedule._item_name(content, i) for i in d.items}
+                    first = d.title.removesuffix(" and more").split(" · ")
+                    assert all(n in names or n.endswith(", continued") for n in first), (d.date, d.title)
+
+
+def test_no_weekend_time_is_a_real_answer(client: TestClient) -> None:
+    h, uid = _signup(client, "weekdays_only")
+    monday = _this_monday()
+    p = client.put("/api/prep/plan", headers=h, json={"startDate": monday.isoformat(), "timelineWeeks": 8, "weekendMinutes": 0}).json()
+    assert p["weekendMinutes"] == 0 and p["hoursPerWeek"] == 10
+    saturday = prep.plan_today(uid, prep.get_plan(uid), now=_at(monday + timedelta(days=5)))
+    assert saturday["cards"] == [] and saturday["day"]["title"] == "Day off"  # nothing carries onto a free day
+    preview = client.post("/api/prep/plan/preview", headers=h, json={"timelineWeeks": 8, "weekendMinutes": 0}).json()
+    assert preview["weekendMinutes"] == 0
+
+
+def test_a_mock_longer_than_the_day_comes_back_for_its_next_round(client: TestClient) -> None:
+    h, uid = _signup(client, "rounds")
+    monday = _this_monday()
+    client.put("/api/prep/plan", headers=h, json={"startDate": monday.isoformat(), "timelineWeeks": 8, "weekdayMinutes": 90, "weekendMinutes": 30})
+    plan = prep.get_plan(uid)
+    span = [d for w in schedule.for_plan(plan).weeks for d in w.days if d.mock and d.mock_parts > 1][:2]
+    for d in span:
+        today = prep.plan_today(uid, plan, now=_at(d.date))
+        tasks = next(c for c in today["cards"] if c["kind"] == "tasks")["tasks"]
+        mine = [t for t in tasks if t["id"] == d.mock]
+        assert len(mine) == 1 and mine[0]["minutes"] == d.mock_minutes and "round" in mine[0]["why"].lower()
 
 
 def test_items_keep_the_order_and_never_land_on_rest_days() -> None:
@@ -656,14 +751,6 @@ def test_comfortable_tracks_skip_their_basics() -> None:
     assert not skipped & {i.id for i in s.kept}
 
 
-def test_twelve_weeks_at_the_suggested_time_is_the_hand_made_split() -> None:
-    content = prep.get_prep()
-    s = _sched(12)
-    for w in s.weeks:
-        for d, src in zip(w.days, content.days(w.week)):
-            assert d.tasks == [t for t in src.tasks] and d.problems == list(src.problems) and d.title == src.title
-
-
 def test_weeks_cover_every_day_once() -> None:
     plan = {"startDate": "2027-01-06", "timelineWeeks": 5, "weekdayMinutes": 90, "weekendMinutes": 120}
     seen = []
@@ -679,9 +766,11 @@ def test_weeks_cover_every_day_once() -> None:
 def test_preview_shows_what_a_timeline_holds_and_there_is_no_interview_date(client: TestClient) -> None:
     h, _ = _signup(client, "previewer")
     out = client.post("/api/prep/plan/preview", headers=h, json={"timelineWeeks": 4}).json()
-    assert 40 <= out["includes"]["problems"] <= 50 and out["fits"] and out["weekdayMinutes"] == 120
+    assert out["includes"]["problems"] == 26 and out["fits"] and out["level"] == "sde2" and out["weekdayMinutes"] == 120
     assert any(x["kind"] == "problems" and x["wholePattern"] for x in out["leftOutItems"])
     assert client.get("/api/prep/plan", headers=h).json()["plan"] is None  # a preview saves nothing
+    junior = client.post("/api/prep/plan/preview", headers=h, json={"timelineWeeks": 4, "level": "sde1"}).json()
+    assert junior["level"] == "sde1" and junior["includes"]["designs"] == 2 < out["includes"]["designs"]
     tight = client.post("/api/prep/plan/preview", headers=h,
                         json={"timelineWeeks": 4, "weekdayMinutes": 30, "weekendMinutes": 30}).json()
     assert not tight["fits"] and tight["weekdayMinutesNeeded"] > 30
@@ -766,17 +855,16 @@ def test_drills_and_mocks_follow_the_learners_own_timeline(client: TestClient) -
         assert picked and all(content.problems[p][0].id in by_mock - left_out for p in picked)
 
 
-def test_short_plans_get_the_short_lessons_and_full_plans_do_not() -> None:
-    """The two short lessons stand in for the pattern and request-path lessons a short timeline leaves out."""
+def test_a_plan_has_the_short_lesson_or_the_full_ones_never_both() -> None:
     content = load_prep()
     assert set(content.condensed) == {"s-lld-patterns", "s-hld-tour"} and not check_prep(content)
-    monday = date(2027, 1, 4)
-    month = schedule.build(content, monday, 4, 120, 150)
-    kept = [i.id for i in month.kept]
-    assert {"s-lld-patterns", "s-hld-tour"} <= set(kept)
-    # each one comes before any lesson it condenses that the month still keeps
-    for cid, c in content.condensed.items():
-        assert all(kept.index(cid) < kept.index(t) for t in c.condenses if t in kept)
-    assert not {i.id for i in month.left_out} & set(content.condensed)
-    full = schedule.build(content, monday, 12, 120, 150)
-    assert not {i.id for i in full.kept} & set(content.condensed) and not full.left_out
+    used = set()
+    for level in LEVELS:
+        for weeks in (3, 4, 6, 8, 12, 20):
+            for weekday, weekend in ((120, 150), (90, 30)):
+                kept = {i.id for i in _level(level, weeks, weekday, weekend).kept}
+                for cid, c in content.condensed.items():
+                    if cid in kept:
+                        used.add(cid)
+                        assert not kept & set(c.condenses), (level, weeks, cid)
+    assert used == set(content.condensed)

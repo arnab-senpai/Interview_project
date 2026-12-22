@@ -22,7 +22,7 @@ JUDGE_HARNESS = Path(__file__).resolve().parents[1] / "content" / "judge_harness
 
 router = APIRouter(prefix="/api/prep", tags=["prep"], dependencies=[Depends(require_user)])
 
-Level = Literal["sde1", "sde2-senior", "staff"]
+Level = Literal["sde1", "sde2", "senior", "sde2-senior", "staff"]  # the last two are old ids for sde2 and senior
 
 
 TrackLevel = Literal["new", "rusty", "comfortable"]
@@ -44,12 +44,11 @@ class PlanIn(BaseModel):
     start_date: date | None = Field(default=None, alias="startDate")
     timeline_weeks: int | None = Field(default=None, alias="timelineWeeks", ge=3, le=26)
     weekday_minutes: int | None = Field(default=None, alias="weekdayMinutes", ge=15, le=480)
-    weekend_minutes: int | None = Field(default=None, alias="weekendMinutes", ge=15, le=480)
+    weekend_minutes: int | None = Field(default=None, alias="weekendMinutes", ge=0, le=480)
     track_levels: TrackLevels | None = Field(default=None, alias="trackLevels")
     # Days a week the learner means to study: the weekly rhythm's goal.
     study_days: int | None = Field(default=None, alias="studyDays", ge=1, le=7)
     level: Level | None = None
-    language: Literal["python", "java"] | None = None
 
     model_config = {"populate_by_name": True}
 
@@ -58,8 +57,9 @@ class PreviewIn(BaseModel):
     start_date: date | None = Field(default=None, alias="startDate")
     timeline_weeks: int = Field(alias="timelineWeeks", ge=3, le=26)
     weekday_minutes: int | None = Field(default=None, alias="weekdayMinutes", ge=15, le=480)
-    weekend_minutes: int | None = Field(default=None, alias="weekendMinutes", ge=15, le=480)
+    weekend_minutes: int | None = Field(default=None, alias="weekendMinutes", ge=0, le=480)
     track_levels: TrackLevels | None = Field(default=None, alias="trackLevels")
+    level: Level | None = None
 
     model_config = {"populate_by_name": True}
 
@@ -100,6 +100,7 @@ def get_plan(user: dict = Depends(require_user)) -> dict:
     weeks = prep.weeks_json(plan, content)
     defaults = content.plan.defaults.model_dump(by_alias=True)
     out = {"plan": plan, "title": content.plan.title, "defaults": defaults, "weeks": weeks,
+           "levels": [{"id": lv.id, "label": lv.label, "line": lv.line} for lv in content.plan.levels],
            "timelines": [{"weeks": w, "weekdayMinutes": prep.default_minutes(w)[0],
                           "weekendMinutes": prep.default_minutes(w)[1]} for w in (4, 8, 12, 16, 26)]}
     if plan:
@@ -122,14 +123,15 @@ def post_plan_preview(payload: PreviewIn, user: dict = Depends(require_user)) ->
     wd, we = prep.default_minutes(weeks)
     start = payload.start_date or prep.next_monday(user_today(user["id"]))
     levels = payload.track_levels.as_dict() if payload.track_levels else {}
-    return prep.preview_plan(start, weeks, payload.weekday_minutes or wd, payload.weekend_minutes or we, levels)
+    return prep.preview_plan(start, weeks, payload.weekday_minutes or wd, we if payload.weekend_minutes is None else payload.weekend_minutes, levels,
+                             payload.level)
 
 
 @router.put("/plan")
 def put_plan(payload: PlanIn, user: dict = Depends(require_user)) -> dict:
     levels = payload.track_levels.as_dict() if payload.track_levels is not None else None
     plan = prep.save_plan(user["id"], payload.start_date, payload.timeline_weeks, payload.weekday_minutes,
-                          payload.weekend_minutes, levels, payload.level, payload.language)
+                          payload.weekend_minutes, levels, payload.level)
     if payload.study_days:
         pace.set_study_days(user["id"], payload.study_days)
     return {**plan, "studyDays": pace.study_days_goal(user["id"])}

@@ -154,7 +154,7 @@ function dayDate(d: PrepDay): string {
 }
 
 /** One day of the week: its title, the teacher's note, and the tasks and problems to do, in order. */
-function DayCard({ d, waiting, tags, refresh, actions, primers }: { d: PrepDay; waiting: number; tags: MistakeTag[]; refresh: () => void; actions: TaskActions; primers: Array<{ id: string; title: string }> }) {
+function DayCard({ d, waiting, tags, refresh, actions }: { d: PrepDay; waiting: number; tags: MistakeTag[]; refresh: () => void; actions: TaskActions }) {
   const [open, setOpen] = useState(d.state !== "done");
   useEffect(() => setOpen(d.state !== "done"), [d.state]);
   const name = WEEKDAY_LONG[d.label] ?? d.label;
@@ -205,6 +205,8 @@ function DayCard({ d, waiting, tags, refresh, actions, primers }: { d: PrepDay; 
             <p className="plan-day-empty">Your plan starts later this week.</p>
           ) : d.rest ? (
             <p className="plan-day-empty">The last day is for rest. Re-solve only what comes due, if anything.</p>
+          ) : d.items.length === 0 && d.mock ? null : d.items.length === 0 && !d.studyMinutes ? (
+            <p className="plan-day-empty">You keep this day free.</p>
           ) : d.items.length === 0 ? (
             <p className="plan-day-empty">Re-solves only: Today lists the problems that come due.</p>
           ) : (
@@ -218,14 +220,14 @@ function DayCard({ d, waiting, tags, refresh, actions, primers }: { d: PrepDay; 
               )}
             </ul>
           )}
-          {primers.length > 0 && (
+          {d.lessons.length > 0 && (
             <p className="plan-day-primers">
-              New pattern{primers.length === 1 ? "" : "s"} today:{" "}
-              {primers.map((p, idx) => (
-                <React.Fragment key={p.id}>
+              Read first:{" "}
+              {d.lessons.map((l, idx) => (
+                <React.Fragment key={l.guideId}>
                   {idx > 0 && ", "}
-                  <button className="link-btn" onClick={() => actions.onOpenGuide(p.id)}>
-                    {p.title} primer
+                  <button className="link-btn" onClick={() => actions.onOpenGuide(l.guideId)}>
+                    {l.title} ({l.minutes} min)
                   </button>
                 </React.Fragment>
               ))}
@@ -239,17 +241,6 @@ function DayCard({ d, waiting, tags, refresh, actions, primers }: { d: PrepDay; 
 
 /** A week laid out day by day, so the plan is something to follow one sitting at a time. */
 function WeekDays({ week, tags, refresh, actions }: { week: PrepWeek; tags: MistakeTag[]; refresh: () => void; actions: TaskActions }) {
-  // A pattern's primer is offered on the first day that has one of its problems.
-  const seen = new Set<string>();
-  const primersByDay = week.days.map((d) => {
-    const out: Array<{ id: string; title: string }> = [];
-    for (const i of d.items) {
-      if (i.type !== "problem" || !i.primerId || seen.has(i.patternId)) continue;
-      seen.add(i.patternId);
-      out.push({ id: i.primerId, title: i.patternTitle });
-    }
-    return out;
-  });
   const today = week.days.find((d) => d.state === "today");
   const waiting = week.days
     .filter((d) => !d.catchUp && (d.state === "behind" || (today && d.day < today.day)))
@@ -276,8 +267,8 @@ function WeekDays({ week, tags, refresh, actions }: { week: PrepWeek; tags: Mist
         Finish early and you can start the next day whenever you like.
       </p>
       <div className="plan-days">
-        {week.days.map((d, idx) => (
-          <DayCard key={d.day} d={d} waiting={waiting} tags={tags} refresh={refresh} actions={actions} primers={primersByDay[idx]} />
+        {week.days.map((d) => (
+          <DayCard key={d.day} d={d} waiting={waiting} tags={tags} refresh={refresh} actions={actions} />
         ))}
       </div>
       {week.extras.length > 0 && (
@@ -347,7 +338,7 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
   if (!plan.plan)
     return (
       <div className="learn-home prep">
-        <PlanSetup defaults={plan.defaults} timelines={plan.timelines} onSaved={() => refresh()} />
+        <PlanSetup defaults={plan.defaults} timelines={plan.timelines} targetLevels={plan.levels} onSaved={() => refresh()} />
       </div>
     );
 
@@ -356,7 +347,7 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
       <div className="learn-home prep">
         <PlanSetup
           defaults={plan.defaults}
-          timelines={plan.timelines}
+          timelines={plan.timelines} targetLevels={plan.levels}
           current={plan.plan}
           onSaved={() => {
             setEditing(false);

@@ -132,12 +132,15 @@ interview date.
 - `backend/app/services/schedule.py` fits the syllabus: the 12-week day order in `days.yaml` is the spine; every task and
   problem has a priority (1 in every plan, 2 from about 2 months, 3 the full syllabus, 4 longer plans only). Priority 1
   always joins; lower priorities join in spine order, every track trimmed evenly, while the time lasts. The kept items
-  are laid on the days in proportion to each day's time; mocks wait for a weekend; Fridays and the last day carry no new
-  work. The whole syllabus in 12 weeks from a Monday keeps the hand-made days exactly. A track marked comfortable skips
-  its `basics: true` tasks and easy non-essential problems.
+  are laid on the days in proportion to each day's time; Fridays and the last day carry no new work. Mocks get their
+  own days, never two on one, the last finished a week before the end; one longer than a day is split into rounds. The
+  first problem of a pattern carries the minutes of its lesson. Day titles come from the day's items. A track marked
+  comfortable skips its `basics: true` tasks and easy non-essential problems; a track marked new gets no `coldFor` test.
+- The target level (`levels` in `plan.yaml`: SDE-1, SDE-2, Senior or Staff) sets the must list every plan keeps, what
+  joins last and what is not asked at that level.
 - `POST /api/prep/plan/preview` says what a timeline holds and leaves out before anything is saved.
 
-- `content/prep/plan.yaml`: the 12 syllabus weeks, their focus, the weekly DSA target and the LLD, HLD and practice tasks, each with a `priority`. Its `condensed` list holds short lessons (`lld-patterns-essentials`, `hld-request-path-tour`) that a timeline keeps only when it leaves out at least half of the lessons they condense. Tasks default to Python; a task that uses Java must say why in `javaReason`.
+- `content/prep/plan.yaml`: the 12 syllabus weeks, their focus, the weekly DSA target and the LLD, HLD and practice tasks, each with a `priority`. Its `condensed` list holds short lessons (`lld-patterns-essentials`, `hld-request-path-tour`) that stand in for the lessons they condense: a plan has the short lesson or the full ones, never both. Tasks default to Python; a task that uses Java must say why in `javaReason`.
 - `content/prep/dsa.yaml`: 19 patterns in study order with LeetCode problems (ids are LeetCode slugs), each pattern with a `priority` and its `essential: true` problems. `core` problems are each week's target; `stretch` problems feed the mixed weeks 10 to 12.
 - API under `/api/prep`: `PUT /plan` (`timelineWeeks`, `startDate`, `weekdayMinutes`, `weekendMinutes`, `trackLevels`), `POST /plan/preview`, `GET /today`, `GET /week?n=`, `GET /dsa`, `POST /problems/{id}/attempts`, `PUT /tasks/{id}`.
 - Re-solves: failed or read the solution comes back in 1 day, a hint in 3, a clean first solve in 14, a clean re-solve in 7; two clean in a row retires the problem.
