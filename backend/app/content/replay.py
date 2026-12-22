@@ -1,0 +1,159 @@
+"""Records what a piece of Python does, one line or one call at a time, so a lesson can draw it.
+
+Standard library only: the same file runs on the server (the lesson's own examples, recorded once at load)
+and in the learner's browser inside Pyodide (their own code), on top of judge_harness.call.
+
+    record_lines   every line that runs, with the function's variables after it ran
+    record_calls   every method call between objects, with what each object holds
+"""
+
+import sys
+
+LEARNER = "<your code>"  # judge_harness.CODE_FILE
+MAX_STEPS = 600
+MAX_ITEMS = 40
+
+
+class _TooLong(BaseException):
+    """A BaseException, so that an `except Exception` in the learner's code can't swallow it."""
+
+
+def _plain(value, depth=0):
+    """A copy of a value that JSON can carry."""
+    if value is None or isinstance(value, (bool, int, str)):
+        return value
+    if isinstance(value, float):
+        return round(value, 3) if value == value and abs(value) != float("inf") else str(value)
+    if depth < 3:
+        if isinstance(value, dict):
+            return {str(k): _plain(v, depth + 1) for k, v in list(value.items())[:MAX_ITEMS]}
+        if isinstance(value, (set, frozenset)):
+            return sorted((_plain(v, depth + 1) for v in value), key=str)[:MAX_ITEMS]
+        if isinstance(value, (list, tuple)):
+            return [_plain(v, depth + 1) for v in value[:MAX_ITEMS]]
+    return type(value).__name__
+
+
+def _error(exc):
+    return f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+
+
+def _run(tracer, work):
+    before = sys.gettrace()
+    sys.settrace(tracer)
+    try:
+        return work(), None
+    except _TooLong:
+        return None, f"Stopped after {MAX_STEPS} steps. Look for a loop that never ends."
+    except Exception as exc:
+        return None, _error(exc)
+    finally:
+        sys.settrace(before)
+
+
+def record_lines(call, rule=None, scope=None):
+    """Runs one call, such as "longest([1, 2])". A rule {var, valid} finds the step where var changed while valid was false."""
+    ns = globals() if scope is None else scope
+    steps, open_step, last = [], {}, {}
+    state = {"wrong": None}
+
+    def close(frame):
+        """The line that ran last in this frame is over: note what the variables are now."""
+        step = open_step.pop(id(frame), None)
+        if step is None:
+            return
+        now = {k: _plain(v) for k, v in frame.f_locals.items() if not callable(v)}
+        was = last.get(id(frame), {})
+        step["vars"] = now
+        step["changed"] = [k for k in now if k not in was or was[k] != now[k]]
+        last[id(frame)] = now
+        if rule and state["wrong"] is None and rule["var"] in step["changed"] and rule["var"] in was:
+            try:
+                if not eval(rule["valid"], {}, dict(frame.f_locals)):  # noqa: S307 - the lesson's own rule
+                    state["wrong"] = len(steps) - 1
+            except Exception:
+                pass  # the learner named things differently: no hint is better than a wrong one
+
+    def tracer(frame, event, arg):
+        if frame.f_code.co_filename != LEARNER or frame.f_code.co_name.startswith("<"):
+            return None
+        if event == "line":
+            close(frame)
+            if len(steps) >= MAX_STEPS:
+                raise _TooLong
+            step = {"line": frame.f_lineno, "vars": {}, "changed": []}
+            steps.append(step)
+            open_step[id(frame)] = step
+        elif event == "return":
+            close(frame)
+            last.pop(id(frame), None)
+        return tracer
+
+    value, error = _run(tracer, lambda: eval(call, ns))  # noqa: S307 - the lesson's own call
+    return {"steps": steps, "value": _plain(value), "error": error, "wrong": state["wrong"]}
+
+
+def record_calls(script, scope=None):
+    """Runs a short script and records each method call and what comes back."""
+    ns = dict(globals() if scope is None else scope)
+    names, objects, events, stack = {}, [], [], []
+
+    def show(value):
+        if isinstance(value, (list, tuple)):
+            return "[" + ", ".join(show(v) for v in value[:6]) + "]"
+        if id(value) in names:
+            return names[id(value)]
+        plain = _plain(value)
+        return repr(plain) if isinstance(plain, str) and isinstance(value, str) else str(plain)
+
+    def meet(obj):
+        if id(obj) not in names:
+            kind = type(obj).__name__
+            same = sum(type(o).__name__ == kind for o in objects)
+            names[id(obj)] = kind if not same else f"{kind} {same + 1}"
+            objects.append(obj)  # kept, so that its id is not used again
+        return names[id(obj)]
+
+    def fields():
+        return {names[id(o)]: {k: show(v) for k, v in vars(o).items() if not callable(v) or id(v) in names}
+                for o in objects if hasattr(o, "__dict__")}
+
+    def note(kind, who, other, text, line):
+        if len(events) >= MAX_STEPS:
+            raise _TooLong
+        events.append({"kind": kind, "from": who, "to": other, "text": text, "line": line, "objects": fields()})
+
+    def tracer(frame, event, arg):
+        code = frame.f_code
+        if code.co_filename not in (LEARNER, "<lesson>") or code.co_name.startswith("<"):
+            return None
+        if "self" not in code.co_varnames[:1] or "self" not in frame.f_locals:
+            return None
+        line = frame.f_lineno if code.co_filename == LEARNER else None
+        if event == "call":
+            me, caller = meet(frame.f_locals["self"]), stack[-1] if stack else ""
+            stack.append(me)
+            if code.co_name == "__init__":
+                return tracer
+            given = [show(frame.f_locals[v]) for v in code.co_varnames[1:code.co_argcount]]
+            note("call", caller, me, f"{code.co_name}({', '.join(given)})", line)
+        elif event == "exception":
+            frame.f_trace_lines = True
+            broken[id(frame)] = type(arg[1] or arg[0]).__name__ if arg[1] is not None else arg[0].__name__
+        elif event == "line":
+            broken.pop(id(frame), None)  # it went on, so the exception was handled here
+        elif event == "return":
+            me = stack.pop()
+            caller = stack[-1] if stack else ""
+            raised = broken.pop(id(frame), None)
+            if code.co_name == "__init__":
+                return tracer
+            if raised:
+                note("raise", me, caller, raised, line)
+            else:
+                note("return", me, caller, "" if arg is None else show(arg), line)
+        return tracer
+
+    broken = {}
+    _, error = _run(tracer, lambda: exec(script, ns))  # noqa: S102 - the lesson's own script
+    return {"events": events, "error": error, "end": fields()}
