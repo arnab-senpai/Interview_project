@@ -16,7 +16,7 @@ lastVerified: 2026-12-22
 
 ## Before you start
 
-This is the first DSA lesson in the plan. You need Python lists, loops and `enumerate`; the "Python for interviews" guide in week 2 covers the rest. About 45 minutes with the exercises.
+This is the first pattern in the plan. You need Python lists, loops and `enumerate`, which the "Python for interviews" guide covers, and O(n) and O(n²), which the Big-O lesson explains from zero. About 45 minutes with the exercises.
 
 How these lessons work: each one follows a made-up food delivery app, Thali, through a few change requests. Try each "think" box before reading on; the struggle is where the learning happens. The **Interview notes** at the end are the short version to revise before an interview.
 

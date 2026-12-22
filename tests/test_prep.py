@@ -102,16 +102,17 @@ def test_week_one_monday_plan(client: TestClient) -> None:
     assert today["day"]["day"] == 1 and today["day"]["label"] == "Mon" and not today["day"]["catchUp"]
     day1 = schedule.for_plan(plan).weeks[0].days[0]
     # Today is exactly the plan's day 1: its problems and its tasks, nothing from later days.
-    dsa = next(c for c in today["cards"] if c["kind"] == "dsa")
-    assert [p["id"] for p in dsa["problems"]] == day1.problems
-    # The pattern's lesson comes before its first problem, and its minutes are in the day's time.
-    assert [x["guideId"] for x in dsa["lessons"]] == ["dsa-arrays-hashing"] and dsa["lessons"][0]["minutes"] == 45
-    assert prep.week_view(uid, plan, 1, now=_at(monday))["days"][0]["minutes"] == (
-        sum(prep.get_prep().tasks[t][1].minutes for t in day1.tasks) + 25 * len(day1.problems) + 45)
-    assert dsa["problems"][0]["url"].startswith("https://leetcode.com/problems/")
     tasks = next(c for c in today["cards"] if c["kind"] == "tasks")
     assert [t["id"] for t in tasks["tasks"]] == day1.tasks
     assert all(c["reason"] for c in today["cards"])
+    first = next(d for d in schedule.for_plan(plan).weeks[0].days if d.problems)
+    dsa = next(c for c in prep.plan_today(uid, plan, now=_at(first.date))["cards"] if c["kind"] == "dsa")
+    assert [p["id"] for p in dsa["problems"]][-len(first.problems):] == first.problems
+    # The pattern's lesson comes before its first problem, and its minutes are in the day's time.
+    assert [x["guideId"] for x in dsa["lessons"]] == ["dsa-arrays-hashing"] and dsa["lessons"][0]["minutes"] == 45
+    assert prep.week_view(uid, plan, 1, now=_at(monday))["days"][first.day - 1]["minutes"] == (
+        sum(prep.get_prep().tasks[t][1].minutes for t in first.tasks) + 25 * len(first.problems) + 45)
+    assert dsa["problems"][0]["url"].startswith("https://leetcode.com/problems/")
     saturday = prep.plan_today(uid, plan, now=_at(monday + timedelta(days=5)))
     assert saturday["minutes"] == 150 and saturday["day"]["day"] == 6
 
@@ -163,7 +164,7 @@ def test_done_day_offers_the_next_one(client: TestClient) -> None:
     monday = _this_monday()
     client.put("/api/prep/plan", headers=h, json={"startDate": monday.isoformat()})
     plan = prep.get_plan(uid)
-    day1 = prep.get_prep().days(1)[0]
+    day1 = schedule.for_plan(plan).weeks[0].days[0]
     for t in day1.tasks:
         client.put(f"/api/prep/tasks/{t}", headers=h, json={"done": True, "confidence": "ok"})
     for p in day1.problems:
@@ -625,7 +626,7 @@ def test_every_timeline_keeps_the_levels_must_list(level: str) -> None:
     for weeks in (4, 8, 12):
         s = _level(level, weeks)
         ids = {i.id for i in s.kept}
-        assert set(lv.tasks) <= ids and not set(lv.not_asked) & ids, weeks
+        assert {t for t in lv.tasks if not content.tasks[t][1].new_to} <= ids and not set(lv.not_asked) & ids, weeks
         by_pattern: dict[str, list[schedule.Item]] = {}
         for i in s.kept:
             if i.kind == "problem":
@@ -638,6 +639,38 @@ def test_every_timeline_keeps_the_levels_must_list(level: str) -> None:
         assert s.need_minutes == pytest.approx(sum(i.cost for i in s.kept)) and s.need_minutes <= s.budget_minutes * 1.02
         kept[weeks] = len(ids)
     assert kept[4] < kept[8] < kept[12]
+
+
+@pytest.mark.parametrize("weeks,weekday,weekend", [(4, 120, 150), (8, 90, 30), (8, 120, 150), (12, 120, 150)])
+def test_a_new_sde1_learner_is_taught_before_being_tested(weeks: int, weekday: int, weekend: int) -> None:
+    content = prep.get_prep()
+    s = _level("sde1", weeks, weekday, weekend, {"dsa": "new", "lld": "new", "hld": "new"})
+    assert s.fits
+    order = [i.id for w in s.weeks for d in w.days for i in d.items]
+    at = {iid: n for n, iid in enumerate(order)}
+    opened: dict[str, int] = {}
+    for iid in order:
+        if iid in content.problems:
+            opened.setdefault(content.problems[iid][0].id, at[iid])
+
+    assert order[:3] == ["w1-dsa-big-o", "w2-dsa-python", "w1-dsa-first"]
+    assert not {"w1-baseline-code", "w1-baseline-design"} & set(order)
+    # Recursion comes before the first problem that needs it.
+    recursive = [n for p, n in opened.items() if p in ("trees", "bst", "backtracking", "graphs", "dp-1d")]
+    assert at["w3-dsa-recursion"] < min(recursive + [at.get("generate-parentheses", len(order))])
+    for tid in order:
+        t = content.tasks[tid][1] if tid in content.tasks else None
+        if t and t.kind in ("check", "drill", "mock"):
+            assert sum(n < at[tid] for n in opened.values()) >= 3, tid
+        for item in content.checks[t.check_id].items if t and t.check_id else []:
+            assert not item.patterns or any(opened.get(p, len(order)) < at[tid] for p in item.patterns), tid
+
+
+def test_first_lessons_are_only_for_people_new_to_coding_problems() -> None:
+    first = {"w1-dsa-big-o", "w1-dsa-first"}
+    for answer in ("rusty", "comfortable"):
+        s = _level("sde1", 12, levels={"dsa": answer})
+        assert not first & {i.id for i in s.kept + s.left_out + s.skipped}
 
 
 def test_the_target_level_changes_the_plan() -> None:
