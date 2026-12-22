@@ -1,0 +1,6 @@
+class SmallestFirst:
+    ...
+
+
+class LockerStation:
+    ...

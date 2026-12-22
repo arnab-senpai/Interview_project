@@ -1,0 +1,260 @@
+# Interactive version of the SOLID guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-solid
+minutes: 60
+skip: "Already refactor with SOLID in mind? Go straight to the last step, design it without help, and come back only for what you missed."
+
+steps:
+  - id: one-job
+    kind: code
+    title: "S: one reason to change"
+    goal: Split a class that has to change for three different teams.
+    tasks:
+      - id: pull-out
+        title: Prices and paper get their own classes
+        body: |
+          Write two classes above `ExitDesk`:
+
+          - `Fees`, with `fee(vehicle, hours)`: 20 an hour for a bike, 50 for a car. `RATES` is there.
+          - `Receipts`, with `text(plate, fee)`: returns `"KA-01 paid Rs 150"`.
+        hints:
+          - "The lines are already in `check_out`. Move them, and don't invent anything new."
+        tests: [test_fees, test_receipts]
+      - id: desk-coordinates
+        title: The desk only brings them together
+        body: |
+          Change `ExitDesk` so that it's built with both: `ExitDesk(Fees(), Receipts())`. Then `check_out` asks one for the fee and the other for the text, and returns the text.
+        hints:
+          - "`fee = self.fees.fee(vehicle, hours)`"
+          - "`return self.receipts.text(plate, fee)`"
+        tests: [test_check_out, test_other_parts]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: One car leaves
+          run: |
+            desk = ExitDesk(Fees(), Receipts())
+            desk.check_out("KA-01", "car", 3)
+    words:
+      - { term: Single responsibility, meaning: "A class should have one reason to change. Ask: which team could ask for a change here?" }
+    after: |
+      Finance now changes `Fees`, and the design team changes `Receipts`. They can do it in the same week without touching each other's file. That's the **S**.
+
+      The test isn't "the class does only one thing". The desk still does several. The test is: **who** can ask for a change? If two teams can, there are two classes hiding in it.
+
+  - id: open-closed
+    kind: code
+    title: "O: add, don't edit"
+    goal: Make new vehicles possible without opening the fee class.
+    tasks:
+      - id: rate-objects
+        title: Look the rate up
+        body: |
+          `Fees` has a growing `if` chain. Replace it:
+
+          1. Write a class `Hourly(rate)` with a method `fee(hours)`.
+          2. `Fees(rates)` gets a dict from vehicle to rate object, looks the vehicle up, and asks the object.
+          3. For a vehicle that isn't in the dict, raise a `ValueError`.
+        hints:
+          - "`Fees({\"bike\": Hourly(20), \"car\": Hourly(50)})` is how our tests build it."
+          - "`if vehicle not in self.rates: raise ValueError(...)`, then `return self.rates[vehicle].fee(hours)`."
+        tests: [test_hourly, test_known_vehicles, test_unknown_vehicle]
+      - id: free-first-hour
+        title: "Change request: electric cars"
+        body: |
+          "Electric cars pay 40 an hour, and the first hour is free."
+
+          Write `FirstHourFree(rate)` with the same method. **Don't touch `Fees`**: a new line in the dict is enough.
+        hints:
+          - "`return self.rate * max(0, hours - 1)`"
+        tests: [test_first_hour_free, test_electric_cars]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: Two kinds of rates
+          run: |
+            fees = Fees({"car": Hourly(50), "ev": FirstHourFree(40)})
+            fees.fee("car", 3)
+            fees.fee("ev", 3)
+    words:
+      - { term: Open/closed, meaning: "Open for new behaviour, closed for edits. You add a class, and tested code stays as it is." }
+    after: |
+      The next vehicle is one new line where the program starts, and `Fees` has already been tested and stays closed. That's the **O**.
+
+      Don't do it everywhere. An `if` with two branches that never grows is easier to read than two classes. Wait for the second change of the same kind.
+
+  - id: keep-the-promise
+    kind: code
+    title: "L and I: keep the promise"
+    goal: Find a child class that breaks its parent's promise, and an interface that asks for too much.
+    tasks:
+      - id: pass-holders
+        title: Pass holders break the report
+        body: |
+          `PassHolder` inherits from `Customer`, and its `to_pay` raises an error, because pass holders don't pay. Then the evening report crashes.
+
+          `Customer` promises a number. Make `PassHolder` keep that promise. Leave `total` alone.
+        hints:
+          - "How much does a pass holder have to pay? That **is** a number."
+          - "`return 0`"
+        tests: [test_pass_holder_is_a_customer, test_the_report]
+      - id: small-promises
+        title: The kiosk has no cash drawer
+        body: |
+          `Terminal` asks for two methods, but the entry kiosk can only print. So it has a fake `open_drawer` that raises an error.
+
+          Split `Terminal` into two small classes, `Printer` with `print_ticket` and `CashDrawer` with `open_drawer`. `EntryKiosk` inherits from `Printer` only, and `ExitBooth` from both.
+        hints:
+          - "`class Printer(ABC):` with one abstract method, and `class CashDrawer(ABC):` with the other."
+          - "`class ExitBooth(Printer, CashDrawer):`. A class may keep several promises."
+          - "Then delete `open_drawer` from `EntryKiosk`, and delete `Terminal`."
+        tests: [test_kiosk_only_prints, test_booth_does_both]
+    watch:
+      picture: { kind: calls, caller: office }
+      cases:
+        - label: The evening report
+          run: |
+            Report().total([Customer(150), PassHolder(0), Customer(50)])
+    words:
+      - { term: Liskov substitution, meaning: "A child must work everywhere its parent works. No new errors, no missing answers." }
+      - { term: Interface segregation, meaning: "Several small interfaces are better than one big one that forces fake methods." }
+    after: |
+      Both are about **promises**:
+
+      - **L:** a child may do it differently, but it must still do it. A method that raises "not supported" is the sign that it isn't really a kind of its parent.
+      - **I:** if a class has to fake a method, the interface asked for too much. Split it.
+
+  - id: hand-it-in
+    kind: code
+    title: "D: hand it in"
+    goal: Test a class without sending an email or touching a database.
+    tasks:
+      - id: take-the-parts
+        title: The desk doesn't build its helpers
+        body: |
+          `ExitDesk` builds a `Mailer` and a `Database` by itself. So every test sends a real email.
+
+          Change it so that both are handed in: `ExitDesk(mailer, store)`. `check_out` still saves the ticket first and then sends the receipt.
+        hints:
+          - "`def __init__(self, mailer, store):` and keep both in `self`."
+        tests: [test_uses_what_it_gets, test_saves_first]
+      - id: your-fakes
+        title: Write a mailer for tests
+        body: |
+          Write `FakeMailer`. It has the same method as the real one, `send(to, text)`, but it only **remembers**: each call adds the pair `(to, text)` to its list `sent`.
+        hints:
+          - "`__init__` sets `self.sent = []`, and `send` does `self.sent.append((to, text))`."
+        tests: [test_fake_mailer]
+    watch:
+      picture: { kind: calls, caller: test }
+      cases:
+        - label: A test, and no email leaves the house
+          run: |
+            desk = ExitDesk(FakeMailer(), MemoryStore())
+            desk.check_out("KA-01", 150)
+    words:
+      - { term: Dependency inversion, meaning: "The important class says what it needs. The details, such as mail and databases, are made to fit it." }
+    after: |
+      The desk no longer knows that Postgres or email exist. Real parts are handed in where the program starts, and fakes are handed in by a test. That's the **D**.
+
+      Interviewers often ask "how would you test this?" right after your design. If you hand the parts in, you already have the answer.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: SOLID in a new problem, with no picture and no hints.
+    minutes: 25
+    plan: "Before you code, say it in two or three sentences: who can ask for changes, which parts do you hand in, and what does each part promise?"
+    checks:
+      - "class Reminders"
+      - "no-if WeeklyFine"
+    after: |
+      **One good way to say it:** "Fines can change, the text channel can change, and where loans are stored can change. So `Reminders` gets three parts and only brings them together. Each part has one small method. In a test I hand in a list and a fake messenger."
+
+      Letters are not the goal. Don't say "this is the L". Say what would go wrong without it.
+
+examples:
+  - id: one-person-cafe
+    title: A café where everyone has one job
+    picture: { kind: calls, caller: guest }
+    code: |
+      class Cook:
+          def make(self, dish):
+              return "hot " + dish
+
+      class Cashier:
+          def charge(self, dish):
+              return {"dosa": 60, "idli": 40}[dish]
+
+      class Waiter:
+          def __init__(self, cook, cashier):
+              self.cook = cook
+              self.cashier = cashier
+
+          def serve(self, dish):
+              plate = self.cook.make(dish)
+              price = self.cashier.charge(dish)
+              return plate, price
+    run: |
+      waiter = Waiter(Cook(), Cashier())
+      waiter.serve("dosa")
+    says:
+      "def serve(self, dish)": "The guest talks to the waiter only."
+      'return "hot " + dish': "The cook knows recipes. A new recipe changes this class, and no other."
+      'return {"dosa"': "The cashier knows prices. A new price changes this class, and no other."
+      "return plate, price": "The waiter brings it together, and knows neither recipes nor prices."
+
+  - id: broken-promise
+    title: A card that breaks a promise
+    picture: { kind: calls, caller: customer }
+    code: |
+      class Card:
+          def pay(self, amount):
+              return "paid " + str(amount)
+
+      class LibraryCard(Card):
+          def pay(self, amount):
+              raise RuntimeError("this card can't pay")
+
+      class Till:
+          def take(self, cards):
+              for card in cards:
+                  card.pay(100)
+              return "done"
+    run: |
+      try:
+          Till().take([Card(), LibraryCard(), Card()])
+      except RuntimeError:
+          pass
+    says:
+      "def take(self, cards)": "The till was told: these are all cards, and a card can `pay`."
+      'return "paid " + str(amount)': "The first card keeps the promise."
+      'raise RuntimeError("this card': "**This one doesn't.** It says it's a card, but it can't do what cards do."
+      "card.pay(100)": "Now the till is broken, and its code was right. The third card is never charged."
+
+  - id: clock
+    title: A greeting you can test at any time of day
+    picture: { kind: calls, caller: test }
+    code: |
+      class FixedClock:
+          def __init__(self, hour):
+              self.hour_now = hour
+
+          def hour(self):
+              return self.hour_now
+
+      class Greeter:
+          def __init__(self, clock):
+              self.clock = clock
+
+          def greet(self):
+              if self.clock.hour() < 12:
+                  return "Good morning"
+              return "Hello"
+    run: |
+      Greeter(FixedClock(9)).greet()
+      Greeter(FixedClock(18)).greet()
+    says:
+      "def greet(self)": "The greeter needs to know the time. It doesn't look at the computer's clock itself."
+      "return self.hour_now": "It asks the clock it was **given**. In a test, that clock says what the test wants."
+      'return "Good morning"': "So you can test the morning greeting in the afternoon."
+      'return "Hello"': "In the real program you hand in a real clock. The greeter doesn't change."

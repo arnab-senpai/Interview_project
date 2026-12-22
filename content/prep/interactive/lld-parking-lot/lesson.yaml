@@ -1,0 +1,137 @@
+# Interactive version of the parking lot guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-parking-lot
+minutes: 75
+skip: "Already solved this one in an interview? Go straight to the last step, design it without help, and come back only for what you missed."
+
+steps:
+  - id: enter-and-leave
+    kind: code
+    title: A ticket for every stay
+    goal: Build the core that works, with one seam where the interviewer said "this may change".
+    tasks:
+      - id: nearest-first
+        title: The rule that picks a spot
+        body: |
+          Finish `NearestFirst.pick(spots, size)`. It returns the free spot on the **lowest floor**, and on that floor the **smallest** one that is big enough. If nothing fits, it returns `None`.
+        hints:
+          - "First collect what fits: `[s for s in spots if s.plate is None and s.size >= size]`."
+          - "Then `min(fits, key=lambda s: (s.floor, s.size))`. Python compares the floor first, and the size only if the floors are the same."
+          - "`min` of an empty list is an error. It has a way out: `min(fits, key=..., default=None)`."
+        tests: [test_lowest_floor, test_smallest_that_fits, test_nothing_fits]
+      - id: tickets
+        title: In with a ticket, out with a ticket
+        body: |
+          Finish `Lot`:
+
+          - `enter(plate, size)` asks the rule for a spot. `None` means full, so raise a `ValueError`. If there is one, put the plate on it, make `Ticket(number, plate, spot)`, remember it in `self.active` under its number, and return it.
+          - `leave(number)` takes the ticket out of `active`, frees the spot, and returns the ticket. For a number that isn't active, raise a `ValueError`.
+        hints:
+          - "The next number is ready: `next(self.numbers)`."
+          - "`ticket = self.active.pop(number, None)` takes it out, or gives you `None`."
+        tests: [test_enter_and_leave, test_lot_is_full, test_ticket_works_once, test_another_rule]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: A car comes and goes
+          run: |
+            lot = Lot([Spot("G1", 0, 1), Spot("G2", 0, 2)], NearestFirst())
+            ticket = lot.enter("KA-01", 2)
+            lot.leave(ticket.number)
+    after: |
+      You have a lot that works, in about 30 lines. In an interview, say that out loud: "This works for one gate and a fixed price. Now let me look at what may change."
+
+      The rule that picks a spot is its own object, because the interviewer said "for now, nearest floor first". **"For now" is a hint.** Put a seam there. Where nobody hinted at a change, don't.
+
+  - id: price-and-boards
+    kind: code
+    title: "Change requests: prices and boards"
+    goal: Add two features at two seams, and leave the core alone.
+    tasks:
+      - id: started-hours
+        title: Every started hour counts
+        body: |
+          Finish `HourlyPricing.fee(minutes, size)`. The rate per hour depends on the size and is in `self.rates`.
+
+          Each **started** hour counts, and the minimum is one hour. So 61 minutes are two hours, and 0 minutes are one.
+        hints:
+          - "Rounding up without decimals: `(minutes + 59) // 60`."
+          - "`max(1, ...)` gives you the minimum."
+        tests: [test_started_hours, test_minimum]
+      - id: floor-board
+        title: A board for each floor
+        body: |
+          `Lot` calls `spot_changed(spot)` on every board after a car has parked or left. Finish `Board`: it shows in `free` how many spots **on its floor** are free.
+
+          Count the spots once, when the board is built. After that, only add or subtract 1.
+        hints:
+          - "`self.free = sum(1 for s in spots if s.floor == floor and s.plate is None)`"
+          - "In `spot_changed`: another floor is none of its business. If the spot is free now, add 1. If not, subtract 1."
+        tests: [test_board_starts_right, test_board_follows, test_other_floors]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: One car, two boards
+          run: |
+            spots = [Spot("G1", 0, 2), Spot("F1", 1, 2)]
+            lot = Lot(spots, HourlyPricing({2: 50}))
+            lot.boards = [Board(0, spots), Board(1, spots)]
+            ticket = lot.enter("KA-01", 2)
+            lot.leave(ticket.number, 61)
+    after: |
+      Those are the two patterns from the last lesson. The price is a **Strategy**: the lot asks and doesn't know the rule. The boards are **Observers**: the lot tells them and doesn't know what they do with it.
+
+      Notice what you **didn't** build: no class `Floor`, because a floor has no rules of its own. No class `Car`, because a size is enough here. In an interview, leaving something out and saying why is worth as much as a pattern.
+
+  - id: two-gates
+    kind: code
+    title: Two gates at the same moment
+    goal: Make sure that two cars never get the same spot.
+    tasks:
+      - id: lock-it
+        title: Find and take in one go
+        body: |
+          `lot.lock` is there, but nobody uses it. Use it in `enter`, so that **finding** a spot and **taking** it can't be split by the other gate.
+        hints:
+          - "`with self.lock:` and under it everything from `pick` to the line that writes the plate."
+          - "The number of the ticket and `active` are shared too. Make the ticket inside as well."
+        tests: [test_find_under_lock, test_take_under_lock, test_full_unlocks]
+      - id: not-too-much
+        title: Don't make the other gate wait for nothing
+        body: |
+          The boards are slow: they are on the network. Tell them **after** the lock is open again.
+
+          And `leave` changes the same spots, so it needs the lock too. The same rule holds there.
+        hints:
+          - "Move `self.tell(spot)` one step to the left, out of the `with` block."
+          - "In `leave`, taking the ticket out and freeing the spot belong together."
+        tests: [test_boards_after_the_lock, test_leave_under_lock]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: One car
+          run: |
+            lot = Lot([Spot("G1", 0, 2)], NearestFirst())
+            lot.boards = [Board()]
+            lot.enter("KA-01", 2)
+    words:
+      - { term: Race condition, meaning: "The result depends on who is faster. It works a thousand times, and then two cars have one spot." }
+      - { term: Lock, meaning: "Only one can hold it. Everybody else waits at the `with` line until it's free." }
+    after: |
+      In the replay, `__enter__` is the lock closing and `__exit__` is the lock opening. What happens between them can't be split.
+
+      The sentence for the interview: "Check and take have to be one step, so I hold a lock around both. I keep slow work, like the boards, outside."
+
+      **Two follow-ups:** "One lock for the whole lot, isn't that slow?" For a few gates, no: it's held for microseconds. "And with several servers?" Then a lock in one program doesn't help. The database has to do it, for example with an update that only succeeds while the spot is still free.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A whole small design, with no picture and no hints.
+    minutes: 35
+    plan: "Before you code, say it in three or four sentences: which classes, what must never happen, what may change, and which two steps must not be split?"
+    checks:
+      - "class LockerStation"
+    after: |
+      **One good way to say it:** "The station has lockers and a rule that picks one. A drop finds a locker, takes it, and gives out a code. That's find and take, so with several screens I'd hold a lock around it. A pick-up takes the code out of the table, so it works only once. Whoever wants to know about it, such as the text message service, is a listener."
+
+      It's the parking lot again: something limited, a ticket, a rule that may change, and somebody who wants to hear about it. Meeting rooms, bikes, cinema seats and hotel rooms are the same problem.
