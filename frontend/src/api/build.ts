@@ -25,6 +25,23 @@ export interface Word {
   meaning: string;
 }
 
+/** A small card in a row, such as one page of a file. */
+export interface LaneItem {
+  /** Set by a replay, so the card glides when it changes lanes. */
+  id?: string;
+  lines: string[];
+  state: "plain" | "hot" | "good" | "bad" | "risk" | "gone";
+  /** The customer was told. */
+  bell?: boolean;
+}
+
+export interface Lane {
+  title: string;
+  sub: string;
+  good?: boolean;
+  items: LaneItem[];
+}
+
 /** One picture story (content/build/<module>/scenes.yaml). A step holds only what changes. */
 export interface StorySpec {
   id: string;
@@ -37,6 +54,7 @@ export interface StorySpec {
     put: Record<string, string[]>;
     screen: Record<string, string>;
     file: Array<{ text: string; state: "ok" | "new" | "bad" | "skip" }> | null;
+    lanes: Lane[] | null;
     focus: string[];
     /** Pieces of text, each in exactly one line of `code`. */
     lit: string[];
@@ -68,7 +86,8 @@ export interface Sprint {
   learn: string;
   tasks: Task[];
   words: Word[];
-  expect: "loses" | "survives" | "fast";
+  /** Opens with the learner's own code from the sprint before. */
+  carryOn: boolean;
   after: string;
   start: string;
   answer: string;
@@ -87,6 +106,7 @@ export interface BuildModule {
   minutes: number;
   outcome: string;
   entry: string;
+  run: { button: string; unlock: string; ready: string };
   steps: StepId[];
   ticket: {
     title: string;
@@ -107,8 +127,7 @@ export interface BuildModule {
   };
   pictures: { scenes: StorySpec[]; bars: BarsSpec[] };
   sprints: Sprint[];
-  targets: { perSecond: number; saleMs: number; quietMs: number };
-  decide: { intro: string; settings: Array<[number, number]>; fields: TextFieldSpec[]; example: string };
+  decide: { intro: string; settings: number[][]; fields: TextFieldSpec[]; example: string };
   work: {
     intro: string;
     warning: string;
@@ -140,56 +159,55 @@ export interface StepState {
 
 export type Progress = Partial<Record<StepId, StepState>>;
 
-/** The failure rig's report (content/build/<module>/rig.py). */
-export interface Failures {
-  runs: number;
-  confirmed: number;
-  lost: number;
-  lostRuns: number;
-  wrongRuns: number;
-  crashedRuns: number;
-  survived: boolean;
+/** A short run of the learner's own code, one step at a time. */
+export interface Replay {
+  steps: Array<{
+    say: string;
+    detail: string;
+    /** The line of the learner's code that made this step happen. */
+    line: number | null;
+    clock: number;
+    lanes: Lane[];
+    /** What a failure at this moment would leave behind. */
+    break?: { lanes: Lane[]; say: string; bad: boolean };
+  }>;
+  breakLabel?: string;
+  fixLabel?: string;
+  key: Array<{ text: string; bell?: boolean; state?: LaneItem["state"] }>;
+}
+
+/** What the failure rig found (content/build/<module>/rig.py, break_it). The rig writes every word; the page only draws. */
+export interface Report {
+  /** The sprint's goal is met. */
+  done: boolean;
+  ok: boolean;
+  title: string;
+  text?: string;
   /** One character per run: "." nothing went wrong, "x" something did. */
-  grid: string;
-  example: {
-    cut: number;
-    confirmed: number;
-    found: number;
-    missing: string[];
-    missingCount: number;
-    wrong: string[];
-    error: string | null;
-    file: string;
-  } | null;
+  grid?: { cells: string; label: string };
+  chart?: Chart;
+  stats?: Array<{ label: string; value: string; bad?: boolean }>;
+  example?: { title: string; text: string; fileLabel?: string; file?: string } | null;
+  goals?: { title: string; rows: Array<{ label: string; value: string; need: string; ok: boolean }>; note: string };
+  replay?: Replay;
+  /** Replaces the sprint's own closing words when the run went another way than expected. */
+  after?: { title: string; text: string };
 }
 
-export interface Speed {
-  perSecond: number;
-  quietMs: number | null;
-  saleMs: number | null;
-  stuck: number;
+export interface Chart {
+  title: string;
+  x: string;
+  unit: string;
+  lines: Array<{ name: string; main: boolean; points: Array<[number, number]> }>;
+  goal?: { value: number; label: string };
 }
 
-export interface TimelineStep {
-  kind: "order" | "write" | "append" | "sync" | "confirm";
-  text: string;
-  placed: string[];
-  confirmed: string[];
-  safe: string[];
-  maybe: string[];
-  worst: string[];
-  clock: number;
-  /** The line of the learner's code that made this step happen. */
-  line: number | null;
+/** The table in the decision step. */
+export interface SettingTable {
+  head: string[];
+  rows: string[][];
+  note: string;
 }
-
-export interface BreakReport {
-  failures: Failures;
-  timeline: TimelineStep[];
-  speed?: Speed;
-}
-
-export type SettingRow = Speed & { batch: number; maxWaitMs: number };
 
 const base = (id: string) => `/api/build/modules/${encodeURIComponent(id)}`;
 

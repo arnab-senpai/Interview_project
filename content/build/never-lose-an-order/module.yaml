@@ -4,6 +4,10 @@ outcome: >-
   You will have an order store that survived 1,000 power cuts, a one-page decision about speed against waiting,
   and three questions answered about a system you work on.
 entry: OrderStore
+run:
+  button: Cut the power 1,000 times
+  unlock: The power cuts unlock
+  ready: Every step works. Now break it.
 
 ticket:
   title: Confirmed orders vanished after a power cut
@@ -81,7 +85,6 @@ sprints:
     words:
       - { term: "JSON", meaning: "A way to write a dictionary as text, so it fits in a file." }
       - { term: "Restart", meaning: "The program stops and starts again. Its memory is empty, the file isn't." }
-    expect: loses
     after: |
       Your store works, and it still loses orders. That is the point of this sprint: a normal restart and a power cut are different tests, and most code is only ever given the first one.
 
@@ -128,7 +131,6 @@ sprints:
       - { term: "Append-only log", meaning: "A file you only add to. Old lines are never touched." }
       - { term: "Sync", meaning: "Wait until everything written so far is on the disk." }
       - { term: "Checksum", meaning: "A short code worked out from a text. It shows when part of the text is missing." }
-    expect: survives
     after: |
       Nothing was lost, and it's worth being able to say why: **an order is confirmed only after it is on the disk, and a damaged line can always be recognised.**
 
@@ -136,6 +138,7 @@ sprints:
 
   - id: sprint-3
     title: Make it fast
+    carryOn: true
     goal: Handle 1,500 orders a second and still lose nothing.
     tasks:
       - id: settings
@@ -164,16 +167,11 @@ sprints:
     words:
       - { term: "Group commit", meaning: "Several orders share one sync, and are confirmed together." }
       - { term: "Batch", meaning: "How many orders may share one sync." }
-    expect: fast
     after: |
       It still loses nothing, and it now keeps up with the sale. You didn't make the disk faster. You stopped paying for it once per order.
 
       It isn't free. On a quiet evening each customer now waits for a group that never fills. Whether that is a good trade is a decision, and you make it next.
 
-targets:
-  perSecond: 1500
-  saleMs: 50
-  quietMs: 50
 
 decide:
   intro: |

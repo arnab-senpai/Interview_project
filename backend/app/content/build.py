@@ -9,7 +9,9 @@ learner's own system. Its folder holds:
     sprint-N.learn.md         the sprint's lesson; a ```task block places each small thing to build
     scenes.yaml               the pictures; a lesson places each one with a ```scene or ```bars block
     kit.py                    what the learner's code runs on (shown to the learner)
-    rig.py                    the failure rig: breaks the learner's code and reports what it saw
+    rig.py                    the failure rig. The page calls three functions, each with the learner's class:
+                              break_it(cls, sprint) -> the report, replay(cls) -> a short run step by step,
+                              settings(cls, choices) -> the decision table (shapes: frontend/src/api/build.ts)
     ticket.py                 the code from the ticket
     sprint-N.start.py         what the editor opens with
     sprint-N.answer.py        one good answer
@@ -129,19 +131,19 @@ class Sprint(_Strict):
     learn: str = ""  # sprint-N.learn.md
     tasks: list[Task] = Field(min_length=1)
     words: list[Word] = Field(min_length=1)
-    # What the failure run should show once the sprint is done: it loses data (and that is the lesson),
-    # it loses nothing, or it loses nothing and meets the speed targets.
-    expect: Literal["loses", "survives", "fast"]
+    carry_on: bool = False  # opens with the learner's own code from the sprint before, when there is one
     after: str
     start: str = ""
     answer: str = ""
     tests: str = ""
 
 
-class Targets(_Strict):
-    per_second: int = Field(gt=0)
-    sale_ms: float = Field(gt=0)
-    quiet_ms: float = Field(gt=0)
+class Run(_Strict):
+    """The button that puts the learner's code through the failure rig."""
+
+    button: str
+    unlock: str  # "The power cuts unlock", before "after all 4 steps"
+    ready: str   # said once every step works
 
 
 class TextField(_Strict):
@@ -152,7 +154,7 @@ class TextField(_Strict):
 
 class Decide(_Strict):
     intro: str
-    settings: list[tuple[int, float]] = Field(min_length=2, max_length=6)
+    settings: list[list[float]] = Field(min_length=2, max_length=6)  # what the rig's settings() compares
     fields: list[TextField] = Field(min_length=1)
     example: str
 
@@ -195,6 +197,19 @@ class FileLine(_Strict):
     state: Literal["ok", "new", "bad", "skip"] = "ok"
 
 
+class LaneItem(_Strict):
+    lines: list[str] = Field(min_length=1)
+    state: Literal["plain", "hot", "good", "bad", "risk", "gone"] = "plain"
+
+
+class Lane(_Strict):
+    """A row of small cards, such as the pages of a file. The rig's replay draws the same thing."""
+
+    title: str
+    sub: str = ""
+    items: list[LaneItem] = Field(default_factory=list)
+
+
 class SceneStep(_Strict):
     """What changes in this step. Everything else stays as the step before left it."""
 
@@ -203,6 +218,7 @@ class SceneStep(_Strict):
     put: dict[str, list[str]] = Field(default_factory=dict)  # order -> every actor that has it from now on
     screen: dict[str, str] = Field(default_factory=dict)     # actor -> what it says ("" clears it)
     file: list[FileLine] | None = None
+    lanes: list[Lane] | None = None
     focus: list[str] = Field(default_factory=list)
     lit: list[str] = Field(default_factory=list)  # pieces of text, each in exactly one line of the scene's code
     cut: Literal["power", "wipe"] | None = None  # empties every actor that doesn't keep things
@@ -211,13 +227,15 @@ class SceneStep(_Strict):
 class Scene(_Strict):
     id: str = Field(pattern=ID)
     title: str
-    cast: list[Actor] = Field(min_length=2, max_length=4)
+    cast: list[Actor] = Field(default_factory=list, max_length=4)  # none when the lanes are the picture
     code: str = ""  # shown under the picture
     steps: list[SceneStep] = Field(min_length=2)
 
     @model_validator(mode="after")
     def _known_actors(self) -> "Scene":
         ids = {a.id for a in self.cast}
+        if len(ids) < 2 and not self.steps[0].lanes:
+            raise ValueError(f"scene {self.id} needs a cast of two or more, or lanes in its first step")
         for n, s in enumerate(self.steps, 1):
             used = {a for places in s.put.values() for a in places} | set(s.screen) | set(s.focus)
             if used - ids:
@@ -262,10 +280,10 @@ class Module(_Strict):
     minutes: int = Field(ge=15, le=480)
     outcome: str
     entry: str  # the class the learner writes and the rig runs
+    run: Run
     ticket: Ticket
     learn: Learn
     sprints: list[Sprint] = Field(min_length=3, max_length=3)
-    targets: Targets
     decide: Decide
     work: Work
     next: Next

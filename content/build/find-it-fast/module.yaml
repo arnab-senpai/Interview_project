@@ -1,0 +1,232 @@
+id: find-it-fast
+minutes: 150
+outcome: >-
+  You will have an order history that opens in 13 ms with 20,000 orders saved, a one-page decision about finding
+  against saving, and three questions answered about a system you work on.
+entry: OrderHistory
+run:
+  button: Save 20,000 orders
+  unlock: The big run unlocks
+  ready: Every step works. Now try it with 20,000 orders.
+
+ticket:
+  title: Order history takes seconds to open
+  from: Support, Monday 9:10 am
+  body: |
+    "My orders" takes **two seconds** to open. A year ago it was instant.
+
+    Customers who tap it again make it worse for everyone. Three restaurants say people now phone them to ask what they ordered last time.
+
+    Please make it fast again. And please make it stay fast, because we get more orders every day.
+  story: |
+    Here is one customer, one step at a time.
+
+    ```scene
+    the-wait
+    ```
+
+    The answer was right, the server was healthy and the code hadn't changed. So where did two seconds go? You don't have to know yet. The next step shows you.
+  done:
+    - "\"My orders\" opens in 20 ms or less with 20,000 orders saved."
+    - The service still saves 1,500 orders a second in a flash sale.
+    - The team can read why you chose this design.
+
+learn:
+  title: Why it got slow
+  goal: Find out what the disk really does when a program looks for three orders.
+  runIntro: |
+    The program from the ticket is in the **Run it** panel, with 10 orders and 3 to a page. Press the arrow to go one step at a time.
+
+    Saving is quick: each order goes at the end. Now go to the end, where Meera opens "My orders", and count the pages.
+  check:
+    question: "Thali doubles its orders next year. With this code, how long does \"My orders\" take for a customer who has only ever placed one order?"
+    options:
+      - text: The same as now, because this customer still has one order
+        why: "That would be true if the work depended on what the customer asked for. This code fetches every page, whoever is asking."
+      - text: Twice as long, about four seconds
+        correct: true
+        why: "Twice the orders means twice the pages, and the code fetches all of them. One order or fifty makes no difference."
+      - text: A little longer, because the new orders are at the end of the file
+        why: "The new orders are at the end, and the code reads to the end every time. It can't stop at the first match, because there might be another."
+  plan:
+    intro: "Sorted things are fast to search and slow to keep sorted. You'll meet both halves of that sentence, and then get around it."
+    steps:
+      - { sprint: sprint-1, text: "Keep a sorted copy. Finding gets fast, and something else gets slow." }
+      - { sprint: sprint-2, text: "Collect new orders and write them down in small sorted files." }
+      - { sprint: sprint-3, text: "Merge the small files, so finding stays fast as orders pile up." }
+  words:
+    - { term: Page, meaning: "The smallest piece a disk hands over. Here, 10 orders." }
+    - { term: Full scan, meaning: "Fetching every page to find a few rows. It gets slower as the data grows." }
+    - { term: Index, meaning: "A second copy of some data, sorted so that things can be found." }
+
+sprints:
+  - id: sprint-1
+    title: Make it quick to find
+    goal: Open "My orders" in 20 ms or less.
+    tasks:
+      - id: sorted-copy
+        title: Keep a sorted copy
+        body: |
+          In `add`, put the same `row` in a second file called `"by-customer"`, in its sorted place.
+        hints:
+          - "One line: `self.files.insert(\"by-customer\", row)`."
+        tests: [test_there_is_a_sorted_copy]
+      - id: right-page
+        title: Find the right page
+        body: |
+          Finish `first_page(name, customer)`. It has the same shape as `page_for`, with two differences:
+
+          - Fetch the middle page with `self.files.read(name, middle)`.
+          - A page holds rows, so compare the **customer** of its last row, `[-1][0]`.
+        hints:
+          - "`low` and `high` are already set. The `while` loop goes between that line and `return low`."
+          - "The comparison is `if self.files.read(name, middle)[-1][0] < customer:`."
+        tests: [test_the_right_page, test_the_right_page_in_a_few_reads]
+      - id: read-on
+        title: Read on until you're past them
+        body: |
+          Change `find` so that it reads `"by-customer"`:
+
+          1. Start at `self.first_page("by-customer", customer)` instead of page 0.
+          2. After each page, stop if its last row belongs to a customer who comes later.
+        hints:
+          - "`range(start, end)` can begin at any page: `range(self.first_page(\"by-customer\", customer), self.files.pages(\"by-customer\"))`."
+          - "Keep the page in a variable, `rows`. Fetching it twice costs twice."
+          - "`if rows[-1][0] > customer:` and then `break`, after the inner loop."
+        tests: [test_every_order_is_found, test_find_reads_few_pages, test_no_orders_yet]
+    words:
+      - { term: Binary search, meaning: "Look in the middle, forget the wrong half, repeat. It needs sorted data." }
+      - { term: Sorted copy, meaning: "The same rows in another order. It has to be kept up to date on every save." }
+    after: |
+      "My orders" went from two seconds to 14 ms, and it will hardly get slower: twice the orders is one more look.
+
+      Now look at the other number. Only about **26 orders a second** get in, and a flash sale brings 1,500. Every new order pushes half of the sorted file along, so each save writes about 750 pages.
+
+      That's the price of an index, and every index has it. **It makes finding faster and saving slower.**
+
+  - id: sprint-2
+    title: Make it quick to save
+    goal: Save 1,500 orders a second again, and still find every order.
+    tasks:
+      - id: keep-fresh
+        title: Put new orders on the trolley
+        body: |
+          In `add`, also append the row to `self.fresh`. The line for the log stays.
+        hints:
+          - "`self.fresh.append(row)`"
+        tests: [test_new_orders_wait_in_memory]
+      - id: write-runs
+        title: Write a run when it's full
+        body: |
+          1. Finish `write_run(self, rows)`: add 1 to `self.made`, write `rows` to a file called `run-` and that number, and append the name to `self.runs`.
+          2. In `add`, when `self.fresh` has `FULL` orders: call `write_run` with the orders **sorted**, make `self.fresh` empty, and delete `"log"`.
+        hints:
+          - "`write_run` has four lines: count, name, `self.files.write(name, rows)`, `self.runs.append(name)`."
+          - "`if len(self.fresh) >= self.FULL:` then `self.write_run(sorted(self.fresh))`."
+          - "Delete the log last, with `self.files.delete(\"log\")`. By then the orders are safe in the run."
+        tests: [test_write_run_makes_a_numbered_file, test_a_full_list_becomes_a_sorted_run, test_the_log_starts_again]
+      - id: look-everywhere
+        title: Look everywhere
+        body: |
+          In `find`, collect the customer's rows from every run with `self.find_in(name, customer)`. Then add the ones that are still in `self.fresh`.
+        hints:
+          - "`found += self.find_in(name, customer)` adds a whole list to `found`."
+          - "For `self.fresh`, use a loop with `if row[0] == customer:`, as in the code from the ticket."
+        tests: [test_find_looks_everywhere]
+    words:
+      - { term: Memtable, meaning: "The newest rows, kept in memory until there are enough to write." }
+      - { term: Run, meaning: "A sorted file that is written once and never changed. Also called an SSTable." }
+    after: |
+      Saving is back at almost 4,000 orders a second. You stopped changing files, and only ever write new ones.
+
+      But look at the line in the chart. "My orders" takes **281 ms** with 40 runs, and it keeps climbing. The work grows with the number of orders again, just as it did in the ticket.
+
+      Each run is quick to search. There are just too many of them.
+
+  - id: sprint-3
+    title: Make it stay fast
+    goal: Find in 20 ms and save 1,500 a second, however many orders there are.
+    carryOn: true
+    tasks:
+      - id: write-signs
+        title: Put up signs
+        body: |
+          1. If they aren't there yet, add `MAX_RUNS = 8` to the class and `self.signs = {}` in `__init__`.
+          2. In `write_run`, store the first customer of each page in `self.signs[name]`. A page has `self.files.PAGE` rows.
+        hints:
+          - "The first rows of the pages are at 0, PAGE, 2 × PAGE and so on: `range(0, len(rows), self.files.PAGE)`."
+          - "`rows[i][0]` is the customer of row `i`."
+        tests: [test_every_page_has_a_sign]
+      - id: use-signs
+        title: Read the signs, not the pages
+        body: |
+          Replace everything inside `first_page` with one line that uses `bisect_left` on `self.signs[name]`. Don't go below page 0.
+        hints:
+          - "The example does it for the cookbook: `max(0, bisect_left(signs, \"dosa\") - 1)`."
+        tests: [test_first_page_reads_nothing, test_a_customer_over_two_pages_is_whole]
+      - id: merge-runs
+        title: Merge when there are too many
+        body: |
+          1. Write `merge(self)`: read every run with `self.files.read_all(name)`, merge the lists, write them as one new run, and delete the old files.
+          2. At the end of `write_run`, call it when there are more than `MAX_RUNS` runs.
+        hints:
+          - "Remember the old names first: `old = self.runs`. Then set `self.runs = []`, so the new run is the only one."
+          - "`rows = list(heapq.merge(*piles))`, and `self.write_run(rows)` writes them with a new number and new signs."
+          - "The last lines are a loop over `old` with `self.files.delete(name)`."
+        tests: [test_the_number_of_runs_stays_small, test_merging_loses_nothing, test_old_files_are_deleted]
+    words:
+      - { term: Merge, meaning: "Turn several sorted files into one, reading each once. Also called compaction." }
+      - { term: LSM tree, meaning: "Memory first, then sorted files, then merging. Built for lots of writing." }
+      - { term: B-tree, meaning: "One sorted file, changed in place, with signs above it. The usual index in PostgreSQL and MySQL." }
+    after: |
+      Both numbers are good at the same time, and the line in the chart no longer climbs. It goes up a little with every new run and drops at every merge.
+
+      The work hasn't disappeared. You moved it. Now and then one save has to wait for a merge, which here takes **168 ms**. Real databases do the merging in the background, a piece at a time. And how often to merge is a choice, which you make next.
+
+decide:
+  intro: |
+    Good engineers leave a record of why, so the next person doesn't have to guess or argue it again. Write yours in one page. A few plain sentences in each box are enough.
+
+    Use the table as evidence. It runs **your own store** with four different settings.
+  settings:
+    - [500, 1]
+    - [500, 8]
+    - [500, 64]
+    - [2000, 8]
+  fields:
+    - { id: context, label: "What problem are you solving?", hint: "What was slow, and what must stay true as orders grow? Two or three sentences." }
+    - { id: options, label: "Which options did you compare?", hint: "At least two, with a number for each from the table. The sorted file from sprint 1 counts too." }
+    - { id: choice, label: "What did you choose?", hint: "Name the exact settings, and the main reason." }
+    - { id: cost, label: "What does it cost?", hint: "Who waits longer, and when? What would a power cut mean for a bigger FULL?" }
+    - { id: change, label: "What would change your mind?", hint: "For example, far more reading than writing, or a pause that customers notice." }
+  example: |
+    **Problem.** "My orders" read every page we have, so it got slower with every order: two seconds at 20,000. It must open in 20 ms and stay there as we grow, and we must still save 1,500 orders a second.
+
+    **Options.** One sorted file: opens in 14 ms, but saves only 26 orders a second. Runs of 500, merged above 8 runs: 13 ms and about 3,500 a second. The same runs, merged every time: 3 ms, but about 1,800 a second. Never merging: 51 ms and rising.
+
+    **Choice.** Runs of 500, merged above 8. Both goals are met, with room to spare on the saving side.
+
+    **Cost.** One order in 4,000 waits up to 168 ms for a merge. Every order is written several times over its life. Up to 500 orders are only in memory and in the log, so a restart has to read the log first.
+
+    **What would change our mind.** If customers read far more than they order, we would merge more often or use a B-tree. If the pause shows up in complaints, we would merge in the background.
+
+work:
+  intro: |
+    Now look at something real. Pick a service you work on, or one you use every day. If you don't know an answer, write down who would. Finding out is the useful part.
+  warning: "Only you can see these answers, but don't paste passwords, customer data or anything your company wouldn't want outside its own systems."
+  questions:
+    - { id: slowest, label: "Which screen or query gets slower as the data grows?", hint: "Think of a list, a search or a report. What does it have to go through?" }
+    - { id: index, label: "Which index does it use, and how do you know?", hint: "Ask the database for its plan. A guess doesn't count." }
+    - { id: unused, label: "Which index is paid for on every save, and never used?", hint: "Many systems have one. Who could check, and who could remove it?" }
+  look:
+    - { system: PostgreSQL, setting: EXPLAIN ANALYZE, text: "Shows how a query really ran. `Seq Scan` goes through the whole table, like the code in the ticket. `Index Scan` uses an index. A Seq Scan is fine on a small table, or when you need most of the rows.", url: "https://www.postgresql.org/docs/current/using-explain.html" }
+    - { system: PostgreSQL, setting: pg_stat_user_indexes, text: "Counts how often each index was used, in `idx_scan`. An index that stays at 0 costs time on every save. Check that it doesn't enforce a unique value before you remove it.", url: "https://www.postgresql.org/docs/current/monitoring-stats.html" }
+    - { system: Apache Cassandra, setting: min_threshold, text: "With size-tiered compaction, this many files of similar size trigger a merge. The default is 4. It does the job of your `MAX_RUNS`.", url: "https://cassandra.apache.org/doc/stable/cassandra/managing/operating/compaction/stcs.html" }
+
+next:
+  canDo:
+    - Explain why a query gets slower although nobody changed it.
+    - Say what an index costs, with numbers, and not only what it gives.
+    - Tell a B-tree from an LSM tree, and pick one for a workload.
+  reading: { guide: shelf-bigtable, why: "The Google paper that made this design popular. Look for the memtable, the sorted files and the merging. You have built small versions of all three." }
+  lesson: { guide: hld-storage-engines, why: "The interview view of the same ground, with indexes on more than one column." }

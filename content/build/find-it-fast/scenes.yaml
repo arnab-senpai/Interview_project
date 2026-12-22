@@ -1,0 +1,260 @@
+# Pictures for the lessons. A lesson places one with a ```scene or ```bars block.
+# `lanes` are rows of small cards, such as the pages of a file; a step without them keeps the ones before.
+# `code` goes under the picture, and `lit` names the lines a step is about by a piece of their text.
+scenes:
+  - id: the-wait
+    title: What Meera saw
+    cast:
+      - { id: phone, kind: phone, name: Meera's phone, keeps: true }
+      - { id: service, kind: server, name: Our history service, sub: a program on our server }
+      - { id: disk, kind: disk, name: The disk, sub: "20,000 orders in one file", keeps: true }
+    steps:
+      - say: "Meera wants the same biryani as last week. She opens \"My orders\"."
+        clock: 8:40 pm
+        screen: { phone: "My orders" }
+      - say: "Our service asks the disk for her orders."
+        screen: { phone: "Loading...", service: "Orders for Meera?" }
+        focus: [disk]
+      - say: "Two seconds go by. She has placed three orders in her life."
+        screen: { service: "Still looking..." }
+        focus: [disk]
+      - say: "She taps again. Now the disk does the same work a second time, while other customers wait behind her."
+        screen: { service: "Orders for Meera? And again?" }
+      - say: "The list appears. It was right all along. It was just late."
+        screen: { phone: "3 orders", service: "" }
+      - say: "Last year this took a tenth of a second. Nobody has changed the code since."
+        clock: "8:41 pm"
+
+  - id: shoebox
+    title: Looking for Meera's receipts
+    steps:
+      - say: "The shoebox. Every receipt went in at the back, in the order it was written."
+        lanes:
+          - &box { title: The shoebox, sub: newest at the back, items: [{ lines: [Ravi] }, { lines: [Meera] }, { lines: [Dev] }, { lines: [Sana] }, { lines: [Arun] }, { lines: [Meera] }, { lines: [Kiran] }, { lines: [Meera] }] }
+      - say: "Meera asks for her receipts. You start at the front, and find one quickly."
+        lanes:
+          - { title: The shoebox, sub: newest at the back, items: [{ lines: [Ravi], state: hot }, { lines: [Meera], state: good }, { lines: [Dev] }, { lines: [Sana] }, { lines: [Arun] }, { lines: [Meera] }, { lines: [Kiran] }, { lines: [Meera] }] }
+      - say: "But there may be more. You can only be sure after you've looked at every single one."
+        lanes:
+          - { title: The shoebox, sub: newest at the back, items: [{ lines: [Ravi], state: hot }, { lines: [Meera], state: good }, { lines: [Dev], state: hot }, { lines: [Sana], state: hot }, { lines: [Arun], state: hot }, { lines: [Meera], state: good }, { lines: [Kiran], state: hot }, { lines: [Meera], state: good }] }
+      - say: "Now suppose you also keep a folder with a copy of each receipt, sorted by name."
+        lanes:
+          - *box
+          - { title: The folder, sub: sorted by name, items: [{ lines: [Arun] }, { lines: [Dev] }, { lines: [Kiran] }, { lines: [Meera] }, { lines: [Meera] }, { lines: [Meera] }, { lines: [Ravi] }, { lines: [Sana] }] }
+      - say: "Open the folder in the middle. You're at Meera already, and her receipts are side by side."
+        lanes:
+          - *box
+          - { title: The folder, sub: sorted by name, items: [{ lines: [Arun] }, { lines: [Dev] }, { lines: [Kiran] }, { lines: [Meera], state: hot }, { lines: [Meera] }, { lines: [Meera] }, { lines: [Ravi] }, { lines: [Sana] }] }
+      - say: "The next name is Ravi, so you can stop. There can't be another Meera further on."
+        lanes:
+          - *box
+          - { title: The folder, sub: sorted by name, items: [{ lines: [Arun] }, { lines: [Dev] }, { lines: [Kiran] }, { lines: [Meera], state: good }, { lines: [Meera], state: good }, { lines: [Meera], state: good }, { lines: [Ravi], state: hot }, { lines: [Sana] }] }
+
+  - id: every-page
+    title: What our code does for Meera
+    code: |
+      def find(self, customer):
+          found = []
+          for page in range(self.files.pages("orders")):
+              for row in self.files.read("orders", page):
+                  if row[0] == customer:
+                      found.append(row)
+          return found
+    steps:
+      - say: "The file has a page for every few orders, in the order they arrived. \"Meera 2\" is order 2, from Meera. The picture has 3 orders to a page, our system has 10."
+        lanes:
+          - { title: orders, sub: a file on the disk, items: [{ lines: [Ravi 1, Meera 2, Dev 3] }, { lines: [Sana 4, Arun 5, Meera 6] }, { lines: [Dev 7, Ravi 8, Kiran 9] }, { lines: [Meera 10] }] }
+      - say: "Fetch the first page: 1 ms. One of its three orders is Meera's."
+        lit: ["self.files.read("]
+        lanes:
+          - { title: orders, sub: a file on the disk, items: [{ lines: [Ravi 1, Meera 2, Dev 3], state: hot }, { lines: [Sana 4, Arun 5, Meera 6] }, { lines: [Dev 7, Ravi 8, Kiran 9] }, { lines: [Meera 10] }] }
+      - say: "Fetch the second page. Another 1 ms, another order."
+        lit: ["self.files.read("]
+        lanes:
+          - { title: orders, sub: a file on the disk, items: [{ lines: [Ravi 1, Meera 2, Dev 3] }, { lines: [Sana 4, Arun 5, Meera 6], state: hot }, { lines: [Dev 7, Ravi 8, Kiran 9] }, { lines: [Meera 10] }] }
+      - say: "The third page has nothing for her. We couldn't know that without fetching it."
+        lit: ["if row[0] == customer"]
+        lanes:
+          - { title: orders, sub: a file on the disk, items: [{ lines: [Ravi 1, Meera 2, Dev 3] }, { lines: [Sana 4, Arun 5, Meera 6] }, { lines: [Dev 7, Ravi 8, Kiran 9], state: hot }, { lines: [Meera 10] }] }
+      - say: "Only after the last page can we answer. 4 pages here is 4 ms. Our real file has 2,000."
+        lit: ["return found"]
+        lanes:
+          - { title: orders, sub: a file on the disk, items: [{ lines: [Ravi 1, Meera 2, Dev 3] }, { lines: [Sana 4, Arun 5, Meera 6] }, { lines: [Dev 7, Ravi 8, Kiran 9] }, { lines: [Meera 10], state: hot }] }
+
+  - id: make-room
+    title: A new order in a sorted file
+    code: |
+      self.files.append("orders", ("Dev", 7, 180))
+      self.files.insert("by-customer", ("Dev", 7, 180))
+    steps:
+      - say: "Two files with the same six orders. One is in order of arrival, the other in order of customer."
+        lanes:
+          - { title: orders, sub: in order of arrival, items: [{ lines: [Ravi 1, Meera 2, Dev 3] }, { lines: [Sana 4, Arun 5, Meera 6] }] }
+          - { title: by-customer, sub: the index, items: [{ lines: [Arun 5, Dev 3, Meera 2] }, { lines: [Meera 6, Ravi 1, Sana 4] }] }
+      - say: "Dev orders again. In `orders`, the new row goes at the end, and nothing else changes."
+        lit: ["append("]
+        lanes:
+          - { title: orders, sub: in order of arrival, items: [{ lines: [Ravi 1, Meera 2, Dev 3] }, { lines: [Sana 4, Arun 5, Meera 6] }, { lines: [Dev 7], state: hot }] }
+          - { title: by-customer, sub: the index, items: [{ lines: [Arun 5, Dev 3, Meera 2] }, { lines: [Meera 6, Ravi 1, Sana 4] }] }
+      - say: "In `by-customer`, it belongs right after Dev's first order. Every row behind it moves up one place, into the next page if it has to."
+        lit: ["insert("]
+        lanes:
+          - { title: orders, sub: in order of arrival, items: [{ lines: [Ravi 1, Meera 2, Dev 3] }, { lines: [Sana 4, Arun 5, Meera 6] }, { lines: [Dev 7] }] }
+          - { title: by-customer, sub: the index, items: [{ lines: [Arun 5, Dev 3, Dev 7], state: hot }, { lines: [Meera 2, Meera 6, Ravi 1], state: hot }, { lines: [Sana 4], state: hot }] }
+
+  - id: halving
+    title: On which page is paneer?
+    code: |
+      def page_for(dish, pages):
+          low, high = 0, len(pages) - 1
+          while low < high:
+              middle = (low + high) // 2
+              if pages[middle][-1] < dish:
+                  low = middle + 1
+              else:
+                  high = middle
+          return low
+    steps:
+      - say: "A cookbook of 8 pages, sorted by dish. Paneer can be on any of them, so `low` is page 0 and `high` is page 7."
+        lit: ["low, high ="]
+        lanes:
+          - { title: The cookbook, sub: "8 pages, 0 to 7", items: [{ lines: [aloo, biryani] }, { lines: [chai, chole] }, { lines: [dal, dosa] }, { lines: [halwa, idli] }, { lines: [kheer, lassi] }, { lines: [naan, paneer] }, { lines: [poha, raita] }, { lines: [samosa, vada] }] }
+      - say: "The middle is page 3. It ends with idli, which comes before paneer."
+        lit: ["middle =", "if pages[middle]"]
+        lanes:
+          - { title: The cookbook, sub: "8 pages, 0 to 7", items: [{ lines: [aloo, biryani] }, { lines: [chai, chole] }, { lines: [dal, dosa] }, { lines: [halwa, idli], state: hot }, { lines: [kheer, lassi] }, { lines: [naan, paneer] }, { lines: [poha, raita] }, { lines: [samosa, vada] }] }
+      - say: "So page 3 and everything before it is out. `low` becomes 4."
+        lit: ["low = middle + 1"]
+        lanes:
+          - { title: The cookbook, sub: "8 pages, 0 to 7", items: [{ lines: [aloo, biryani], state: gone }, { lines: [chai, chole], state: gone }, { lines: [dal, dosa], state: gone }, { lines: [halwa, idli], state: gone }, { lines: [kheer, lassi] }, { lines: [naan, paneer] }, { lines: [poha, raita] }, { lines: [samosa, vada] }] }
+      - say: "The middle of what's left is page 5. It ends with paneer, which is not before paneer. So it's this page or an earlier one, and `high` becomes 5."
+        lit: ["high = middle"]
+        lanes:
+          - { title: The cookbook, sub: "8 pages, 0 to 7", items: [{ lines: [aloo, biryani], state: gone }, { lines: [chai, chole], state: gone }, { lines: [dal, dosa], state: gone }, { lines: [halwa, idli], state: gone }, { lines: [kheer, lassi] }, { lines: [naan, paneer], state: hot }, { lines: [poha, raita], state: gone }, { lines: [samosa, vada], state: gone }] }
+      - say: "The middle of pages 4 and 5 is page 4. It ends with lassi, before paneer. `low` becomes 5."
+        lit: ["low = middle + 1"]
+        lanes:
+          - { title: The cookbook, sub: "8 pages, 0 to 7", items: [{ lines: [aloo, biryani], state: gone }, { lines: [chai, chole], state: gone }, { lines: [dal, dosa], state: gone }, { lines: [halwa, idli], state: gone }, { lines: [kheer, lassi], state: gone }, { lines: [naan, paneer] }, { lines: [poha, raita], state: gone }, { lines: [samosa, vada], state: gone }] }
+      - say: "`low` and `high` are both 5, so that's the page. Three looks instead of eight."
+        lit: ["return low"]
+        lanes:
+          - { title: The cookbook, sub: "8 pages, 0 to 7", items: [{ lines: [aloo, biryani], state: gone }, { lines: [chai, chole], state: gone }, { lines: [dal, dosa], state: gone }, { lines: [halwa, idli], state: gone }, { lines: [kheer, lassi], state: gone }, { lines: [naan, paneer], state: good }, { lines: [poha, raita], state: gone }, { lines: [samosa, vada], state: gone }] }
+
+  - id: trolley
+    title: Books come back to the library
+    code: |
+      class Returns:
+          TROLLEY = 3
+
+          def __init__(self):
+              self.trolley = []
+              self.boxes = []
+
+          def bring_back(self, book):
+              self.trolley.append(book)
+              if len(self.trolley) >= self.TROLLEY:
+                  self.boxes.append(sorted(self.trolley))
+                  self.trolley = []  # empty again
+
+          def is_here(self, book):
+              for box in self.boxes:
+                  if book in box:
+                      return True
+              return book in self.trolley
+    steps:
+      - say: "Two books come back. They go on the trolley, in any order."
+        lit: ["self.trolley.append("]
+        lanes:
+          - { title: The trolley, sub: in memory, items: [{ lines: [Poems] }, { lines: [Atlas] }] }
+      - say: "The third book fills the trolley."
+        lit: ["if len(self.trolley)"]
+        lanes:
+          - { title: The trolley, sub: in memory, items: [{ lines: [Poems] }, { lines: [Atlas] }, { lines: [Maths], state: hot }] }
+      - say: "All three are sorted and put away as one box. The trolley is empty again."
+        lit: ["self.boxes.append(", "self.trolley = []  #"]
+        lanes:
+          - { title: The trolley, sub: in memory }
+          - { title: Box 1, sub: sorted, items: [{ lines: [Atlas], state: hot }, { lines: [Maths], state: hot }, { lines: [Poems], state: hot }] }
+      - say: "The next three become a second box. Box 1 isn't touched."
+        lit: ["self.boxes.append("]
+        lanes:
+          - { title: The trolley, sub: in memory }
+          - { title: Box 1, sub: sorted, items: [{ lines: [Atlas] }, { lines: [Maths] }, { lines: [Poems] }] }
+          - { title: Box 2, sub: sorted, items: [{ lines: [Botany], state: hot }, { lines: [Novels], state: hot }, { lines: [Physics], state: hot }] }
+      - say: "Is \"Chess\" here? Look in box 1, then in box 2, then on the trolley."
+        lit: ["for box in self.boxes", "return book in self.trolley"]
+        lanes:
+          - { title: The trolley, sub: in memory, items: [{ lines: [Chess], state: good }] }
+          - { title: Box 1, sub: sorted, items: [{ lines: [Atlas], state: hot }, { lines: [Maths], state: hot }, { lines: [Poems], state: hot }] }
+          - { title: Box 2, sub: sorted, items: [{ lines: [Botany], state: hot }, { lines: [Novels], state: hot }, { lines: [Physics], state: hot }] }
+
+  - id: signs
+    title: Signs for a cookbook
+    code: |
+      signs = ["aloo", "chai", "dal", "halwa"]
+      page = max(0, bisect_left(signs, "dosa") - 1)
+    steps:
+      - say: "A cookbook on the disk, and in memory a sign for each page: its first dish."
+        lit: ["signs = "]
+        lanes:
+          - { title: The signs, sub: in memory, items: [{ lines: [aloo] }, { lines: [chai] }, { lines: [dal] }, { lines: [halwa] }] }
+          - { title: The cookbook, sub: on the disk, items: [{ lines: [aloo, biryani] }, { lines: [chai, chole] }, { lines: [dal, dosa] }, { lines: [halwa, idli] }] }
+      - say: "Where is dosa? The first sign that isn't before dosa is halwa, on page 3."
+        lit: ["bisect_left("]
+        lanes:
+          - { title: The signs, sub: in memory, items: [{ lines: [aloo] }, { lines: [chai] }, { lines: [dal] }, { lines: [halwa], state: hot }] }
+          - { title: The cookbook, sub: on the disk, items: [{ lines: [aloo, biryani] }, { lines: [chai, chole] }, { lines: [dal, dosa] }, { lines: [halwa, idli] }] }
+      - say: "Dosa comes before halwa, so it must be one page earlier. That's page 2, and the disk hasn't done anything yet."
+        lit: ["bisect_left("]
+        lanes:
+          - { title: The signs, sub: in memory, items: [{ lines: [aloo] }, { lines: [chai] }, { lines: [dal], state: hot }, { lines: [halwa] }] }
+          - { title: The cookbook, sub: on the disk, items: [{ lines: [aloo, biryani] }, { lines: [chai, chole] }, { lines: [dal, dosa] }, { lines: [halwa, idli] }] }
+      - say: "Now fetch one page, the right one."
+        lanes:
+          - { title: The signs, sub: in memory, items: [{ lines: [aloo] }, { lines: [chai] }, { lines: [dal] }, { lines: [halwa] }] }
+          - { title: The cookbook, sub: on the disk, items: [{ lines: [aloo, biryani] }, { lines: [chai, chole] }, { lines: [dal, dosa], state: good }, { lines: [halwa, idli] }] }
+
+  - id: two-piles
+    title: Two sorted piles become one
+    code: |
+      left = ["biryani", "idli", "naan"]
+      right = ["chai", "dosa"]
+      merged = list(heapq.merge(left, right))
+    steps:
+      - say: "Two sorted piles. The smallest dish of all must be on top of one of them, so compare only the tops."
+        lit: ["left = ", "right = "]
+        lanes:
+          - { title: Left, items: [{ lines: [biryani], state: hot }, { lines: [idli] }, { lines: [naan] }] }
+          - { title: Right, items: [{ lines: [chai], state: hot }, { lines: [dosa] }] }
+          - { title: Merged }
+      - say: "Biryani comes first. Take it, and compare the new top with chai."
+        lit: ["heapq.merge("]
+        lanes:
+          - { title: Left, items: [{ lines: [idli], state: hot }, { lines: [naan] }] }
+          - { title: Right, items: [{ lines: [chai], state: hot }, { lines: [dosa] }] }
+          - { title: Merged, items: [{ lines: [biryani] }] }
+      - say: "Chai, and then dosa. The right pile is empty."
+        lit: ["heapq.merge("]
+        lanes:
+          - { title: Left, items: [{ lines: [idli], state: hot }, { lines: [naan] }] }
+          - { title: Right }
+          - { title: Merged, items: [{ lines: [biryani] }, { lines: [chai] }, { lines: [dosa] }] }
+      - say: "The rest of the left pile goes on the end. Every dish was picked up once, and nothing was sorted again."
+        lit: ["merged = "]
+        lanes:
+          - { title: Left }
+          - { title: Right }
+          - { title: Merged, items: [{ lines: [biryani] }, { lines: [chai] }, { lines: [dosa] }, { lines: [idli] }, { lines: [naan] }] }
+
+bars:
+  - id: more-orders
+    title: Opening "My orders", for the same three orders
+    unit: ms
+    rows:
+      - label: With 1,000 orders saved
+        parts: [{ text: " ", size: 100 }]
+      - label: With 5,000
+        parts: [{ text: "500 pages", size: 500 }]
+      - label: With 20,000
+        parts: [{ text: "2,000 pages", size: 2000 }]
+    note: "20 times the orders, 20 times the wait."
