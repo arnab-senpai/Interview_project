@@ -1,3 +1,13 @@
+def test_orders_are_in_the_file():
+    """The file holds every order after it is placed"""
+    disk = Disk()
+    store = OrderStore(disk, lambda order_id: None)
+    store.place("o1", 250)
+    store.place("o2", 480)
+    text = disk.read()
+    missing = [part for part in ("o1", "250", "o2", "480") if part not in text]
+    assert not missing, f"the file is {text!r}, without {missing[0]}"
+
 def test_every_customer_is_told():
     """Each order is confirmed once"""
     told = []

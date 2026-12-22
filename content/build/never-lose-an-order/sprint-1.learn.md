@@ -7,42 +7,33 @@ It has two jobs:
 - **When an order comes in:** remember it, save it, tell the customer.
 - **When the program starts:** read the file, so it knows about the orders from before.
 
-Step through both jobs here. Watch the program's memory go empty at the restart, and fill up again from the file.
+## Watch a smaller store do it
+
+This one remembers which dishes are sold out. It does the same two jobs, and the line that is running lights up in its code.
 
 ```scene
-restart
+sold-out
 ```
 
-## How a dictionary gets into a file
-
-A file holds text, and your orders are a Python dictionary. JSON turns one into the other.
+A file holds text, and `self.dishes` is a Python dictionary. JSON turns one into the other: `dumps` makes the text to save, and `loads` turns it back.
 
 ```python
-import json
-
-json.dumps({"o1": 431})      # gives '{"o1": 431}'
-json.loads('{"o1": 431}')    # gives {"o1": 431}
+json.dumps({"dosa": 3})      # gives '{"dosa": 3}'
+json.loads('{"dosa": 3}')    # gives {"dosa": 3}
 ```
 
-`dumps` makes text to save. `loads` turns the text back into a dictionary.
+## Now your store: a new order
 
-## The same thing, already solved
+Your code is in the editor. It has the same shape, with orders instead of dishes, and one extra line that tells the customer.
 
-Here is a smaller store that does the same two jobs. It remembers which dishes are sold out. Read it line by line. Yours will have the same shape.
-
-```python
-class SoldOut:
-    def __init__(self, disk):
-        self.disk = disk
-        text = disk.read()                       # "" the very first time
-        self.dishes = json.loads(text or "{}")   # no text? start empty
-
-    def mark(self, dish, portions_missed):
-        self.dishes[dish] = portions_missed      # 1. remember it
-        self.disk.write(json.dumps(self.dishes)) # 2. save everything
+```task
+save-and-tell
 ```
 
-- `text or "{}"` handles the first start. There is no file yet, and `json.loads("")` would be an error.
-- `write` replaces the whole file, so it always gets the whole dictionary.
+## Then the start
 
-Your order store needs one more line that this one doesn't have: telling the customer.
+`text or "{}"` in the picture handles the very first start. There is no file yet, and `json.loads("")` would be an error.
+
+```task
+read-at-start
+```

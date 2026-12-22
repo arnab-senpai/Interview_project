@@ -6,6 +6,7 @@ place(order_id, amount). tick(waited_ms) is optional: the rig calls it when nobo
 Every number comes from running the learner's code. Nothing here knows which version it is given.
 """
 import random
+import sys
 
 
 class PowerCut(BaseException):
@@ -184,6 +185,14 @@ def settings(store_class, choices):
             for b, w in choices]
 
 
+def _running_line():
+    """The line of the learner's code that made the current call. judge_harness.py names that code."""
+    frame = sys._getframe()
+    while frame and frame.f_code.co_filename != "<your code>":
+        frame = frame.f_back
+    return frame.f_lineno if frame else None
+
+
 def timeline(store_class, orders=6):
     """Every step of a short run, and at each step which orders would come back if the power failed there."""
     steps, placed, confirmed = [], {}, []
@@ -197,7 +206,8 @@ def timeline(store_class, orders=6):
         maybe = [o for o in placed if o not in safe and any(o in w for w in ways)]
         worst = min(ways, key=len)
         steps.append({"kind": kind, "text": text[:160], "placed": list(placed), "confirmed": list(confirmed),
-                      "safe": safe, "maybe": maybe, "worst": worst, "clock": round(disk.clock, 2)})
+                      "safe": safe, "maybe": maybe, "worst": worst, "clock": round(disk.clock, 2),
+                      "line": store_class.place.__code__.co_firstlineno if kind == "order" else _running_line()})
 
     disk = RigDisk(on_change=look)
 

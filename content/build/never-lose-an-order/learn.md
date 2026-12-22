@@ -30,15 +30,4 @@ So "I saved the file" usually means "it's on the whiteboard".
 real-parts
 ```
 
-## Read the code from that night
-
-Here is the code that ran. The last three lines matter most.
-
-```ticket
-```
-
-1. `self.orders[order_id] = amount` keeps the order in the program's memory. That's the waiter's head.
-2. `self.disk.append(...)` adds a line to the file. It comes back at once, because the text is only in the system's memory. That's the whiteboard.
-3. `self.confirm(order_id)` tells the customer "Order placed".
-
-Nothing between lines 2 and 3 waits for the disk. **The promise is made one step too early.**
+The three lines of code under the picture are the whole story. Nothing between the second and the third waits for the disk. **The promise is made one step too early.**

@@ -1,9 +1,16 @@
 def test_confirm_comes_after_sync():
     """When the customer is told, nothing is still waiting in the cache"""
-    disk, unsafe = Disk(), []
-    store = OrderStore(disk, lambda order_id: unsafe.append(order_id) if disk._cached else None)
+    disk, told, unsafe = Disk(), [], []
+
+    def confirm(order_id):
+        told.append(order_id)
+        if disk._cached:
+            unsafe.append(order_id)
+
+    store = OrderStore(disk, confirm)
     store.place("o1", 250)
     store.place("o2", 480)
+    assert told == ["o1", "o2"], f"confirm() was called with {told}, expected ['o1', 'o2']"
     assert not unsafe, f"{unsafe[0]} was confirmed while its data was still in the cache"
 
 def test_orders_survive_a_normal_restart():
@@ -32,6 +39,7 @@ def test_a_half_written_order_is_ignored():
     whole = disk.read()
     store.place("o2", 480)
     line = disk.read()[len(whole):]
+    assert whole and line, "place() has not written anything yet"
     for keep in range(1, len(line) - 1):
         found = OrderStore(Disk(whole + line[:keep]), lambda order_id: None).orders
         assert found == {"o1": 250}, f"with the file ending in {line[:keep]!r}, orders is {found}"

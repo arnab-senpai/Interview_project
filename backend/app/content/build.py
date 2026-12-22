@@ -5,8 +5,8 @@ the same piece of code (each a lesson, then the learner's own code), a decision 
 learner's own system. Its folder holds:
 
     module.yaml               the words
-    learn.md                  why it happened; ```ticket places the ticket's code
-    sprint-N.learn.md         what the sprint needs: pictures, the idea, a worked example on something else
+    learn.md                  why it happened
+    sprint-N.learn.md         the sprint's lesson; a ```task block places each small thing to build
     scenes.yaml               the pictures; a lesson places each one with a ```scene or ```bars block
     kit.py                    what the learner's code runs on (shown to the learner)
     rig.py                    the failure rig: breaks the learner's code and reports what it saw
@@ -112,13 +112,22 @@ class Learn(_Strict):
     words: list[Word] = Field(min_length=1)
 
 
+class Task(_Strict):
+    """One small thing to build, placed in the lesson right after what it needs."""
+
+    id: str = Field(pattern=ID)
+    title: str
+    body: str
+    hints: list[str] = Field(min_length=1)
+    tests: list[str] = Field(min_length=1)  # it is done when these pass
+
+
 class Sprint(_Strict):
     id: Literal["sprint-1", "sprint-2", "sprint-3"]
     title: str
     goal: str
     learn: str = ""  # sprint-N.learn.md
-    task: str
-    hints: list[str] = Field(min_length=1)
+    tasks: list[Task] = Field(min_length=1)
     words: list[Word] = Field(min_length=1)
     # What the failure run should show once the sprint is done: it loses data (and that is the lesson),
     # it loses nothing, or it loses nothing and meets the speed targets.
@@ -195,6 +204,7 @@ class SceneStep(_Strict):
     screen: dict[str, str] = Field(default_factory=dict)     # actor -> what it says ("" clears it)
     file: list[FileLine] | None = None
     focus: list[str] = Field(default_factory=list)
+    lit: list[str] = Field(default_factory=list)  # pieces of text, each in exactly one line of the scene's code
     cut: Literal["power", "wipe"] | None = None  # empties every actor that doesn't keep things
 
 
@@ -202,6 +212,7 @@ class Scene(_Strict):
     id: str = Field(pattern=ID)
     title: str
     cast: list[Actor] = Field(min_length=2, max_length=4)
+    code: str = ""  # shown under the picture
     steps: list[SceneStep] = Field(min_length=2)
 
     @model_validator(mode="after")
@@ -211,6 +222,10 @@ class Scene(_Strict):
             used = {a for places in s.put.values() for a in places} | set(s.screen) | set(s.focus)
             if used - ids:
                 raise ValueError(f"scene {self.id}, step {n}: not in the cast: {', '.join(sorted(used - ids))}")
+            for piece in s.lit:
+                if sum(piece in line for line in self.code.splitlines()) != 1:
+                    raise ValueError(f"scene {self.id}, step {n}: {piece!r} must be in exactly one line of the code")
+        compile(self.code, f"scene {self.id}", "exec")
         return self
 
 
@@ -237,6 +252,7 @@ class Pictures(_Strict):
     bars: list[Bars] = Field(default_factory=list)
 
 
+TASK = re.compile(r"^```task\n(\S+)\n```", re.M)
 PICTURE = re.compile(r"^\s*```(scene|bars)\n\s*(\S+)\s*\n\s*```", re.M)
 
 
@@ -278,6 +294,16 @@ class Module(_Strict):
         if placed != drawn:
             raise ValueError(f"each picture is placed exactly once; placed {placed}, drawn {drawn}")
 
+    def check_tasks(self) -> None:
+        for s in self.sprints:
+            placed = TASK.findall(s.learn)
+            if placed != [t.id for t in s.tasks]:
+                raise ValueError(f"{s.id}: the lesson places tasks {placed}, module.yaml has {[t.id for t in s.tasks]}")
+            tests = set(re.findall(r"^def (test_\w+)", s.tests, re.M))
+            used = [t for task in s.tasks for t in task.tests]
+            if sorted(used) != sorted(tests):
+                raise ValueError(f"{s.id}: every test belongs to exactly one task; tasks use {used}")
+
     def json(self) -> dict:
         return {**self.model_dump(by_alias=True, mode="json"), "steps": self.steps}
 
@@ -313,6 +339,7 @@ def load_build(build_dir: Path = BUILD_DIR) -> Build:
                 s.start, s.answer, s.tests = read(f"{s.id}.start.py"), read(f"{s.id}.answer.py"), read(f"{s.id}.tests.py")
                 s.learn = text(f"{s.id}.learn.md")
             m.check_pictures()
+            m.check_tasks()
         except Exception as e:  # name the folder: pydantic's message doesn't
             raise ValueError(f"build/{folder.name}: {e}") from e
         modules[m.id] = m

@@ -61,6 +61,31 @@ def test_the_failure_run_shows_what_the_sprint_teaches(m, s) -> None:
         assert not told_too_early
 
 
+@pytest.mark.parametrize("m, s", SPRINTS)
+def test_tasks_are_open_at_the_start(m, s) -> None:
+    out = {t["name"]: t["passed"] for t in judge([m.kit], s.start, tests=s.tests)["tests"]}
+    still_open = [t.id for t in s.tasks if not all(out[name] for name in t.tests)]
+    # Sprint 3's starting code brings the settings along.
+    assert still_open == [t.id for t in s.tasks if t.id != "settings"]
+
+
+def test_a_task_is_done_without_the_ones_after_it() -> None:
+    s = MODULES["never-lose-an-order"].sprints[1]
+    init, place = "    def __init__", "    def place"
+    first_two = s.start[: s.start.index(place)] + s.answer[s.answer.index(place):]
+    out = {t["name"]: t["passed"] for t in judge([MODULES["never-lose-an-order"].kit], first_two, tests=s.tests)["tests"]}
+    assert init in first_two
+    assert [all(out[n] for n in t.tests) for t in s.tasks] == [True, True, False, False]
+
+
+def test_the_timeline_names_the_running_line() -> None:
+    m = MODULES["never-lose-an-order"]
+    lines = m.ticket.code.splitlines()
+    for step in _rig(m, m.ticket.code, "timeline"):
+        want = {"order": "def place", "append": "self.disk.append(", "confirm": "self.confirm("}[step["kind"]]
+        assert want in lines[step["line"] - 1]
+
+
 def test_the_ticket_code_never_makes_an_order_safe() -> None:
     m = MODULES["never-lose-an-order"]
     steps = _rig(m, m.ticket.code, "timeline")

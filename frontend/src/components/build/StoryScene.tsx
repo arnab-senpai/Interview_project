@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Zap } from "lucide-react";
 import type { BarsSpec, StorySpec } from "../../api/build";
 import { renderInline } from "../../utils/markdown";
+import { LitCode } from "./LitCode";
 
 type Kind = StorySpec["cast"][number]["kind"];
 
@@ -34,6 +35,10 @@ export function StoryScene({ spec }: { spec: StorySpec }) {
   // The file's box keeps the height of its longest version, so the buttons don't move while stepping.
   const fileLines = Math.max(...spec.steps.map((s) => s.file?.length ?? 0));
   const moves = spec.steps.some((s) => Object.keys(s.put).length > 0);
+  const lit = useMemo(() => {
+    const lines = spec.code.split("\n");
+    return step.lit.map((piece) => lines.findIndex((l) => l.includes(piece)) + 1).sort((a, b) => a - b);
+  }, [spec, step]);
   const go = (n: number) => setAt(Math.max(0, Math.min(last, n)));
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
@@ -108,6 +113,7 @@ export function StoryScene({ spec }: { spec: StorySpec }) {
           </ol>
         </div>
       )}
+      {spec.code && <LitCode code={spec.code} lit={lit} label="The code in this picture" />}
       <p className="ss-say" aria-live="polite">
         {renderInline(step.say)}
       </p>

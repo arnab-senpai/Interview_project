@@ -30,6 +30,7 @@ export interface StorySpec {
   id: string;
   title: string;
   cast: Array<{ id: string; kind: "phone" | "server" | "memory" | "disk" | "person" | "board" | "ledger" | "shop"; name: string; sub: string; keeps: boolean }>;
+  code: string;
   steps: Array<{
     say: string;
     clock: string;
@@ -37,6 +38,8 @@ export interface StorySpec {
     screen: Record<string, string>;
     file: Array<{ text: string; state: "ok" | "new" | "bad" | "skip" }> | null;
     focus: string[];
+    /** Pieces of text, each in exactly one line of `code`. */
+    lit: string[];
     cut: "power" | "wipe" | null;
   }>;
 }
@@ -49,13 +52,21 @@ export interface BarsSpec {
   note: string;
 }
 
+/** One small thing to build. It is done when its tests pass. */
+export interface Task {
+  id: string;
+  title: string;
+  body: string;
+  hints: string[];
+  tests: string[];
+}
+
 export interface Sprint {
   id: "sprint-1" | "sprint-2" | "sprint-3";
   title: string;
   goal: string;
   learn: string;
-  task: string;
-  hints: string[];
+  tasks: Task[];
   words: Word[];
   expect: "loses" | "survives" | "fast";
   after: string;
@@ -168,6 +179,8 @@ export interface TimelineStep {
   maybe: string[];
   worst: string[];
   clock: number;
+  /** The line of the learner's code that made this step happen. */
+  line: number | null;
 }
 
 export interface BreakReport {

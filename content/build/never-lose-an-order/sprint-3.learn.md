@@ -10,45 +10,38 @@ A sync is the bus. It takes about 5 ms whether it carries one order or a hundred
 one-or-shared
 ```
 
-## Share one sync
-
 So let the orders wait together, sync once, then tell everyone. This is called **group commit**. The rule from sprint 2 stays the same: nobody is told before their order is on the disk.
+
+## Two rules for when the bus leaves
+
+- **It's full.**
+- **Someone has waited long enough.** Without this rule, a customer who orders alone at 3 am would wait forever.
+
+Here is a bus with both rules. Its code is under the picture.
 
 ```scene
 group-commit
 ```
 
-## Two rules for when the bus leaves
+## Turn your store into the bus
 
-- **It's full.** `BATCH = 20` means it leaves when 20 orders are waiting.
-- **Someone has waited long enough.** `MAX_WAIT_MS = 10` means it leaves after 10 ms, even if it's nearly empty.
+| The bus | Your store |
+| --- | --- |
+| `SEATS`, `MAX_WAIT` | `BATCH`, `MAX_WAIT_MS` |
+| `board(passenger)` | `place(order_id, amount)` |
+| `leave()` | `flush()`: sync once, then confirm everyone |
+| `clock(waited)` | `tick(waited_ms)` |
 
-You need both. Without the second rule, a customer who orders alone at 3 am would wait forever.
-
-## How that looks in code
-
-Here is the same idea for a waiter who carries plates. Plates wait on a tray, and one trip takes the whole tray.
-
-```python
-class Tray:
-    SIZE = 4
-
-    def __init__(self, walk_to_table):
-        self.walk = walk_to_table
-        self.waiting = []
-
-    def add(self, plate):
-        self.waiting.append(plate)
-        if len(self.waiting) >= self.SIZE:    # the tray is full
-            self.go()
-
-    def nobody_is_cooking(self):              # nothing more is coming soon
-        if self.waiting:
-            self.go()
-
-    def go(self):
-        self.walk(self.waiting)               # one trip for all of them
-        self.waiting = []                     # start a new, empty tray
+```task
+settings
 ```
 
-In your store, `add` is `place`, and `go` is a new method that syncs once and then confirms everyone who was waiting. `nobody_is_cooking` becomes `tick(waited_ms)`. The rig calls it when no new order is at the door, and tells you how long the first waiting order has waited.
+```task
+full-group
+```
+
+The rig calls `tick` when no new order is at the door, and tells you how long the first waiting order has waited.
+
+```task
+waited-enough
+```

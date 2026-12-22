@@ -31,9 +31,9 @@ learn:
   title: Why the orders vanished
   goal: Find out where an order really is when a program says "saved".
   runIntro: |
-    This is the real code, running in your browser. Press the arrow to go one step at a time. An order moves to **On the disk** only when it would come back after a power cut.
+    The whole program from that night is in the **Run it** panel, and it really runs in your browser. Press the arrow there to go one step at a time. The line that is running lights up, and an order moves to **On the disk** only when it would come back after a power cut.
 
-    Before you press **Cut the power here**, look at which lane the orders are in.
+    Go to a step where a customer has just been told. Look at which lane the orders are in, then press **Cut the power here**.
   check:
     question: "Six customers see \"Order placed\". Then the power fails. Which orders will surely be there when the program starts again?"
     options:
@@ -59,17 +59,25 @@ sprints:
   - id: sprint-1
     title: Make it work
     goal: Save the orders and find them again after a normal restart.
-    task: |
-      Give your store the same shape as `SoldOut` from the lesson.
+    tasks:
+      - id: save-and-tell
+        title: Save it, then tell the customer
+        body: |
+          In `place`, the first line already remembers the order. Add the next two:
 
-      1. In `__init__`, fill `self.orders` from the file. Read it with `self.disk.read()`, and remember that it's empty the first time.
-      2. In `place`, save **all** the orders with `self.disk.write(...)`.
-      3. Then tell the customer with `self.confirm(order_id)`.
-
-      `json` is already imported.
-    hints:
-      - "`json.loads(\"\")` is an error. Use `self.disk.read() or \"{}\"` so the first start gets an empty dictionary."
-      - "`place` needs three lines: remember the order, write the whole dictionary, confirm."
+          1. Save **all** the orders with `self.disk.write(...)`, the way `mark` does.
+          2. Tell the customer with `self.confirm(order_id)`.
+        hints:
+          - "`json.dumps(self.orders)` turns the whole dictionary into text. That text goes into `self.disk.write(...)`."
+        tests: [test_orders_are_in_the_file, test_every_customer_is_told]
+      - id: read-at-start
+        title: Read the file at the start
+        body: |
+          In `__init__`, fill `self.orders` from the file instead of starting with `{}`. The file is empty the very first time.
+        hints:
+          - "Look at the two lines in `SoldOut.__init__` that use `text`. Yours do the same, with `self.orders`."
+          - "`json.loads(\"\")` is an error, so give it `\"{}\"` when there is no text."
+        tests: [test_first_start_has_no_file, test_orders_survive_a_normal_restart, test_a_restarted_store_keeps_working]
     words:
       - { term: "JSON", meaning: "A way to write a dictionary as text, so it fits in a file." }
       - { term: "Restart", meaning: "The program stops and starts again. Its memory is empty, the file isn't." }
@@ -85,17 +93,37 @@ sprints:
   - id: sprint-2
     title: Make it survive
     goal: Lose nothing in 1,000 power cuts.
-    task: |
-      Put the three fixes in, in this order.
-
-      1. **Add a line.** In `place`, append `order_id,amount,checksum` and a line end, `\n`. Get the checksum with `checksum(f"{order_id},{amount}")`.
-      2. **Sync, then tell.** Call `self.disk.sync()`, and only then `self.confirm(order_id)`.
-      3. **Skip half a line.** In `__init__`, go through the lines like `good_records` in the lesson. Put each good order in `self.orders`, with the amount as an `int`.
-      4. **Close a broken line.** Still in `__init__`: if there is text and it doesn't end with `\n`, append one.
-    hints:
-      - "`line.rpartition(\",\")` splits off the last part: `record, _, check = line.rpartition(\",\")`."
-      - "If the text you read doesn't end with a newline, the last line was cut. Append a newline to close it off. The checksum already makes you skip it."
-      - "Tests pass but the power cuts still find a loss? Check the order of the last two calls in `place`."
+    tasks:
+      - id: add-a-line
+        title: Add one line per order
+        body: |
+          In `place`, append `order_id,amount,checksum` and a line end, `\n`. You'll see in a moment what the checksum is for. For now, get it with `checksum(f"{order_id},{amount}")`.
+        hints:
+          - "Put the first part in a variable: `record = f\"{order_id},{amount}\"`. You need it twice."
+          - "Then append `f\"{record},{checksum(record)}\\n\"`."
+        tests: [test_the_file_grows_by_one_line_per_order]
+      - id: sync-then-tell
+        title: Sync, then tell
+        body: |
+          Still in `place`: call `self.disk.sync()`, and only then `self.confirm(order_id)`.
+        hints:
+          - "The order of the last two lines is everything. First `sync`, then `confirm`."
+        tests: [test_confirm_comes_after_sync]
+      - id: skip-half-a-line
+        title: Skip half a line
+        body: |
+          In `__init__`, read the file and go through its lines the way `good_records` does. Put each good order in `self.orders`, with the amount as an `int`.
+        hints:
+          - "`record, _, check = line.rpartition(\",\")` splits off the checksum."
+          - "Once a record is good, `order_id, amount = record.split(\",\")` gives you its two parts."
+        tests: [test_orders_survive_a_normal_restart, test_a_half_written_order_is_ignored]
+      - id: close-the-line
+        title: Close a broken line
+        body: |
+          At the end of `__init__`: if there is text and it doesn't end with `\n`, append one.
+        hints:
+          - "`if text and not text.endswith(\"\\n\"):`"
+        tests: [test_orders_after_a_half_written_line_are_kept]
     words:
       - { term: "Append-only log", meaning: "A file you only add to. Old lines are never touched." }
       - { term: "Sync", meaning: "Wait until everything written so far is on the disk." }
@@ -109,17 +137,30 @@ sprints:
   - id: sprint-3
     title: Make it fast
     goal: Handle 1,500 orders a second and still lose nothing.
-    task: |
-      Turn your store into the tray from the lesson.
-
-      1. **The settings.** If they aren't there yet, add `BATCH = 20` and `MAX_WAIT_MS = 10` to the class, and an empty list, `self.waiting`, in `__init__`.
-      2. **One trip.** Write `flush(self)`: sync once, confirm everyone in `self.waiting`, then empty the list.
-      3. **The bus is full.** In `place`, stop syncing for each order. Add the order to `self.waiting`, and flush when `BATCH` orders are waiting.
-      4. **Someone waited long enough.** Add `tick(self, waited_ms)`. If anyone is waiting and `waited_ms` has reached `MAX_WAIT_MS`, flush.
-    hints:
-      - "Keep a list, `self.waiting`, of order ids that are written and not yet confirmed. Create it in `__init__` and empty it after each flush."
-      - "Write the flush as its own method. `place` and `tick` both need it."
-      - "`tick` is also called when nobody is waiting. Check that the list isn't empty before you sync."
+    tasks:
+      - id: settings
+        title: Give the bus its rules
+        body: |
+          If they aren't there yet, add `BATCH = 20` and `MAX_WAIT_MS = 10` to the class, and an empty list, `self.waiting`, in `__init__`.
+        hints:
+          - "The settings go right under `class OrderStore:`, like `SEATS` and `MAX_WAIT` in `Bus`."
+        tests: [test_settings_are_on_the_class]
+      - id: full-group
+        title: Leave when the bus is full
+        body: |
+          1. Write `flush(self)`, your version of `leave`: sync once, confirm everyone in `self.waiting`, then empty the list.
+          2. In `place`, stop syncing and confirming each order. Add its id to `self.waiting`, and flush when `BATCH` orders are waiting.
+        hints:
+          - "`flush` has three parts: `self.disk.sync()`, a `for` loop that confirms, and `self.waiting = []`."
+          - "At the end of `place`: `if len(self.waiting) >= self.BATCH:` then `self.flush()`."
+        tests: [test_a_full_group_shares_one_sync, test_nobody_is_told_early]
+      - id: waited-enough
+        title: Leave when someone waited long enough
+        body: |
+          Add `tick(self, waited_ms)`, your version of `clock`. If anyone is waiting and `waited_ms` has reached `MAX_WAIT_MS`, flush.
+        hints:
+          - "`tick` is also called when nobody is waiting, so check `self.waiting` first."
+        tests: [test_a_lone_order_does_not_wait_forever, test_orders_survive_a_normal_restart]
     words:
       - { term: "Group commit", meaning: "Several orders share one sync, and are confirmed together." }
       - { term: "Batch", meaning: "How many orders may share one sync." }
