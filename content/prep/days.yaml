@@ -106,7 +106,7 @@ weeks:
         title: "The first hard window; checkpoint 0"
         level: stretch
         note: "Minimum Window Substring is the hard version of day 4's idea; give it 40 minutes before a hint. Generate Parentheses previews backtracking. Then checkpoint 0: three random easies in 45 minutes, no hints. Miss it? Add two days of easies before week 3."
-        tasks: [w2-cp0]
+        tasks: [w2-cp0, w2-behavioral]
         problems: [generate-parentheses, minimum-window-substring]
 
   - week: 3
@@ -186,7 +186,7 @@ weeks:
         title: "First timed design: URL shortener"
         level: stretch
         note: "Your first 45-minute write-up, then grade it against the rubric. Compare with your week 1 baseline."
-        tasks: [w4-hld-url]
+        tasks: [w4-hld-url, w4-stories]
         problems: [binary-tree-right-side-view, lowest-common-ancestor-of-a-binary-search-tree]
       - day: 7
         title: "Binary search trees; command and composite"
@@ -292,7 +292,7 @@ weeks:
         title: "Copy and spread; outbox and CDC"
         level: core
         note: "Clone Graph is DFS plus a map; Rotting Oranges is multi-source BFS. The outbox fixes the dual-write bug in yesterday's designs."
-        tasks: [w7-hld-outbox]
+        tasks: [w7-hld-outbox, w7-project]
         problems: [clone-graph, rotting-oranges]
       - day: 3
         title: "Movie booking with seat holds"
@@ -359,7 +359,7 @@ weeks:
         tasks: [w8-hld-chat]
         problems: [cheapest-flights-within-k-stops, coin-change, longest-palindromic-substring]
       - day: 7
-        title: "Notifications, timed; first behavioral stories"
+        title: "Notifications, timed; two more stories"
         level: stretch
         note: "Notifications are fan-out plus retries plus preferences. End the week by writing three stories; they take longer than you expect."
         tasks: [w8-hld-notify, w8-behavioral]
@@ -481,6 +481,7 @@ weeks:
         title: "Warm-up for the loop"
         level: stretch
         note: "One medium and two hards, timed. Stop by early evening; tomorrow matters more."
+        tasks: [w11-mock-behavioral]
         problems: [spiral-matrix, find-median-from-data-stream, sliding-window-maximum]
       - day: 7
         title: "Mock 3: full loop with a colleague"

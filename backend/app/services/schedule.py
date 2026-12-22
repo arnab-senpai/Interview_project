@@ -271,7 +271,8 @@ def calendar(start: date, weeks: int, weekday_minutes: int, weekend_minutes: int
 
 
 def _is_mock(content: PrepContent, item: Item) -> bool:
-    return item.kind == "task" and content.tasks[item.id][1].kind == "mock"
+    """A mock that needs a day of its own. A single short round fits beside other work."""
+    return item.kind == "task" and content.tasks[item.id][1].kind == "mock" and item.long
 
 
 def _mock_span(days: list[Day], at: int, minutes: int) -> list[tuple[Day, int]]:

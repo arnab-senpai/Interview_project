@@ -9,7 +9,7 @@ export const LEVELS = [
   { v: 4, label: "Strong yes" },
 ];
 
-export const KIND_LABEL: Record<MockRound["kind"], string> = { dsa: "DSA round", lld: "LLD round", hld: "HLD round" };
+export const KIND_LABEL: Record<MockRound["kind"], string> = { dsa: "DSA round", lld: "LLD round", hld: "HLD round", behavioral: "Behavioural round" };
 
 export function levelText(avg: number | null | undefined): string {
   if (avg == null) return "not scored";
@@ -25,7 +25,15 @@ export function clock(seconds: number): string {
 export function RoundBrief({ r }: { r: MockRound }) {
   return (
     <>
-      <p className="mock-prompt">{r.prompt}</p>
+      {r.kind === "behavioral" ? (
+        <ol className="mock-questions">
+          {r.prompt.split(/\s*\d\.\s+/).filter(Boolean).map((q) => (
+            <li key={q}>{q}</li>
+          ))}
+        </ol>
+      ) : (
+        <p className="mock-prompt">{r.prompt}</p>
+      )}
       {r.problem && (
         <a className="mock-problem" href={r.problem.url} target="_blank" rel="noreferrer">
           {r.problem.title} <span className="prep-task-min">· {r.problem.patternTitle ? `${r.problem.patternTitle} · ` : ""}medium</span> <ExternalLink size={13} aria-hidden />

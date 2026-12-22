@@ -182,11 +182,12 @@ function RoundWork({ runId, r }: { runId: string; r: MockRound }) {
     <>
       <RoundClock minutes={r.minutes} used={r.answer?.seconds ?? 0} onUsed={(seconds) => change({ ...latest.current, seconds })} />
       <div className="answer-head">
-        <span className="writeup-col-head">{r.kind === "dsa" ? "Your code (submit it on LeetCode too)" : r.kind === "lld" ? "Your classes and code" : "Your design"}</span>
+        <span className="writeup-col-head">{r.kind === "dsa" ? "Your code (submit it on LeetCode too)" : r.kind === "lld" ? "Your classes and code" : r.kind === "behavioral" ? "Notes: the points you made, and what they asked next" : "Your design"}</span>
         <SaveNote state={state} />
       </div>
       <AnswerPad
         id={`${runId}-${r.id}`}
+        prose={r.kind === "behavioral"}
         parts={r.parts}
         value={answer}
         // The clock may have moved on since this box was drawn, so its latest time wins.

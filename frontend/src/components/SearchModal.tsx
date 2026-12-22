@@ -16,7 +16,7 @@ const KIND_LABEL: Record<SearchHit["kind"], string> = {
   design: "Timed design",
 };
 
-const TRACK_NAME: Record<string, string> = { dsa: "DSA", lld: "LLD", hld: "HLD", shelf: "Engineer's shelf" };
+const TRACK_NAME: Record<string, string> = { dsa: "DSA", lld: "LLD", hld: "HLD", behavioral: "Behavioural", shelf: "Engineer's shelf" };
 
 interface SearchModalProps {
   open: boolean;

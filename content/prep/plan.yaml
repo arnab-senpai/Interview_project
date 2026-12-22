@@ -58,6 +58,7 @@ weeks:
       - { id: w2-hld-transport, track: hld, kind: study, title: "Layer 1: HTTP, long polling, SSE and WebSockets", minutes: 60, priority: 2, basics: true, guideId: hld-realtime-transport }
       - { id: w2-dsa-python, track: practice, kind: study, title: "Python for interviews: the toolbox, costs and traps", minutes: 30, priority: 1, basics: true, guideId: dsa-python-for-interviews }
       - { id: w2-cp0, track: practice, kind: check, title: "Checkpoint 0: three easy problems in 45 minutes, no hints", minutes: 45, priority: 2, checkId: checkpoint-0 }
+      - { id: w2-behavioral, track: practice, kind: study, title: "Behavioural rounds: what they score, and your first story", minutes: 45, priority: 1, guideId: behavioral-stories }
   - week: 3
     phase: Foundations
     focus: Prefix sums, binary search and linked lists; recursion; creational patterns; the entry layer
@@ -82,6 +83,7 @@ weeks:
       - { id: w4-hld-service, track: hld, kind: study, title: "Layer 3: stateless services, retries, idempotency, circuit breakers", minutes: 60, priority: 2, guideId: hld-retries-idempotency }
       - { id: w4-hld-cache, track: hld, kind: study, title: "Layer 4: caching and the stampede", minutes: 60, priority: 1, topicId: caching-and-stampede }
       - { id: w4-hld-url, track: hld, kind: design, title: "Timed design: URL shortener, 45 minutes", minutes: 60, priority: 1, designId: url-shortener, topicId: url-shortener }
+      - { id: w4-stories, track: practice, kind: study, title: "Story bank: a hard problem and a failure", minutes: 30, priority: 1, link: stories }
   - week: 5
     phase: Core
     focus: Heaps, intervals and greedy; concurrency; storage
@@ -113,6 +115,7 @@ weeks:
       - { id: w7-lld-booking, track: lld, kind: problem, guideId: lld-movie-booking, title: "Movie ticket booking with seat holds", minutes: 90, priority: 2, language: java, javaReason: "Two people booking the same seat is a locking question; Java's locks and ConcurrentHashMap let you show it precisely." }
       - { id: w7-hld-queues, track: hld, kind: study, title: "Layer 6: queues and streams", minutes: 60, priority: 1, guideId: hld-queues-streams }
       - { id: w7-hld-outbox, track: hld, kind: study, title: "Layer 6: outbox and change data capture", minutes: 45, priority: 3, guideId: hld-outbox-cdc }
+      - { id: w7-project, track: practice, kind: study, title: "Explain a system you built, in five minutes", minutes: 45, priority: 1, guideId: project-walkthrough }
       - { id: w7-hld-kv, track: hld, kind: design, title: "Timed design: key-value store, 45 minutes", minutes: 60, priority: 2, designId: key-value-store, topicId: consistent-hashing }
       - { id: w7-hld-feed, track: hld, kind: design, title: "Timed design: news feed, 45 minutes", minutes: 60, priority: 1, designId: news-feed, topicId: news-feed }
       - { id: w7-cp2, track: practice, kind: check, title: "Checkpoint 2: one unseen tree or graph medium in 25 minutes; BFS, topological sort and union-find from memory", minutes: 45, priority: 2, checkId: checkpoint-2 }
@@ -127,7 +130,7 @@ weeks:
       - { id: w8-hld-patterns-rw, track: hld, kind: study, guideId: hld-scaling-reads-writes, title: "Patterns: scaling reads, scaling writes", minutes: 60, priority: 2 }
       - { id: w8-hld-chat, track: hld, kind: design, title: "Timed design: chat, 45 minutes", minutes: 60, priority: 1, designId: chat, topicId: whatsapp-chat }
       - { id: w8-hld-notify, track: hld, kind: design, title: "Timed design: notification system, 45 minutes", minutes: 60, priority: 2, designId: notification-system }
-      - { id: w8-behavioral, track: practice, kind: study, title: "Behavioral: write 3 stories (conflict, failure, impact)", minutes: 30, priority: 1, link: notes }
+      - { id: w8-behavioral, track: practice, kind: study, title: "Story bank: a disagreement and something nobody asked for", minutes: 30, priority: 2, link: stories }
   - week: 9
     phase: Depth
     focus: 2-D DP and bits; the last LLD problems; real-time and contention patterns
@@ -138,7 +141,7 @@ weeks:
       - { id: w9-hld-patterns-rt, track: hld, kind: study, guideId: hld-realtime-contention-jobs, title: "Patterns: real-time updates, contention, long-running jobs", minutes: 90, priority: 3 }
       - { id: w9-hld-typeahead, track: hld, kind: design, title: "Timed design: typeahead, 45 minutes", minutes: 60, priority: 2, designId: typeahead }
       - { id: w9-mock2, track: practice, kind: mock, title: "Mock 2: one LLD round (60 minutes) and one HLD round (45 minutes)", minutes: 120, priority: 3, mockId: mock-2 }
-      - { id: w9-behavioral, track: practice, kind: study, title: "Behavioral: 3 more stories, said out loud", minutes: 30, priority: 2, link: notes }
+      - { id: w9-behavioral, track: practice, kind: study, title: "Story bank: two more, then say all six out loud", minutes: 30, priority: 2, link: stories }
   - week: 10
     phase: Interview mode
     focus: Mixed timed sets; redo the weakest LLD; case studies
@@ -160,6 +163,7 @@ weeks:
       - { id: w11-hld-ride, track: hld, kind: design, title: "Timed design: ride hailing", minutes: 60, priority: 3, designId: ride-hailing, topicId: uber-rideshare }
       - { id: w11-hld-payments, track: hld, kind: design, title: "Timed design: payment ledger", minutes: 60, priority: 3, designId: payment-ledger, topicId: payment-gateway }
       - { id: w11-hld-crawler, track: hld, kind: design, title: "Timed design: web crawler", minutes: 60, priority: 3, designId: web-crawler }
+      - { id: w11-mock-behavioral, track: practice, kind: mock, title: "Mock: behavioural round, 45 minutes", minutes: 45, priority: 2, mockId: mock-behavioral }
       - { id: w11-mock3, track: practice, kind: mock, title: "Mock 3: full loop with a colleague (DSA, LLD, HLD)", minutes: 180, priority: 2, mockId: mock-3 }
   - week: 12
     phase: Interview mode
@@ -181,7 +185,7 @@ levels:
     line: Coding first, then LLD basics and a short look at system design
     problemsPerPattern: 2
     patterns: [arrays-hashing, two-pointers, sliding-window, stack, binary-search, linked-list, trees, heap, intervals, backtracking, graphs, dp-1d]
-    tasks: [w2-dsa-python, w3-dsa-recursion, w1-lld-oop, w1-lld-interfaces, w2-lld-solid, w3-lld-strategy-observer, w3-lld-parking, w4-lld-lru, w1-hld-approach, w1-hld-growth, w1-hld-numbers, w4-hld-cache, w4-hld-url, w5-hld-ratelimiter, w6-mock1, w12-mock4]
+    tasks: [w2-dsa-python, w3-dsa-recursion, w1-lld-oop, w1-lld-interfaces, w2-lld-solid, w3-lld-strategy-observer, w3-lld-parking, w4-lld-lru, w1-hld-approach, w1-hld-growth, w1-hld-numbers, w4-hld-cache, w4-hld-url, w5-hld-ratelimiter, w2-behavioral, w4-stories, w7-project, w6-mock1, w12-mock4]
     later: [w5-lld-concurrency, w5-lld-ratelimiter, w7-lld-booking, w8-lld-pubsub]
     notAsked: [w2-hld-transport, w3-hld-gateway, w4-hld-service, w5-hld-storage, w5-hld-replication, w6-hld-sharding, w6-hld-cap, w6-hld-id, w7-hld-queues, w7-hld-outbox, w7-hld-kv, w7-hld-feed, w8-hld-reliability, w8-hld-patterns-rw, w8-hld-chat, w8-hld-notify, w9-hld-patterns-rt, w9-hld-typeahead, w10-hld-video, w10-hld-dropbox, w10-hld-tickets, w11-hld-ride, w11-hld-payments, w11-hld-crawler]
   - id: sde2
@@ -189,13 +193,13 @@ levels:
     line: Coding, LLD with concurrency, and the four designs asked most
     problemsPerPattern: 2
     patterns: [arrays-hashing, two-pointers, sliding-window, stack, binary-search, linked-list, trees, heap, intervals, backtracking, graphs, dp-1d, dp-2d]
-    tasks: [w2-dsa-python, w2-lld-solid, w3-lld-strategy-observer, w3-lld-parking, w4-lld-lru, w5-lld-concurrency, w7-lld-booking, w1-hld-approach, w1-hld-numbers, w4-hld-cache, w4-hld-service, w5-hld-sql, w5-hld-replication, w6-hld-sharding, w7-hld-queues, w4-hld-url, w5-hld-ratelimiter, w7-hld-feed, w8-hld-chat, w6-mock1, w9-mock2, w12-mock4]
+    tasks: [w2-dsa-python, w2-lld-solid, w3-lld-strategy-observer, w3-lld-parking, w4-lld-lru, w5-lld-concurrency, w7-lld-booking, w1-hld-approach, w1-hld-numbers, w4-hld-cache, w4-hld-service, w5-hld-sql, w5-hld-replication, w6-hld-sharding, w7-hld-queues, w4-hld-url, w7-hld-feed, w8-hld-chat, w2-behavioral, w4-stories, w6-mock1, w9-mock2, w12-mock4]
   - id: senior
     label: Senior or Staff
     line: Deep system design first, then concurrency and the core coding patterns
     problemsPerPattern: 2
     patterns: [arrays-hashing, two-pointers, sliding-window, stack, binary-search, trees, heap, intervals, graphs, dp-1d]
-    tasks: [w5-lld-concurrency, w5-lld-ratelimiter, w7-lld-booking, w4-hld-service, w5-hld-sql, w5-hld-replication, w6-hld-sharding, w7-hld-queues, w7-hld-outbox, w8-hld-reliability, w9-hld-patterns-rt, w5-hld-ratelimiter, w7-hld-feed, w8-hld-chat, w10-hld-tickets, w11-hld-payments, w7-hld-kv, w8-hld-notify, w6-mock1, w9-mock2, w12-mock4]
+    tasks: [w5-lld-concurrency, w5-lld-ratelimiter, w7-lld-booking, w4-hld-service, w5-hld-sql, w5-hld-replication, w6-hld-sharding, w7-hld-queues, w7-hld-outbox, w8-hld-reliability, w9-hld-patterns-rt, w5-hld-ratelimiter, w7-hld-feed, w8-hld-chat, w10-hld-tickets, w11-hld-payments, w7-hld-kv, w8-hld-notify, w2-behavioral, w4-stories, w7-project, w6-mock1, w9-mock2, w12-mock4]
     later: [w2-dsa-python, w3-dsa-recursion, w1-hld-growth]
     notAsked: [w1-lld-oop, w1-lld-interfaces, w1-lld-uml, w2-lld-logger, w2-lld-vending, w8-lld-snake]
 # Short lessons for short timelines. Each stands in for the lessons it condenses and is kept only when the

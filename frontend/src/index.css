@@ -2167,6 +2167,10 @@ svg text.mono,
 .sample-answer h3 { font-size: 15.5px; margin: 14px 0 4px; }
 .sample-answer > ul { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.6; color: var(--ink-secondary); display: flex; flex-direction: column; gap: 6px; }
 .sample-answer .guide-body { border-top: 0; margin-top: 0; padding-top: 0; }
+.mock-questions { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; font-size: 15.5px; line-height: 1.6; color: var(--ink-primary); }
+.story-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; font-size: 13.5px; line-height: 1.55; color: var(--ink-secondary); }
+.story-meta ul { margin: 0; padding-left: 18px; }
+@media (max-width: 700px) { .story-meta { grid-template-columns: 1fr; } }
 .check-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .check-links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .check-finish { border: 1px solid var(--border); border-radius: 12px; background: var(--bg-surface); padding: 14px 16px; margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }

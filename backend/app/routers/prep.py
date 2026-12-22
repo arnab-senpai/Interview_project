@@ -14,7 +14,7 @@ from backend.app.content.exercises import parse_exercises
 from backend.app.content.interactive import Lesson, get_interactive, scene_ids
 from backend.app.content.prep import Check, get_prep
 from backend.app.db.database import record_daily_activity, user_today
-from backend.app.services import checks, pace, prep, shelf
+from backend.app.services import checks, pace, prep, shelf, stories
 from backend.app.services.auth import require_user
 from backend.app.services.lesson_steps import StepIn, load_steps, save_step
 
@@ -629,6 +629,25 @@ def finish_check(run_id: str, payload: CheckFinishIn, user: dict = Depends(requi
         raise
     record_daily_activity(user["id"], "plan")
     return out
+
+
+class StoryIn(BaseModel):
+    answers: dict[str, str]
+
+
+@router.get("/stories")
+def get_stories(user: dict = Depends(require_user)) -> dict:
+    """The story bank for behavioural rounds, with what this learner has written."""
+    return stories.overview(user["id"])
+
+
+@router.put("/stories/{story_id}")
+def put_story(story_id: str, payload: StoryIn, user: dict = Depends(require_user)) -> dict:
+    if sum(len(v) for v in payload.answers.values()) > stories.MAX_CHARS:
+        raise HTTPException(status_code=413, detail="This story is too long")
+    if not stories.save(user["id"], story_id, payload.answers):
+        raise HTTPException(status_code=404, detail="Unknown story")
+    return {"saved": True}
 
 
 # A colleague who runs a mock scores it from a share link, without an account. The token is the

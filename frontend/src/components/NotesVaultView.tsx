@@ -18,7 +18,7 @@ interface NotesVaultViewProps {
   onDataChanged: () => void;
 }
 
-type From = "all" | "pinned" | "highlight" | "guide" | "problem" | "day" | "attempt" | "loose" | "topic";
+type From = "all" | "pinned" | "highlight" | "guide" | "problem" | "day" | "attempt" | "loose" | "story" | "topic";
 type Track = "all" | "dsa" | "lld" | "hld";
 
 const FROM: { id: From; label: string }[] = [
@@ -30,6 +30,7 @@ const FROM: { id: From; label: string }[] = [
   { id: "day", label: "Plan days" },
   { id: "attempt", label: "Attempt notes" },
   { id: "loose", label: "Loose notes" },
+  { id: "story", label: "Your stories" },
   { id: "topic", label: "Older lessons" },
 ];
 const TRACKS: { id: Track; label: string }[] = [
@@ -39,6 +40,9 @@ const TRACKS: { id: Track; label: string }[] = [
   { id: "hld", label: "HLD" },
 ];
 const KIND_WORD: Record<NoteSourceKind, string> = { guide: "Guide", problem: "Problem", day: "Plan day", topic: "Lesson", loose: "Loose note" };
+/** A story from the story bank. It is saved under its own key, like the notes of the older lessons. */
+const isStory = (i: NotebookItem) => i.sourceKind === "topic" && !!i.sourceId?.startsWith("story-");
+const kindWord = (i: NotebookItem) => (isStory(i) ? "Story" : KIND_WORD[i.sourceKind]);
 
 function inFrom(i: NotebookItem, f: From): boolean {
   switch (f) {
@@ -50,8 +54,10 @@ function inFrom(i: NotebookItem, f: From): boolean {
       return i.type === "attempt";
     case "highlight":
       return i.type === "highlight";
+    case "story":
+      return isStory(i);
     default:
-      return i.type === "note" && i.sourceKind === f;
+      return i.type === "note" && i.sourceKind === f && !(f === "topic" && isStory(i));
   }
 }
 
@@ -274,6 +280,7 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
       case "day":
         return { label: i.sourceLabel ?? "Plan day", open: () => onNavigate({ name: "plan" }), openLabel: "Open plan" };
       case "topic": {
+        if (isStory(i)) return { label: i.sourceLabel ?? "Story bank", open: () => onNavigate({ name: "stories" }), openLabel: "Open story bank" };
         const meta = i.sourceId ? topicMetaById[i.sourceId] : undefined;
         return {
           label: meta?.title ?? i.sourceId ?? "Lesson",
@@ -392,7 +399,7 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
       </div>
       {o && (
         <p className="nb-origin">
-          {KIND_WORD[current.sourceKind]} · {o.label}
+          {kindWord(current)} · {o.label}
           {o.open && (
             <button type="button" className="link-btn nb-open" onClick={o.open}>
               <Compass size={13} aria-hidden /> {o.openLabel}
@@ -459,7 +466,7 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
                           ? `Attempt${i.mistakeLabel ? ` · ${i.mistakeLabel}` : ""}`
                           : i.type === "highlight"
                             ? `Highlight${i.cloze ? " · in Review" : ""}`
-                            : KIND_WORD[i.sourceKind]}
+                            : kindWord(i)}
                       </span>
                     </button>
                   );

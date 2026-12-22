@@ -100,8 +100,9 @@ export function PartsPad({ parts, value, onChange, now, idPrefix = "part" }: {
   );
 }
 
-/** Where an answer is written: a code box, or the six parts of a design. */
-export function AnswerPad({ parts, value, onChange, label, id }: {
+/** Where an answer is written: a code box, plain notes, or the six parts of a design. */
+export function AnswerPad({ prose = false, parts, value, onChange, label, id }: {
+  prose?: boolean;
   parts: AnswerPart[] | null;
   value: WrittenAnswer;
   onChange: (v: WrittenAnswer) => void;
@@ -110,6 +111,8 @@ export function AnswerPad({ parts, value, onChange, label, id }: {
 }) {
   if (parts)
     return <PartsPad idPrefix={id} parts={parts} value={value.parts ?? {}} onChange={(p, text) => onChange({ ...value, parts: { ...value.parts, [p]: text } })} />;
+  if (prose)
+    return <textarea id={id} className="writeup-text" rows={12} aria-label={label} value={value.text ?? ""} onChange={(e) => onChange({ ...value, text: e.target.value })} spellCheck />;
   return (
     <div className="answer-code">
       <Suspense fallback={<div className="learn-loading">Opening the editor…</div>}>
@@ -120,10 +123,10 @@ export function AnswerPad({ parts, value, onChange, label, id }: {
 }
 
 /** An answer to read, not to change. */
-export function AnswerRead({ answer, parts }: { answer: WrittenAnswer | null; parts: AnswerPart[] | null }) {
+export function AnswerRead({ answer, parts, prose = false }: { answer: WrittenAnswer | null; parts: AnswerPart[] | null; prose?: boolean }) {
   const written = parts ? parts.filter((p) => answer?.parts?.[p.id]?.trim()) : [];
   if (parts ? !written.length : !answer?.text?.trim()) return <p className="writeup-empty">Nothing written.</p>;
-  if (!parts) return <pre className="writeup-yours-text answer-read-code">{answer!.text}</pre>;
+  if (!parts) return <pre className={`writeup-yours-text${prose ? "" : " answer-read-code"}`}>{answer!.text}</pre>;
   return (
     <>
       {written.map((p) => (

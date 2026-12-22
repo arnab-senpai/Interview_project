@@ -1,0 +1,35 @@
+id: mock-behavioral-talk
+strong:
+  - "Each story has one decision that was theirs, with the option they did not take."
+  - "Numbers come without being asked for, and they can say where each one came from."
+  - "Tells a failure plainly, with its cost, and shows what is different now."
+hints:
+  - "Give each story about two minutes, then ask questions. After three minutes, stop them politely: 'Let me ask about one part.'"
+  - "If you hear only 'we': ask, 'Which part of that did you do yourself?'"
+  - "If the result is a feeling: ask, 'How did you know that it was better?'"
+  - "If the project walk gets lost in names of services: ask them to follow one request from start to end."
+followUps:
+  - ask: "What would the person you disagreed with say about this?"
+    strong: "Gives the other side fairly and without a smile. Perhaps adds what that person was right about. Blaming them, or saying that they simply did not understand, is a weak sign."
+  - ask: "If you had one more month on that project, what would you do with it?"
+    strong: "Names one specific thing, says who would benefit, and explains why it was not done at the time. A long wish list shows no priorities."
+  - ask: "What was the hardest feedback you have received, and what did you do with it?"
+    strong: "Real feedback that stings a little, a concrete change, and a sign that others noticed. 'I care too much about quality' is not feedback."
+sample:
+  overview: |
+    One strong answer to question 2, a disagreement, in about two minutes:
+
+    **Situation.** "I was on a team of six that ran the order system of a grocery chain. Three weeks before Diwali, my lead wanted to move the stock check from the database to a cache, because the check was slow at peak times."
+
+    **Task.** "I was to build it. I was worried that two people could buy the last item, because the cache could be a few seconds behind."
+
+    **Action.** "I first asked my lead what worried them most. It was last year's sale, when pages had taken 9 seconds. That was a fair point, and I had not known about it. So I did not argue about caches. I took an afternoon and replayed last year's orders against both versions. The cache was fast, but it oversold 41 items in one hour. I suggested to read from the cache when showing a page, and to check the database when somebody pays. My lead still wanted the simpler version for product pages with plenty of stock. I agreed, because an oversell is not possible there."
+
+    **Result.** "In the sale, pages took under 2 seconds and we had no oversold orders. My lead now asks for a replay before each sale. I learned to ask what the other person is afraid of before I bring my own argument."
+
+    Why this works:
+
+    - The lead has a good reason, and the story says so.
+    - An experiment settles it, not a louder voice.
+    - The speaker gives way on one part. That makes the rest easier to believe.
+    - There are four numbers, and each one is easy to question.
