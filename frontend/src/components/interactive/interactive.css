@@ -193,6 +193,9 @@
   .il-replay { padding: 12px; }
   .il-layers { display: flex; gap: 16px; margin: 6px 4px 0; padding: 0; border: 0; }
   .il-sliders { grid-template-columns: 1fr; }
+  /* Many objects scroll sideways, so that their names stay readable. */
+  .il-calls { overflow-x: auto; }
+  .il-cast, .il-log { min-width: calc(var(--il-cols) * 82px); }
   .il-actor { margin: 0 2px; padding: 6px; font-size: 11.5px; }
   .il-actor strong { font-size: 12px; }
   .il-msg em { font-size: 11px; padding: 0 3px; }

@@ -105,7 +105,7 @@ steps:
       picture: { kind: nodes, shape: list, value: key, links: [next, prev], pointers: [node, last] }
       cases:
         - { label: "Room for 2: put A, put B, get A, put C", run: 'play(LRUCache(2), "put A", "put B", "get A", "put C")', expect: [C, A] }
-        - { label: "Room for 2: put A twice", run: 'play(LRUCache(2), "put A", "put B", "put A")', expect: [A, B] }
+        - { label: "Room for 2: A twice, then C", run: 'play(LRUCache(2), "put A", "put B", "put A", "put C")', expect: [C, A] }
     after: |
       Each one alone can't do it. The dict finds things at once, but it doesn't know the order. The chain knows the order, but it can't find anything. **Together** they can do both, and that's the whole trick.
 
