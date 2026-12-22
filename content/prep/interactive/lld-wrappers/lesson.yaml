@@ -1,0 +1,219 @@
+# Interactive version of the wrappers guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-wrappers
+minutes: 55
+skip: "Already know decorator, adapter, proxy and facade, and how to tell them apart? Go straight to the last step, build it without help, and come back only for what you missed."
+
+steps:
+  - id: one-more-layer
+    kind: code
+    title: "Decorator: one more layer"
+    goal: Add something to an object without touching its class.
+    tasks:
+      - id: discount
+        title: Members pay 20% less
+        body: |
+          Members get 20% off, **whatever the price rule is**. Finish `MemberDiscount`:
+
+          1. It holds another rule: `inner`.
+          2. It has the same method as every rule: `fee(vehicle, hours)`.
+          3. In it, ask the inner rule for its fee, and return 80% of that. Work with whole rupees: `* 80 // 100`.
+        hints:
+          - "`self.inner = inner` in `__init__`."
+          - "`return self.inner.fee(vehicle, hours) * 80 // 100`"
+        tests: [test_discount_on_both_rules, test_it_asks_the_inner_rule]
+      - id: cap
+        title: "Change request: never more than 300"
+        body: |
+          "Nobody pays more than 300 rupees a day."
+
+          Write `DailyCap(inner, cap)`. It's one more layer. Then put them together in `member_rule()`: hourly rate, then the cap of 300, and the discount **outside**.
+        hints:
+          - "`return min(self.inner.fee(vehicle, hours), self.cap)`"
+          - "The one that is applied last stands outside: `MemberDiscount(DailyCap(HourlyRate(), 300))`."
+        tests: [test_cap, test_member_rule]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: A member stays for ten hours
+          run: |
+            rule = member_rule()
+            rule.fee("car", 10)
+    words:
+      - { term: Decorator, meaning: "An object that wraps another one with the same methods. It does one extra thing and leaves the rest to the one inside." }
+    after: |
+      Two rules, a discount and a cap: with subclasses, you'd need one class for **each combination**. With layers, you need one for each thing, and you put them together as you like.
+
+      The order matters. Cap first, then discount: 240. Discount first, then cap: 300. Which one is right isn't a question for the code. Ask the owner.
+
+  - id: the-interpreter
+    kind: code
+    title: "Adapter: the interpreter"
+    goal: Use somebody else's library without letting its words into your code.
+    tasks:
+      - id: translate
+        title: Rupees here, paise there
+        body: |
+          Your code calls `pay(rupees, ref)` and expects `True` or `False`. `QuickPay` is a library that you can't change. It wants `create_txn(paise, key)`, and it answers with a dict such as `{"state": "CAPTURED"}`.
+
+          Finish `QuickPayAdapter.pay`. One rupee has 100 paise. Only `"CAPTURED"` means that it worked.
+        hints:
+          - "`answer = self.sdk.create_txn(rupees * 100, ref)`"
+          - "`return answer[\"state\"] == \"CAPTURED\"`"
+        tests: [test_pays_in_paise, test_declined]
+      - id: errors-too
+        title: Errors need translating, too
+        body: |
+          For a wrong amount, the library raises its own `QuickPayError`. If that gets out, all your callers have to know QuickPay after all.
+
+          Catch it, and raise your own `PaymentFailed` with the same text.
+        hints:
+          - "`except QuickPayError as error: raise PaymentFailed(str(error)) from error`"
+        tests: [test_error_is_translated]
+    watch:
+      picture: { kind: calls, caller: desk }
+      cases:
+        - label: Paying 180 rupees
+          run: |
+            adapter = QuickPayAdapter(QuickPay())
+            adapter.pay(180, "T-1")
+    words:
+      - { term: Adapter, meaning: "A small class that has the methods you want, and calls the ones that the other side has." }
+    after: |
+      Everything that is special about QuickPay is now in **one** class: the paise, the word CAPTURED, and the error. If you change to another company, you write another adapter, and nobody else notices.
+
+      Adapter or decorator? A decorator keeps the interface and adds something. An adapter **changes the interface** and adds nothing.
+
+  - id: the-assistant
+    kind: code
+    title: "Proxy: the assistant"
+    goal: Protect something slow and expensive from needless questions.
+    tasks:
+      - id: later
+        title: Not before it's needed
+        body: |
+          `CloudReader` reads number plates from photos. Building one takes seconds, because it logs in. And each `read(photo)` costs money.
+
+          Finish `ReaderProxy(make)`. `make` is a function that builds the real reader. Call it only when the **first** photo comes, and only once.
+        hints:
+          - "In `__init__`: `self.make = make` and `self.real = None`. Don't call `make` there."
+          - "In `read`: `if self.real is None: self.real = self.make()`."
+        tests: [test_built_late, test_built_once]
+      - id: not-twice
+        title: Not the same question twice
+        body: |
+          The gate often sends the same photo again. Remember each answer, and don't pay for it a second time.
+        hints:
+          - "A dict: `self.seen = {}`, from photo to plate."
+          - "First look: `if photo in self.seen: return self.seen[photo]`. If it's there, you don't even need the real reader."
+        tests: [test_paid_once, test_other_photos]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: The same photo twice
+          run: |
+            proxy = ReaderProxy(CloudReader)
+            proxy.read("p1")
+            proxy.read("p1")
+            proxy.read("p2")
+    words:
+      - { term: Proxy, meaning: "An object that stands in for another one with the same methods, and decides when the real one is called." }
+    after: |
+      In code, a proxy looks just like a decorator: same methods, and something inside. The **reason** is different. A decorator adds something that the caller wants. A proxy controls the way to something that is expensive, far away, or not for everybody.
+
+      `seen` grows for ever. The LRU cache in this week's last lesson takes care of that.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: "Facade: one simple door in front of many parts, with no picture and no hints."
+    minutes: 20
+    plan: "Before you code, say it in one or two sentences: in which order do the parts have to be called, and what happens if the payment fails?"
+    checks:
+      - "class ExitDesk"
+    after: |
+      **One good way to say it:** "The desk is a facade. It has one method, `leave`, and it knows the order: read the plate, look up the hours, work out the fee, take the money, and only then close the ticket and lift the barrier. If the payment fails, it stops before that. The parts are handed in, so I can test it with fake ones. It has no rules of its own. The price stays in the price rule."
+
+      | | Same methods as the one inside? | Why it's there |
+      | --- | --- | --- |
+      | Decorator | yes | it adds something |
+      | Adapter | no | it translates |
+      | Proxy | yes | it controls the access |
+      | Facade | no, fewer | it makes many parts simple |
+
+examples:
+  - id: shout
+    title: A sign, and two people who read it aloud
+    picture: { kind: calls, caller: visitor }
+    code: |
+      class Sign:
+          def read(self):
+              return "closed on Monday"
+
+      class Loud:
+          def __init__(self, inner):
+              self.inner = inner
+
+          def read(self):
+              return self.inner.read().upper()
+
+      class Polite:
+          def __init__(self, inner):
+              self.inner = inner
+
+          def read(self):
+              return "Sorry, " + self.inner.read()
+    run: |
+      sign = Loud(Polite(Sign()))
+      sign.read()
+    says:
+      "return self.inner.read().upper()": "**Ask the one inside, then do your own bit.** This one makes it loud."
+      'return "Sorry, " + self.inner.read()': "This one adds a word. It doesn't know that somebody else stands in front of it."
+      'return "closed on Monday"': "The one in the middle does the real work, and knows nothing about the others."
+
+  - id: thermometer
+    title: A thermometer from another country
+    picture: { kind: calls, caller: cook }
+    code: |
+      class AmericanThermometer:
+          def temp_f(self):
+              return 212
+
+      class InCelsius:
+          def __init__(self, device):
+              self.device = device
+
+          def temperature(self):
+              f = self.device.temp_f()
+              return (f - 32) * 5 // 9
+    run: |
+      oven = InCelsius(AmericanThermometer())
+      oven.temperature()
+    says:
+      "def temperature(self)": "This is the question the cook knows. The cook has never heard of `temp_f`."
+      "return 212": "The device answers in its own way. Nobody changed anything about it."
+      "return (f - 32) * 5 // 9": "**Translate the answer.** The number is different, and the heat is the same."
+
+  - id: doorman
+    title: A doorman in front of the archive
+    picture: { kind: calls, caller: visitor }
+    code: |
+      class Archive:
+          def fetch(self, file, who):
+              return f"{file} from the cellar"
+
+      class Doorman:
+          def __init__(self, archive, staff):
+              self.archive = archive
+              self.staff = staff
+
+          def fetch(self, file, who):
+              if who not in self.staff:
+                  return "not for you"
+              return self.archive.fetch(file, who)
+    run: |
+      door = Doorman(Archive(), ["Asha"])
+      door.fetch("plan 7", "Ravi")
+      door.fetch("plan 7", "Asha")
+    says:
+      'return "not for you"': "The answer comes from the doorman. **The archive never heard the question.**"
+      "return self.archive.fetch(file, who)": "This time the real one is needed, so the question goes through."

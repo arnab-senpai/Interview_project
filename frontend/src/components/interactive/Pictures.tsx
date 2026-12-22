@@ -72,11 +72,47 @@ function places(steps: LineStep[]): Array<{ row: number; col: number }> {
   return out;
 }
 
+type Spot = { row: number; col: number };
+
+/**
+ * One moment of a list whose nodes know both neighbours. The chain stands in order from its front end, and a node
+ * that isn't tied in (its neighbours don't point back) stands below its gap. One that nobody holds any more is left out.
+ */
+function placesBothWays(step: LineStep, pointers: string[]): Spot[] {
+  const nodes = step.nodes ?? [];
+  const out: Spot[] = [];
+  const id = (v: Value | undefined) => (typeof v === "number" ? v : undefined);
+  const pointedAt = (k: number, link: number) => nodes.some((n) => id(n[link]) === k);
+  const walk = (start: number): number[] => {
+    const chain: number[] = [];
+    for (let k: number | undefined = start; k !== undefined && !chain.includes(k); k = id(nodes[k][1])) chain.push(k);
+    return chain;
+  };
+  const starts = nodes.map((_, k) => k).filter((k) => id(nodes[k][2]) === undefined && id(nodes[k][1]) !== undefined);
+  const main = starts.map(walk).sort((a, b) => b.length - a.length)[0] ?? [];
+  main.forEach((k, col) => (out[k] = { row: 0, col }));
+  const taken = new Set<number>();
+  nodes.forEach((n, k) => {
+    if (out[k] || !(pointers.some((p) => step.at?.[p] === k) || pointedAt(k, 1) || pointedAt(k, 2))) return;
+    const [next, prev] = [out[id(n[1]) ?? -1], out[id(n[2]) ?? -1]];
+    let col = next?.row === 0 ? Math.max(0, next.col - 0.5) : prev?.row === 0 ? prev.col + 0.5 : 0;
+    while (taken.has(col)) col++;
+    taken.add(col);
+    out[k] = { row: 1, col };
+  });
+  return out;
+}
+
 function Chain({ picture, recording, at }: { picture: NodesPicture; recording: LineRecording; at: number }) {
   const { steps } = recording;
   const head = useId(); // an id twice on the page would take the arrowheads from a pane that may be hidden
-  const spots = useMemo(() => places(steps), [steps]);
   const pointers = picture.pointers;
+  const moments = useMemo(() => {
+    if (picture.links.length === 2) return steps.map((s) => placesBothWays(s, pointers));
+    const fixed = places(steps);
+    return steps.map(() => fixed);
+  }, [steps, picture.links, pointers]);
+  const spots = moments[at];
   const step = steps[at];
   const nodes = step.nodes ?? [];
   const before = at > 0 ? steps[at - 1].nodes ?? [] : nodes;
@@ -89,19 +125,24 @@ function Chain({ picture, recording, at }: { picture: NodesPicture; recording: L
   );
   const [top, high] = [58, 2 * R + 22 + stacked * 17];
   const place = (id: number): Drawn => ({ id, label: text(nodes[id][0]), x: gap / 2 + spots[id].col * gap, y: top + spots[id].row * (high + 36) });
-  const cols = Math.max(...spots.map((s) => s.col)) + 1;
-  const rows = Math.max(...spots.map((s) => s.row)) + 1;
+  // The whole run needs the same room, so that nothing jumps from step to step.
+  const all = moments.flatMap((m) => m.filter(Boolean));
+  if (!all.length) return <p className="il-empty">Nothing is tied together yet.</p>;
+  const cols = Math.max(...all.map((s) => s.col)) + 1;
+  const rows = Math.max(...all.map((s) => s.row)) + 1;
   const [w, h] = [cols * gap, top - R + rows * (high + 36) - 30];
   return (
     <div className="il-graph" tabIndex={0} role="img" aria-label={nodes.map((n) => `${text(n[0])} points to ${typeof n[1] === "number" ? text(nodes[n[1]][0]) : "None"}`).join(", ")}>
       <svg viewBox={`0 0 ${w} ${h}`} style={{ width: w, minWidth: Math.min(w, 480) }} aria-hidden>
         <Heads id={head} />
         {nodes.map((n, id) => {
+          if (!spots[id]) return null;
           const a = place(id);
           const half = width(a.label) / 2;
           return n.slice(1).map((to, k) => {
             const hot = before[id] !== undefined && before[id][k + 1] !== to;
             if (typeof to !== "number") return k ? null : <path key={k} className="il-none" data-hot={hot} d={`M${a.x + half} ${a.y - 6}h10m0 -5v10`} />;
+            if (!spots[to]) return null;
             const b = place(to);
             const bh = width(b.label) / 2;
             let d: string;
@@ -122,6 +163,7 @@ function Chain({ picture, recording, at }: { picture: NodesPicture; recording: L
           });
         })}
         {nodes.map((_, id) => {
+          if (!spots[id]) return null;
           const n = place(id);
           const names = pointers.filter((p) => step.at?.[p] === id);
           return (
