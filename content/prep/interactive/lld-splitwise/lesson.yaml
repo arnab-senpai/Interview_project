@@ -1,0 +1,193 @@
+# Interactive version of the Splitwise guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-splitwise
+minutes: 70
+skip: "Already designed an app like this? Go straight to the last step, build the carpool without help, and come back only for what you missed."
+
+steps:
+  - id: every-paisa
+    kind: code
+    title: No paisa gets lost
+    goal: Split a bill so that the parts always add up to the bill.
+    tasks:
+      - id: equal
+        title: The same for everybody
+        body: |
+          `split_equal` in the editor rounds. For Rs 100 and three people that makes 33.33 each, and one paisa is gone.
+
+          Change it: work with whole paise only. What's left over goes to the **first** people in the list, one paisa each.
+        hints:
+          - "`base, extra = divmod(amount, len(people))` gives you both numbers at once."
+          - "`for i, name in enumerate(people):` and the first `extra` of them get `base + 1`."
+        tests: [test_three_people, test_nothing_left_over, test_less_than_one_each]
+      - id: percent
+        title: By percent
+        body: |
+          `percents` is a dictionary, for example `{"asha": 50, "ben": 25, "chen": 25}`.
+
+          1. If the percents don't make 100, raise a `ValueError`.
+          2. Everybody gets their percent, rounded **down**.
+          3. What's left over goes to the first people again, one paisa each.
+        hints:
+          - "`amount * percent // 100` rounds down and stays a whole number."
+          - "`left = amount - sum(shares.values())`, and then `for name in list(percents)[:left]:`"
+        tests: [test_percent, test_percent_leftover, test_not_a_hundred]
+    watch:
+      picture: { kind: row, row: people, pointers: [i], counts: shares, numbers: [base, extra] }
+      cases:
+        - label: 10000 paise for three people
+          run: 'split_equal(10000, ["asha", "ben", "chen"])'
+          expect: { asha: 3334, ben: 3333, chen: 3333 }
+        - label: 5 paise for three people
+          run: 'split_equal(5, ["asha", "ben", "chen"])'
+          expect: { asha: 2, ben: 2, chen: 1 }
+    after: |
+      Money is a **whole number of the smallest coin**. Say this in the first five minutes of the interview, and why: `0.1 + 0.2` isn't exactly `0.3` for a computer, because it can't write these numbers down exactly.
+
+      Who gets the extra paisa isn't important. But there must be **one rule**, and you have to say it. "The first in the list" is fine.
+
+  - id: one-number
+    kind: code
+    title: One number for each person
+    goal: Keep track of the debts, however many bills there are.
+    tasks:
+      - id: add
+        title: Write a bill down
+        body: |
+          Finish `add(payer, amount, split)`. `split.shares(amount)` tells you how much each person has to bear.
+
+          - The payer's number goes **up** by the whole amount.
+          - Everybody's number goes **down** by their share. If the payer has eaten too, so does theirs.
+        hints:
+          - "`self.balance[payer] += amount`"
+          - "`for name, share in shares.items(): self.balance[name] -= share`"
+        tests: [test_dinner, test_payer_did_not_eat, test_two_bills]
+      - id: refuse
+        title: Not with me
+        body: |
+          Some bills are wrong. Raise a `ValueError`, and **change nothing**, if
+
+          - the shares don't add up to the amount, or
+          - somebody isn't in the group, whether they pay or share.
+        hints:
+          - "First check everything, and change the numbers only after that."
+          - "`for name in [payer, *shares]: if name not in self.balance: raise ValueError(...)`"
+        tests: [test_shares_must_add_up, test_strangers]
+      - id: parts
+        title: A family counts as three
+        body: |
+          A family of three and a couple rent a house. They want to split it 3 to 2.
+
+          Finish the class `Parts`. `Parts({"asha": 3, "ben": 2})` gives Asha 3 of 5 parts. Round down, and give what's left to the first people, as before. `Group` stays as it is.
+        hints:
+          - "`total = sum(self.parts.values())`, and each one gets `amount * part // total`."
+        tests: [test_parts, test_parts_leftover]
+    watch:
+      picture: { kind: calls, caller: app }
+      cases:
+        - label: Asha pays for dinner, and Ben for the taxi
+          run: |
+            trip = Group("asha", "ben", "chen")
+            trip.add("asha", 900, Equal(["asha", "ben", "chen"]))
+            trip.add("ben", 200, Exact({"ben": 50, "chen": 150}))
+    after: |
+      Add up all the numbers in a group, and you always get **zero**: what one person is owed, others owe. A fact like this is called an **invariant**. Check it in every test, and a mistake in any split shows at once.
+
+      `Group` asks the split for the shares and doesn't care how they came about. That's why "3 to 2" was one new class, and not one more `elif`. It's the **Strategy** again.
+
+  - id: settle
+    kind: code
+    title: Who pays whom?
+    goal: Turn the numbers into a short list of payments.
+    tasks:
+      - id: payments
+        title: The largest debt first
+        body: |
+          `settle(balance)` returns a list of payments `(from, to, amount)`. After them, everybody is at zero. The code in the editor lets everybody pay the same person. That's wrong as soon as two people get money back.
+
+          1. Find the one who owes the most, and the one who's owed the most.
+          2. The first pays the second **as much as fits**: not more than they owe, and not more than the other gets.
+          3. Again, until everybody is at zero.
+        hints:
+          - "`debtor = min(balance, key=balance.get)` and `lender = max(balance, key=balance.get)`"
+          - "`amount = min(-balance[debtor], balance[lender])`"
+          - "`while any(balance.values()):` runs as long as one number isn't zero."
+        tests: [test_one_gets_money, test_two_get_money, test_everybody_at_zero, test_nobody_owes]
+      - id: keep
+        title: Only a suggestion
+        body: |
+          Nobody has paid yet. So `settle` must not change the numbers that it was given. Work on a copy, and call it `balance` too.
+        hints:
+          - "`balance = dict(balance)` as the first line."
+        tests: [test_input_stays]
+    watch:
+      picture:
+        kind: graph
+        edges: payments
+        directed: true
+        at: debtor
+        values: balance
+        numbers: [amount]
+        spots: { asha: [0, 0], ben: [1.5, 0], chen: [0, 1.2], dev: [1.5, 1.2] }
+      cases:
+        - label: Two get money, and two owe it
+          run: 'settle({"asha": 600, "ben": -500, "chen": 100, "dev": -200})'
+          expect: [["ben", "asha", 500], ["dev", "asha", 100], ["dev", "chen", 100]]
+    after: |
+      Each payment brings at least one person to zero, and the last one brings two. So with 10 people there are at most **9** payments. Without this idea, 10 people could owe each other in 45 pairs.
+
+      "Is that always the shortest list?" No. If two people owe exactly what two others are owed, there may be a shorter one. To find it for certain, you'd have to try out very many combinations. For a trip with friends, nobody needs that. **Say it yourself**, before the interviewer asks.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: The same kind of problem in another place, without help.
+    minutes: 35
+    plan: "Before you code, say it in three or four sentences: how do you store money, who bears what in each kilometre, what do you remember about a ride so that you can undo it, and what do you store for each person?"
+    after: |
+      **One good way to say it:** "Money is a whole number of paise. For each kilometre I count who is still in the car, and each passenger bears the price divided by that number, rounded down. The driver bears the rest, so the shares always add up. For each ride, I remember by how much each person's number changed. To undo it, I take exactly that away again. And settling is the rule 'the largest debt to the largest claim' on a copy."
+
+      Remembering **what changed** makes undo easy. You don't have to work it out again, and it still works after the price or the rule has changed. In a bank that's called a ledger: nothing is erased, and a mistake is corrected with a second entry.
+
+examples:
+  - id: chairs
+    title: Chairs for the tables
+    picture: { kind: row, row: seats, pointers: [t], numbers: [left] }
+    code: |
+      def set_tables(guests, tables):
+          seats = []
+          for t in range(tables):
+              seats.append(guests // tables)
+          left = guests - sum(seats)
+          for t in range(left):
+              seats[t] += 1
+          return seats
+    run: "set_tables(14, 4)"
+    says:
+      "seats.append(guests // tables)": "14 guests, 4 tables: three chairs at each. `//` divides and rounds down."
+      "left = guests - sum(seats)": "Three times four is only twelve. Two guests are still standing."
+      "seats[t] += 1": "So the first tables get one more chair each. Nobody stands, and no chair is too many."
+
+  - id: babysitters
+    title: Three families look after each other's children
+    picture: { kind: calls, caller: families }
+    code: |
+      class Circle:
+          def __init__(self, *families):
+              self.hours = {name: 0 for name in families}
+
+          def evening(self, sitter, away, hours):
+              self.hours[sitter] += hours
+              self.hours[away] -= hours
+
+          def next_sitter(self):
+              return min(self.hours, key=self.hours.get)
+    run: |
+      circle = Circle("rao", "das", "khan")
+      circle.evening("rao", "das", 3)
+      circle.evening("khan", "rao", 2)
+      circle.evening("das", "khan", 4)
+      circle.next_sitter()
+    says:
+      "self.hours[sitter] += hours": "The Raos have given three hours. Their number goes up."
+      "self.hours[away] -= hours": "And the family that was away has used them. Nobody writes down **who** they owe them to."
+      "return min(self.hours, key=self.hours.get)": "One number for each family is enough to know whose turn it is."

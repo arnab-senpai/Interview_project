@@ -209,7 +209,24 @@ class Ring(_Strict):
         return [n for n in (self.points, self.at, *self.pointers, self.chosen, *self.lists, *self.numbers) if n]
 
 
-Picture = Row | Nodes | Bars | Tries | Grid | Graph | Forest | Bits | Ring | Calls
+class Shaft(_Strict):
+    """A lift in its shaft: the floors on top of each other, the car, and where it still has to stop."""
+
+    kind: Literal["shaft"]
+    floors: int = Field(ge=3, le=12)  # from floor 0 up
+    at: str  # the floor of the car
+    up: str | None = None  # True while the car goes up
+    stops: str  # a set or list of floors that wait for the car
+    visited: str | None = None  # a list of the floors where it stopped, in order
+    lists: list[str] = Field(default_factory=list)
+    numbers: list[str] = Field(default_factory=list)
+
+    @property
+    def names(self) -> list[str]:
+        return [n for n in (self.at, self.up, self.stops, self.visited, *self.lists, *self.numbers) if n]
+
+
+Picture = Row | Nodes | Bars | Tries | Grid | Graph | Forest | Bits | Ring | Shaft | Calls
 
 
 class Option(_Strict):

@@ -237,5 +237,20 @@
 .il-ring-pointer { fill: var(--accent); font-size: 12px; font-family: var(--font-mono, monospace); }
 .il-ring-key { fill: var(--ink-primary); }
 .il-ring-start { fill: var(--ink-primary); font-size: 12.5px; font-weight: 700; text-anchor: middle; }
+
+/* A lift in its shaft */
+.il-shaft svg { display: block; width: 100%; max-width: 300px; margin: 0 auto; }
+.il-shaft-wall { fill: var(--bg-surface-solid); stroke: var(--border-soft); stroke-width: 2; }
+.il-shaft-floor { stroke: var(--border-soft); stroke-width: 1; }
+.il-shaft-number { fill: var(--ink-muted); font-size: 12.5px; text-anchor: end; font-variant-numeric: tabular-nums; }
+.il-shaft-button { fill: none; stroke: var(--border-soft); stroke-width: 1.5; }
+.il-shaft [data-waiting="true"] .il-shaft-number { fill: var(--ink-primary); font-weight: 700; }
+.il-shaft [data-waiting="true"] .il-shaft-button { fill: var(--ink-primary); stroke: var(--ink-primary); }
+.il-shaft .il-key [data-tone="waits"]::before { border-color: var(--ink-primary); background: var(--ink-primary); border-radius: 50%; }
+.il-shaft-order { fill: var(--success); font-size: 12px; font-weight: 600; }
+.il-shaft-car { transition: transform 0.25s ease; }
+.il-shaft-car rect { fill: var(--accent); }
+.il-shaft-car path { fill: none; stroke: var(--bg-surface-solid); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) { .il-shaft-car { transition: none; } }
 .il-key [data-tone="start"]::before { width: 10px; height: 10px; border-color: var(--ink-primary); border-radius: 1px; background: var(--ink-primary); transform: rotate(45deg); }
 .il-key [data-tone="good"]::before { border-color: var(--success); background: var(--success-bg); }

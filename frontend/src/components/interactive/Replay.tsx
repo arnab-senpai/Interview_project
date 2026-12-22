@@ -4,7 +4,7 @@ import type { CallRecording, CallsPicture, LessonExample, LineRecording, LineSte
 import { renderInline } from "../../utils/markdown";
 import { LitCode } from "../build/LitCode";
 import { Choices } from "./Choices";
-import { BitsView, ForestView, GraphView, GridView, RingView, TrieView, TriesView } from "./Maps";
+import { BitsView, ForestView, GraphView, GridView, RingView, ShaftView, TrieView, TriesView } from "./Maps";
 import { BarsView, HeapView, NodesView } from "./Pictures";
 import { text } from "./values";
 
@@ -22,6 +22,7 @@ const namesIn = (p: LinePicture): string[] => {
   if (p.kind === "graph") return [p.edges, ...some([p.at, p.seen, p.values, p.chosen]), ...state];
   if (p.kind === "forest") return [p.parent, ...p.pointers, ...state];
   if (p.kind === "bits") return [...p.bits, ...state];
+  if (p.kind === "shaft") return [p.at, p.stops, ...some([p.up, p.visited]), ...state];
   return [...p.pointers, ...state];
 };
 
@@ -43,6 +44,8 @@ function Drawing({ picture, recording, at }: { picture: Exclude<LinePicture, Row
       return <BitsView picture={picture} recording={recording} at={at} />;
     case "ring":
       return <RingView picture={picture} recording={recording} at={at} />;
+    case "shaft":
+      return <ShaftView picture={picture} recording={recording} at={at} />;
   }
 }
 
