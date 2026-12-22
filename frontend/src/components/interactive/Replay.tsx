@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, CornerDownLeft, RotateCcw } from "lucide-react";
 import type { BarsPicture, CallRecording, CallsPicture, LessonExample, LineRecording, LineStep, NodesPicture, Picture, Question, RowPicture, Value } from "../../api/interactive";
 import { renderInline } from "../../utils/markdown";
@@ -434,7 +434,15 @@ function CallsView({ picture, recording, at }: { picture: CallsPicture; recordin
           const busy = name === now.to || name === now.from;
           return (
             <div key={name || "caller"} className="il-actor" data-caller={!name} data-busy={busy} data-new={!!name && !(name in now.objects)}>
-              <strong>{name || picture.caller}</strong>
+              <strong>
+                {/* A long class name breaks between its words. */}
+                {(name || picture.caller).split(/(?<=[a-z])(?=[A-Z])/).map((word, k) => (
+                  <Fragment key={k}>
+                    {k > 0 && <wbr />}
+                    {word}
+                  </Fragment>
+                ))}
+              </strong>
               {fields.map(([k, v]) => (
                 <span key={k} data-hot={!!before[name] && before[name][k] !== v}>
                   <i>{k.replace(/^_+/, "")}</i> {v}

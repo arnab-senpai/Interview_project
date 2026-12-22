@@ -1,0 +1,250 @@
+# Interactive version of the commands and trees guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-commands-trees
+minutes: 55
+skip: "Already know Command with undo, Chain of Responsibility, Composite and Iterator? Go straight to the last step, build it without help, and come back only for what you missed."
+
+steps:
+  - id: undo
+    kind: code
+    title: "Command: an action you can take back"
+    goal: Turn an action into an object, so that you can keep it and undo it.
+    tasks:
+      - id: block
+        title: An action as an object
+        body: |
+          Finish `Block`, the command that blocks a parking spot:
+
+          1. `execute()` sets `spot.status` to `"blocked"`.
+          2. `undo()` puts back **what was there before**. That isn't always `"free"`, so `execute` has to remember it.
+        hints:
+          - "In `execute`, first `self.before = self.spot.status`, and only then change it."
+          - "`undo` is one line: `self.spot.status = self.before`"
+        tests: [test_block, test_undo_puts_back_what_was_there]
+      - id: console
+        title: The console with undo and redo
+        body: |
+          Finish `Console`. It keeps two lists: `done` and `undone`.
+
+          - `run(command)`: execute it and put it on `done`.
+          - `undo()`: take the last command from `done`, undo it and put it on `undone`.
+          - `redo()`: take the last one from `undone`, execute it again and put it back on `done`.
+          - If a list is empty, nothing happens.
+          - After a **new** command, there's nothing left to redo.
+        hints:
+          - "`if self.done:` and then `command = self.done.pop()`, `command.undo()`, `self.undone.append(command)`."
+          - "In `run`, add `self.undone.clear()`."
+        tests: [test_undo_and_redo, test_nothing_to_undo, test_new_command_clears_redo, test_any_command]
+    watch:
+      picture: { kind: calls, caller: attendant }
+      cases:
+        - label: Block, undo, redo
+          run: |
+            spot = Spot("A2", "reserved")
+            console = Console()
+            console.run(Block(spot))
+            console.undo()
+            console.redo()
+    words:
+      - { term: Command, meaning: "An object that stands for one action. It knows how to do it and how to undo it." }
+      - { term: Receiver, meaning: "The thing that the command works on. Here it's the parking spot." }
+    after: |
+      Look at `Console`. The word "block" isn't in it. A `Reserve` command would work at once, with undo and redo, and you wouldn't touch the console.
+
+      And an action that is an object can do more: you can put it in a queue, write it into a log, or run it at 6 in the morning. If you need none of that, a normal method call is better.
+
+  - id: pass-it-on
+    kind: code
+    title: "Chain: pass it on"
+    goal: Let a request go from one to the next until somebody can deal with it.
+    tasks:
+      - id: approver
+        title: Me, or the next one
+        body: |
+          A driver wants a refund. An attendant may approve up to 100 rupees, a supervisor up to 1,000 and the manager up to 50,000.
+
+          Finish `Approver.handle(amount, plate)`. You don't need the plate yet:
+
+          1. If the amount is within your own `limit`, return your own name.
+          2. If not, ask the next one, and return their answer.
+          3. If there's no next one, raise a `ValueError`.
+        hints:
+          - "`if amount <= self.limit: return self.name`"
+          - "`if self.next is None: raise ValueError(\"nobody can approve this\")`, and then `return self.next.handle(amount, plate)`."
+        tests: [test_who_approves, test_nobody]
+      - id: fraud
+        title: "Change request: a fraud check first"
+        body: |
+          "Before anybody approves, check the number plate."
+
+          That's why `handle` also gets the `plate`. Write `FraudCheck(bad_plates, next)` with the same method, `handle(amount, plate)`. If the plate is among the bad ones, it returns `"refused"`. If not, it passes the request on.
+
+          Then finish `day_shift()`: fraud check, attendant, supervisor, manager. And `night_shift()`: the same without the supervisor. The only bad plate is `"KA-66"`.
+        hints:
+          - "An approver doesn't look at the plate, but it has to pass it on: `self.next.handle(amount, plate)`."
+          - "Chains are built from the inside: `FraudCheck({\"KA-66\"}, Approver(\"attendant\", 100, Approver(\"manager\", 50000)))`."
+        tests: [test_fraud, test_day_shift, test_night_shift]
+    watch:
+      picture: { kind: calls, caller: driver }
+      cases:
+        - label: A refund of 450 rupees
+          run: |
+            chain = day_shift()
+            chain.handle(450, "KA-01")
+        - label: The same at night
+          run: |
+            chain = night_shift()
+            chain.handle(450, "KA-01")
+    words:
+      - { term: Chain of Responsibility, meaning: "Handlers in a row. Each one deals with the request or passes it on. The sender only knows the first." }
+    after: |
+      The night shift isn't a copy of the code. It's the same parts in a different row.
+
+      Isn't that a decorator? Both hold a "next one". But a decorator **always** passes the call on and adds something. A handler in a chain may stop it.
+
+      Decide what happens if nobody feels responsible, and say so. Here it's an error. The bad answer is silence.
+
+  - id: one-or-many
+    kind: code
+    title: "Composite: one or many"
+    goal: Ask a single thing and a whole tree of things the same question.
+    tasks:
+      - id: count
+        title: How many are free?
+        body: |
+          The car park has floors, some floors have zones, and zones have spots. An `Area` holds a list of children. Each child is a `Spot` or another `Area`.
+
+          Write `free_count()` for both. A spot answers 1 or 0. An area adds up what its children say. **No `isinstance`.**
+        hints:
+          - "`Spot`: `return 1 if self.status == \"free\" else 0`"
+          - "`Area`: `return sum(child.free_count() for child in self.children)`"
+        tests: [test_one_spot, test_a_zone, test_the_whole_lot, test_empty_area]
+      - id: walk
+        title: Visit every spot
+        body: |
+          "Which spots are blocked?" For that, somebody has to visit all of them. The caller shouldn't have to know anything about floors and zones.
+
+          Write `spots()` for both, as a generator. A spot yields itself. An area yields all the spots of its children, in order.
+        hints:
+          - "`Spot`: `yield self`"
+          - "`Area`: `for child in self.children: yield from child.spots()`"
+        tests: [test_spots_in_order, test_stops_early]
+    watch:
+      picture: { kind: calls, caller: owner }
+      cases:
+        - label: One floor with a zone
+          run: |
+            zone = Area("1-A", [Spot("A1"), Spot("A2", "blocked")])
+            floor = Area("floor 1", [zone, Spot("P1")])
+            floor.free_count()
+    words:
+      - { term: Composite, meaning: "One thing and a group of things have the same method. The group asks its members, and they may be groups, too." }
+      - { term: Iterator, meaning: "Gives you one item after the other, without showing how they're stored. In Python, that's a function with `yield`." }
+    after: |
+      Nobody in this code knows how deep the tree is. If the basement gets three levels tomorrow, not one line changes.
+
+      The second test for `spots()` was special: it only wanted the first free spot, and it checked that you don't visit the rest. A generator does the next bit of work **only if somebody asks**.
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: Put a tree and undo together in a new problem, with no picture and no hints.
+    minutes: 30
+    plan: "Before you code, say it in two or three sentences: what do a dish and a combo have in common, and what does an action have to remember to be undone?"
+    checks:
+      - "class Combo"
+      - "class Cart"
+    after: |
+      **One good way to say it:** "A dish and a combo can both say their price, so a combo can hold dishes and other combos, and the cart never asks which one it has. That's a composite. Each change of the cart is a small command with `execute` and `undo`, and the cart keeps them in a list."
+
+      The trap was `remove`. If undo puts the item at the **end**, the bill is in a different order than before. A command has to remember everything it needs to go back, and here that's the item **and its place**.
+
+examples:
+  - id: fridge-note
+    title: Notes on a fridge
+    picture: { kind: calls, caller: parent }
+    code: |
+      class Heater:
+          def __init__(self):
+              self.degrees = 18
+
+          def set(self, degrees):
+              self.degrees = degrees
+              return f"now {degrees}"
+
+      class SetHeat:
+          def __init__(self, heater, degrees):
+              self.heater = heater
+              self.degrees = degrees
+
+          def execute(self):
+              self.before = self.heater.degrees
+              return self.heater.set(self.degrees)
+
+          def undo(self):
+              return self.heater.set(self.before)
+    run: |
+      heater = Heater()
+      note = SetHeat(heater, 23)
+      note.execute()
+      note.undo()
+    says:
+      "def execute(self)": "The note was written before, and nothing happened then. **It's carried out only now.**"
+      "return self.heater.set(self.degrees)": "Before this line, the note wrote down that it was 18 degrees."
+      "return self.heater.set(self.before)": "So the note can take itself back. Nobody else has to remember what it was like."
+
+  - id: helpline
+    title: Calling a helpline
+    picture: { kind: calls, caller: customer }
+    code: |
+      class Desk:
+          def __init__(self, name, knows, next=None):
+              self.name = name
+              self.knows = knows
+              self.next = next
+
+          def ask(self, topic):
+              if topic in self.knows:
+                  return f"{self.name} helps"
+              if self.next is None:
+                  return "sorry, nobody knows"
+              return self.next.ask(topic)
+    run: |
+      expert = Desk("expert", ["engine"])
+      first = Desk("first line", ["bill"], expert)
+      first.ask("bill")
+      first.ask("engine")
+      first.ask("weather")
+    says:
+      'return f"{self.name} helps"': "Whoever knows it answers, and the question goes no further."
+      "return self.next.ask(topic)": "**I don't know it, but I know whom to ask.** The customer dialled only one number."
+      'return "sorry, nobody knows"': "The end of the row. Somebody has to say it out loud."
+
+  - id: boxes
+    title: How heavy is this box?
+    picture: { kind: calls, caller: mover }
+    code: |
+      class Thing:
+          def __init__(self, grams):
+              self.grams = grams
+
+          def weight(self):
+              return self.grams
+
+      class Box:
+          def __init__(self, inside):
+              self.inside = inside
+
+          def weight(self):
+              total = 100
+              for part in self.inside:
+                  total += part.weight()
+              return total
+    run: |
+      lamp = Thing(900)
+      small = Box([Thing(300), Thing(50)])
+      big = Box([lamp, small])
+      big.weight()
+    says:
+      "return self.grams": "A thing just says its own weight."
+      "total += part.weight()": "**The same question for each part.** The box doesn't look whether it's a thing or another box."
+      "return total": "An empty box weighs 100 grams. The rest comes from what's inside."

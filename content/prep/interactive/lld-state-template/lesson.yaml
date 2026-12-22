@@ -1,0 +1,176 @@
+# Interactive version of the state and template method guide. The words are in <step>.md; the code is in <step>.*.py.
+guide: lld-state-template
+minutes: 45
+skip: "Already know State and Template Method, and how both differ from Strategy? Go straight to the last step, build it without help, and come back only for what you missed."
+
+steps:
+  - id: a-class-for-each-mode
+    kind: code
+    title: A class for each mode
+    goal: Let the same call mean different things, without a pile of ifs.
+    tasks:
+      - id: three-modes
+        title: Closed and open
+        body: |
+          `Barrier` is ready. It passes each event on to its current mode and stores the mode that comes back.
+
+          Finish the two modes. Each method writes into the log with `b.log.append(...)` and **returns the next mode**:
+
+          - `Closed.paid`: log `"lift"`, and next is `Open()`.
+          - `Open.car_passed`: log `"lower"`, and next is `Closed()`.
+          - Everything else changes nothing. That's already in the base class.
+        hints:
+          - "`def paid(self, b): b.log.append(\"lift\"); return Open()`, on three lines."
+          - "You only write the events that a mode cares about. `Mode` answers all others with `return self`."
+        tests: [test_a_normal_exit, test_ignored_events]
+      - id: held
+        title: "Change request: an ambulance"
+        body: |
+          "We need a button that holds the barrier open."
+
+          Write one new class `Held`. While held, payments and cars change nothing. On `release`, it logs `"lower"` and next is `Closed()`.
+
+          Then `hold` has to lead there, **from every mode**: log `"hold"`, and next is `Held()`. Where do you write that so that it's needed only once?
+        hints:
+          - "`hold` goes into the base class `Mode`. All modes get it from there."
+          - "But a barrier that is already held shouldn't log it again: `Held` has its own `hold`, which returns `self`."
+        tests: [test_hold_and_release, test_hold_when_open, test_held_ignores_cars, test_hold_twice]
+    watch:
+      picture: { kind: calls, caller: gate }
+      cases:
+        - label: Pay, drive, hold, release
+          run: |
+            barrier = Barrier()
+            barrier.paid()
+            barrier.car_passed()
+            barrier.hold()
+            barrier.car_passed()
+            barrier.release()
+    words:
+      - { term: State pattern, meaning: "Each mode of an object is a class of its own with the same methods. The object passes its calls on to the current one." }
+    after: |
+      "What does a held barrier do?" Now you read **one** class. With ifs, the answer was spread over all methods.
+
+      A new mode is now cheap. A new **event** isn't: every mode has to have an opinion on it. So use State if the modes grow, and stay with a few ifs if there are two of them and always will be.
+
+  - id: same-steps
+    kind: code
+    title: Same steps, different details
+    goal: Write a procedure once, and let others fill in the gaps.
+    tasks:
+      - id: two-reports
+        title: One procedure, two reports
+        body: |
+          Each night there are two reports with the same numbers. `Report.build(stays)` has the procedure: head, one line for each paid stay, and the end with the total.
+
+          Finish `build`. It asks `self.head()`, `self.line(plate, fee)` and `self.end(total)` for the pieces, and joins them with `"\n"`.
+
+          Then finish `CsvReport`. It has only the three pieces, and no loop.
+        hints:
+          - "`lines = [self.head()]`, then the loop over `stays`, then `lines.append(self.end(total))`."
+          - "A stay is a tuple: `for plate, fee, paid in stays:`. If it isn't paid, `continue`."
+          - "`CsvReport`: `\"plate,fee\"`, `f\"{plate},{fee}\"` and `f\"total,{total}\"`."
+        tests: [test_text, test_csv, test_same_total]
+      - id: no-staff
+        title: "Change request: no staff cars"
+        body: |
+          "Leave out all plates that begin with `STAFF`. In **both** reports."
+
+          How many lines do you have to change?
+        hints:
+          - "One, in `Report.build`: `if not paid or plate.startswith(\"STAFF\"): continue`."
+        tests: [test_no_staff]
+    watch:
+      picture: { kind: calls, caller: night job }
+      cases:
+        - label: The CSV report
+          run: |
+            report = CsvReport()
+            report.build([("KA-1", 180, True), ("KA-2", 90, False), ("KA-3", 60, True)])
+    words:
+      - { term: Template Method, meaning: "A method in the base class with the fixed order of steps. Subclasses fill in single steps, and never the order." }
+    after: |
+      Before, there were two loops, and one had forgotten about the unpaid stays. The owner and the finance team had different totals. Now that **can't** happen, because there's only one loop.
+
+      Three patterns that are easy to mix up:
+
+      | | What changes | Who chooses |
+      | --- | --- | --- |
+      | Strategy | the whole way of doing it | the caller, from outside |
+      | State | what each call means right now | the object itself, as it goes on |
+      | Template Method | single steps in a fixed order | whoever writes the subclass |
+
+  - id: on-your-own
+    kind: solo
+    title: On your own
+    goal: A new machine with modes, with no picture and no hints.
+    minutes: 25
+    plan: "Before you code, say it in two or three sentences: which modes are there, which events, and which pairs are not allowed?"
+    checks:
+      - "class Order"
+    after: |
+      **One good way to say it:** "An order has four modes: placed, cooking, delivered and cancelled. There are three events: cook, deliver and cancel. Each mode is a class that says which events it allows and what comes next. The base class refuses everything, so a forgotten case is an error and not a silent success."
+
+      That last sentence is the design decision. The barrier **ignored** what didn't fit, because a car that drives past is no mistake. For an order, a delivery before the cooking is a bug, so it has to be loud.
+
+examples:
+  - id: game-button
+    title: One button in a game
+    picture: { kind: calls, caller: player }
+    code: |
+      class OnLand:
+          def press(self, hero):
+              hero.where = InWater()
+              return "jumps into the lake"
+
+      class InWater:
+          def press(self, hero):
+              hero.where = OnLand()
+              return "swims to the shore"
+
+      class Hero:
+          def __init__(self):
+              self.where = OnLand()
+
+          def press(self):
+              return self.where.press(self)
+    run: |
+      hero = Hero()
+      hero.press()
+      hero.press()
+    says:
+      "return self.where.press(self)": "The hero has no `if`. They pass the button on to **wherever they are**."
+      'return "jumps into the lake"': "On land, the button means jump. And from now on, the hero is somewhere else."
+      'return "swims to the shore"': "**The same button**, and something different happens."
+
+  - id: school-lesson
+    title: Every lesson has the same plan
+    picture: { kind: calls, caller: school }
+    code: |
+      class Lesson:
+          def give(self):
+              return ["good morning", self.teach(), self.homework()]
+
+          def homework(self):
+              return "read page 12"
+
+      class Maths(Lesson):
+          def teach(self):
+              return "fractions"
+
+      class Sport(Lesson):
+          def teach(self):
+              return "football"
+
+          def homework(self):
+              return "none"
+    run: |
+      maths = Maths()
+      maths.give()
+      sport = Sport()
+      sport.give()
+    says:
+      "def give(self)": "**The plan is here, and only here.** Greeting, teaching, homework."
+      'return "fractions"': "The plan asks for a piece, and the subject fills it in."
+      'return "read page 12"': "Maths says nothing about homework, so the usual one counts."
+      'return "none"': "Sport has its own opinion. The plan stays as it was."
