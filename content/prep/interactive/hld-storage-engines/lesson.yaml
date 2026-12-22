@@ -1,0 +1,230 @@
+# Interactive version of the storage engines guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-storage-engines
+minutes: 50
+skip: "Already know composite indexes, B-trees and LSM trees? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: find-it
+    kind: code
+    title: Find it without reading everything
+    goal: Give the database one index, and ask so that it can use it.
+    tasks:
+      - id: one-index
+        title: One index for "My orders"
+        body: |
+          Look at the query in `my_orders`. It wants one customer, and their orders sorted by time.
+
+          Finish `add_indexes(db)`: create **one** index on two columns, so that the database jumps to the customer and finds the orders already sorted.
+        hints:
+          - "Think of the phone book: what you search for comes first, and what you sort by comes second."
+          - "`db.execute(\"CREATE INDEX by_customer ON orders (customer, placed_at)\")`"
+        tests: [test_it_jumps_to_the_customer, test_nothing_to_sort, test_one_index_is_enough]
+      - id: one-day
+        title: Ask so that the index can help
+        body: |
+          `on_day` finds a customer's orders of one day, and it's right. But it does **arithmetic on the column**. The index is sorted by `placed_at` and not by `placed_at / 86400`, so the database looks at all orders of this customer.
+
+          Change the query. Leave the column alone, and work out where the day begins and where it ends.
+        hints:
+          - "The day begins at `day * DAY`, and the next one begins at `(day + 1) * DAY`."
+          - "`placed_at >= ? AND placed_at < ?` with these two values."
+        tests: [test_the_right_orders, test_the_day_uses_the_index_too]
+    words:
+      - { term: Index, meaning: "A sorted copy of a few columns, with a pointer to each full row." }
+      - { term: Full scan, meaning: "The database reads the whole table, because it can't jump anywhere." }
+      - { term: Query plan, meaning: "How the database wants to find the rows. EXPLAIN shows it to you, in every SQL database." }
+    after: |
+      One line, and 9 seconds become a few milliseconds.
+
+      Two rules to say aloud in the interview:
+
+      - **What must be equal comes first, what is sorted or a range comes last.** So `(customer, placed_at)`, and not the other way round.
+      - An index helps from the **left**. `(customer, placed_at)` can find a customer, or a customer and a time. It can't find a time alone.
+
+      And don't guess. Read the plan.
+
+  - id: how-many-indexes
+    kind: settings
+    title: Every index costs every order
+    goal: Make the busy pages fast, and keep new orders cheap.
+    settings:
+      controls:
+        - id: mine
+          label: Index for "My orders"
+          options: [[none, "none"], [customer, "(customer)"], [time_customer, "(placed_at, customer)"], [customer_time, "(customer, placed_at)"]]
+          start: none
+        - id: kitchen
+          label: Index for the restaurants
+          options: [[none, "none"], [restaurant, "(restaurant)"], [restaurant_time, "(restaurant, placed_at)"]]
+          start: none
+        - id: dish
+          label: Support looks for a dish
+          options: [[main, "on the main database, without an index"], [index, "on the main database, with an index on the dish"], [copy, "on a copy of the database, without an index"]]
+          start: main
+      predict:
+        question: "You make an index on (placed_at, customer) for \"My orders\". It has both columns. Does it help?"
+        options:
+          - text: "Yes, both columns are in it"
+            why: "They are, but it's sorted by time first. Asha's orders are spread over the whole year in it."
+          - text: "Hardly. Asha's orders are spread over the whole index"
+            correct: true
+            why: "It's a phone book sorted by first name, and you're looking for a surname."
+      goals:
+        - { result: mine, atMost: 20, text: "at most 20" }
+        - { result: kitchen, atMost: 100, text: "at most 100" }
+        - { result: entries, atMost: 2, text: "at most 2" }
+        - { result: blocked, atMost: 0, text: "no" }
+      done: "Two busy questions, two indexes. And the rare one has a place where it may be slow."
+      field: "Support asks you for an index on the dish. What do you say?"
+      example: |
+        I'd say no, and give them something else. An index on the dish needs three entries for each order, and we'd pay for that a million times a day. They ask a few times a month. So I'd let the query run on a copy of the database. There it reads everything and takes a few minutes, and nobody else notices. If they needed it every hour, I'd think again, because then it would be a busy question.
+
+  - id: write-it-down
+    kind: code
+    title: Just write it down
+    goal: Build a store that takes thousands of writes a second.
+    tasks:
+      - id: put
+        title: Memory first, then a whole file
+        body: |
+          Finish `put(rider, place)`:
+
+          1. Write the place into `self.memory`. That's all, most of the time.
+          2. When there are `self.limit` riders in it, make a `File` of them. Put it at the **front** of `self.files`, and start with an empty memory.
+        hints:
+          - "`self.files.insert(0, File(self.memory))`"
+          - "Then `self.memory = {}`, a new dictionary."
+        tests: [test_memory_first, test_full_memory_becomes_a_file, test_the_newest_file_is_first]
+      - id: get
+        title: From the newest to the oldest
+        body: |
+          The same rider can be in many files, each time with another place. Only the newest one counts.
+
+          Finish `get(rider)`: look in the memory first, and then in the files from the newest to the oldest. Stop as soon as you find the rider. If they're nowhere, return `None`.
+        hints:
+          - "`self.files` is already in the right order."
+          - "`place = file.find(rider)`, and if it isn't `None`, return it."
+        tests: [test_the_newest_place_wins, test_no_file_is_opened_for_nothing]
+      - id: tidy
+        title: Tidy up at night
+        body: |
+          After a day there are thousands of files, and a rider who isn't in any of them costs a look into **each**.
+
+          Finish `tidy()`: make one file out of all of them. For each rider, keep only the newest place.
+        hints:
+          - "Start with the **oldest** file. Then every newer one simply writes over it."
+          - "`for file in reversed(self.files): rows.update(file.rows)`"
+        tests: [test_tidy_leaves_one_file, test_nothing_is_lost]
+    watch:
+      picture: { kind: calls, caller: rider app }
+      cases:
+        - label: Ravi rides on
+          run: |
+            store = Store(2)
+            store.put("ravi", "Andheri")
+            store.put("meena", "Juhu")
+            store.put("ravi", "Bandra")
+            store.put("anil", "Worli")
+            store.get("meena")
+            store.tidy()
+            store.get("ravi")
+    words:
+      - { term: LSM tree, meaning: "A store that collects writes in memory and writes them out as sorted files. Cassandra and RocksDB work this way." }
+      - { term: Compaction, meaning: "The tidying: many files become one, and old values disappear." }
+      - { term: Bloom filter, meaning: "A tiny note on each file that says \"surely not in here\" or \"maybe\". With it, most files needn't be opened." }
+    after: |
+      You never searched for the right place to write, and you never changed a file. That's why it can take so many writes.
+
+      So there are two families, and the question is always what you do more often:
+
+      - **B-tree** (PostgreSQL, MySQL): finds its place at once and changes it there. For orders, payments, menus, anything you read in many ways.
+      - **LSM tree** (Cassandra, RocksDB): writes first and tidies later. For positions, events, logs, anything that pours in.
+
+      Thali keeps the orders where they are, and puts the riders' positions into a second store.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "Our \"My orders\" page takes 9 seconds. And next month we want to save every rider's position every 5 seconds, in the same database. What do you think?"
+      minutes: 2
+      points:
+        - "I looked at the query and its plan before I changed anything."
+        - "I named one index, with its columns in the right order, and said why."
+        - "I said what an index costs."
+        - "I worked out the writes: 20,000 riders every 5 seconds are 4,000 a second."
+        - "I said why these writes don't belong into the orders' database."
+        - "I described how the other store takes them: memory, files, tidying."
+        - "I said what gets worse with it."
+      example: |
+        First the page. I'd look at the query plan, and I expect it reads the whole table. The query wants one customer, newest first. So I'd add one index on customer and then time. The database jumps to the customer, and the orders are already sorted, so it reads 20 rows instead of 365 million.
+
+        I wouldn't index everything, though. Each index is a copy that every new order must update.
+
+        Then the riders. 20,000 riders every 5 seconds are 4,000 writes a second, all day, and hardly anyone reads them again. In the orders' database each one would have to find its page on the disk, and once more for each index. That would slow down the orders, too.
+
+        So I'd take a second store that's made for writing, such as Cassandra. It collects writes in memory and writes them out as whole files. In the background it merges the files and keeps the newest values.
+
+        What gets worse: a read may have to look into several files, and I can only ask by rider and time, not in any way I like. For "where is Ravi now" and "show me his route", that's enough. And I'd delete positions after 30 days.
+
+examples:
+  - id: phone-book
+    title: Everybody called Rao
+    picture: { kind: row, row: book, pointers: [low, middle, high, i], lists: [found] }
+    code: |
+      def everybody(book, surname):
+          low, high = 0, len(book)
+          while low < high:
+              middle = (low + high) // 2
+              if book[middle] < surname:
+                  low = middle + 1
+              else:
+                  high = middle
+          found = []
+          i = low
+          while i < len(book) and book[i].startswith(surname):
+              found.append(book[i])
+              i = i + 1
+          return found
+    run: 'everybody(["Das B", "Iyer K", "Jain P", "Mehta S", "Rao A", "Rao D", "Rao V", "Sen T"], "Rao")'
+    says:
+      "middle = (low + high) // 2": "Open the book in the middle of what's left."
+      "i = low": "Three looks, and you're at the first Rao. For 365 million names it would be 29."
+      "found.append(book[i])": "From here on, just read. The Raos stand together, and they're sorted by first name."
+    ask:
+      line: "i = low"
+      when: "True"
+      question: "The next question is: who is called D, whatever their surname? How does the book help?"
+      options:
+        - text: "Three looks again, the book is sorted"
+          why: "It's sorted by surname first. A D can stand on any page."
+        - text: "Not at all, you have to read every name"
+          correct: true
+          why: "Sorted by surname and then by first name, it only helps if you know the surname."
+  - id: stock-list
+    title: How much rice is left?
+    picture: { kind: row, row: lines, pointers: [i], numbers: [looks] }
+    code: |
+      def how_much(lines, item):
+          looks = 0
+          i = len(lines) - 1
+          while i >= 0:
+              looks = looks + 1
+              if lines[i].startswith(item):
+                  return lines[i]
+              i = i - 1
+          return "never had it"
+    run: 'how_much(["rice 9", "dal 4", "rice 7", "oil 2", "dal 1", "oil 6"], "rice")'
+    says:
+      "i = len(lines) - 1": "The cook writes each count at the end of the list, and never crosses anything out. So you start **at the end**."
+      "return lines[i]": "The first one you meet is the newest. The line \"rice 9\" further up is old, and nobody needs it."
+    ask:
+      line: "return lines[i]"
+      question: "And if you look for salt, which they never had?"
+      options:
+        - text: "You know it at once"
+          why: "Only when you've read the whole list. Any line could have been salt."
+        - text: "You read every line, up to the very first"
+          correct: true
+          why: "That's the weak spot: what isn't there costs most. That's why the list has to be tidied from time to time."

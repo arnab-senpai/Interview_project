@@ -24,7 +24,7 @@ This is an optional chapter. The sharding lesson showed that `hash % N` moves ab
 
 Thali caches restaurant menus in a cluster of **4 cache servers** (memcached), in front of the menus database. Each API server picks the cache server for a key with `hash(key) % 4`. On a normal night 97% of menu reads hit the cache, and the menus database sees a few hundred queries a second.
 
-For Diwali, the platform team adds a **5th** cache server at 7:55 pm, just before the peak, to make room. The API servers switch to `hash(key) % 5`. Within a minute, the menu cache hit rate falls from 97% to about 20%, the menus database gets **40 times** its usual load, menus take 6 seconds to load, and the team removes the new server again, which empties the cache a second time.
+For Diwali, the platform team adds a **5th** cache server at 7:55 pm, just before the peak, to make room. The API servers switch to `hash(key) % 5`. Within a minute, the menu cache hit rate falls from 97% to about 20%, the menus database gets about **27 times** its usual load, menus take 6 seconds to load, and the team removes the new server again, which empties the cache a second time.
 
 :::think
 Before reading on: the 5th server started empty, so you would expect some misses. Why did the hit rate fall to about 20% and not to about 80%? Which keys stayed on the same server after the change?

@@ -111,7 +111,19 @@ export interface CallsPicture {
   caller: string;
 }
 
-export type Picture = RowPicture | NodesPicture | BarsPicture | TriesPicture | GridPicture | GraphPicture | ForestPicture | BitsPicture | CallsPicture;
+/** Named places on a circle, as in consistent hashing. */
+export interface RingPicture {
+  kind: "ring";
+  points: string;
+  size: number;
+  at: string | null;
+  pointers: string[];
+  chosen: string | null;
+  lists: string[];
+  numbers: string[];
+}
+
+export type Picture = RowPicture | NodesPicture | BarsPicture | TriesPicture | GridPicture | GraphPicture | ForestPicture | BitsPicture | RingPicture | CallsPicture;
 
 export type Value = null | boolean | number | string | Value[] | { [key: string]: Value };
 

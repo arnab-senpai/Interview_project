@@ -223,3 +223,19 @@
   .il-msg em { font-size: 11px; padding: 0 3px; }
   .il-cases button, .il-options button { min-height: 40px; }
 }
+
+/* A circle of places, as in consistent hashing. */
+.il-ring svg { display: block; width: 100%; max-width: 440px; margin: 0 auto; }
+.il-ring-line { fill: none; stroke: var(--border-soft); stroke-width: 6; }
+.il-ring-way { fill: none; stroke: var(--accent); stroke-width: 6; opacity: 0.55; }
+.il-ring-dot { fill: var(--bg-surface-solid); stroke: var(--accent); stroke-width: 2; }
+.il-ring [data-chosen="true"] .il-ring-dot { fill: var(--success-bg); stroke: var(--success); }
+.il-ring [data-now="true"] .il-ring-dot { fill: var(--accent); stroke: var(--accent); }
+.il-ring-name { fill: var(--ink-primary); font-size: 13px; font-weight: 600; }
+.il-ring-at, .il-ring-hint { fill: var(--ink-muted); font-size: 12px; font-weight: 500; }
+.il-ring-hint { text-anchor: middle; }
+.il-ring-pointer { fill: var(--accent); font-size: 12px; font-family: var(--font-mono, monospace); }
+.il-ring-key { fill: var(--ink-primary); }
+.il-ring-start { fill: var(--ink-primary); font-size: 12.5px; font-weight: 700; text-anchor: middle; }
+.il-key [data-tone="start"]::before { width: 10px; height: 10px; border-color: var(--ink-primary); border-radius: 1px; background: var(--ink-primary); transform: rotate(45deg); }
+.il-key [data-tone="good"]::before { border-color: var(--success); background: var(--success-bg); }
