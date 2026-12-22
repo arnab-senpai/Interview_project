@@ -1,0 +1,210 @@
+# Pictures for the lessons. A lesson places one with a ```scene or ```bars block.
+# `lanes` are rows of small cards; a step without them keeps the ones before.
+# `code` goes under the picture, and `lit` names the lines a step is about by a piece of their text.
+scenes:
+  - id: four-minutes
+    title: Four minutes with Sana's order
+    cast:
+      - { id: phone, kind: phone, name: Sana's phone, keeps: true }
+      - { id: new, kind: server, name: Server 1, sub: gets version 2 first }
+      - { id: old, kind: server, name: Server 2, sub: still on version 1 }
+      - { id: table, kind: disk, name: The orders table, sub: all servers share it, keeps: true }
+    steps:
+      - say: "Server 1 has just been updated. Sana orders dinner, and her order lands there."
+        clock: 8:27 pm
+        screen: { phone: "Pay ₹452.50", new: "Version 2" , old: "Version 1" }
+      - say: "Server 1 saves the exact amount, as it should."
+        clock: 8:28 pm
+        screen: { new: "Saved: 45250 paise", table: "paise: 45250" }
+        focus: [new, table]
+      - say: "Sana opens her order. This time she lands on server 2."
+        screen: { phone: "Loading...", new: "Version 2", old: "Looking for amount" }
+        focus: [old]
+      - say: "Server 2 looks for `amount`. This row has none, so she sees an error."
+        screen: { phone: "Something went wrong", old: "Error: no amount" }
+        focus: [old, phone]
+      - say: "The team goes back to version 1 on every server."
+        clock: 8:31 pm
+        screen: { new: "Version 1", old: "Version 1" }
+        focus: [new, old]
+      - say: "Sana tries again, and it still fails. The code went back, but her row didn't."
+        clock: 8:34 pm
+        screen: { phone: "Something went wrong", old: "Error: no amount" }
+        focus: [table]
+
+  - id: two-cooks
+    title: One recipe book, two cooks
+    steps:
+      - say: "The book. Every recipe says how much rice to take, in cups."
+        lanes:
+          - { title: The recipe book, sub: both cooks use it, items: [{ lines: [Biryani, 2 cups] }, { lines: [Kheer, 1 cup] }, { lines: [Idli, 3 cups] }] }
+          - { title: The cooks, items: [{ lines: [Day cook, has a scale] }, { lines: [Evening cook, has a cup] }] }
+      - say: "The day cook adds a recipe for pulao, in grams. That's more exact."
+        lanes:
+          - { title: The recipe book, sub: both cooks use it, items: [{ lines: [Biryani, 2 cups] }, { lines: [Kheer, 1 cup] }, { lines: [Idli, 3 cups] }, { lines: [Pulao, 450 grams], state: hot }] }
+          - { title: The cooks, items: [{ lines: [Day cook, has a scale], state: hot }, { lines: [Evening cook, has a cup] }] }
+      - say: "In the evening somebody orders pulao. The evening cook looks for the cups, and there are none."
+        lanes:
+          - { title: The recipe book, sub: both cooks use it, items: [{ lines: [Biryani, 2 cups] }, { lines: [Kheer, 1 cup] }, { lines: [Idli, 3 cups] }, { lines: [Pulao, 450 grams], state: wrong }] }
+          - { title: The cooks, items: [{ lines: [Day cook, has a scale] }, { lines: [Evening cook, has a cup], state: wrong }] }
+      - say: "It goes wrong the other way too. Next morning the day cook opens biryani, looks for grams, and finds none."
+        lanes:
+          - { title: The recipe book, sub: both cooks use it, items: [{ lines: [Biryani, 2 cups], state: wrong }, { lines: [Kheer, 1 cup] }, { lines: [Idli, 3 cups] }, { lines: [Pulao, 450 grams] }] }
+          - { title: The cooks, items: [{ lines: [Day cook, has a scale], state: wrong }, { lines: [Evening cook, has a cup] }] }
+
+  - id: rolling-release
+    title: A new version reaches four servers
+    steps:
+      - say: "Before the release, four servers run version 1. Every row in the table has an `amount`."
+        lanes:
+          - { title: Our servers, items: [{ lines: [Server 1, version 1] }, { lines: [Server 2, version 1] }, { lines: [Server 3, version 1] }, { lines: [Server 4, version 1] }] }
+          - { title: The orders table, sub: shared by all four, items: [{ lines: [1 Ravi, amount 250] }, { lines: [2 Meera, amount 340] }, { lines: [3 Dev, amount 180] }] }
+      - say: "Server 1 is updated first. The other three keep serving customers, so nobody has to wait."
+        lanes:
+          - { title: Our servers, items: [{ lines: [Server 1, version 2], state: hot }, { lines: [Server 2, version 1] }, { lines: [Server 3, version 1] }, { lines: [Server 4, version 1] }] }
+          - { title: The orders table, sub: shared by all four, items: [{ lines: [1 Ravi, amount 250] }, { lines: [2 Meera, amount 340] }, { lines: [3 Dev, amount 180] }] }
+      - say: "A new order goes to server 1. Now the table has two kinds of rows."
+        lanes:
+          - { title: Our servers, items: [{ lines: [Server 1, version 2], state: hot }, { lines: [Server 2, version 1] }, { lines: [Server 3, version 1] }, { lines: [Server 4, version 1] }] }
+          - { title: The orders table, sub: shared by all four, items: [{ lines: [1 Ravi, amount 250] }, { lines: [2 Meera, amount 340] }, { lines: [3 Dev, amount 180] }, { lines: [4 Sana, paise 45250], state: hot }] }
+      - say: "Three servers can't read row 4, and server 1 can't read rows 1 to 3. The next request can land on any of them."
+        lanes:
+          - { title: Our servers, items: [{ lines: [Server 1, version 2], state: wrong }, { lines: [Server 2, version 1], state: wrong }, { lines: [Server 3, version 1], state: wrong }, { lines: [Server 4, version 1], state: wrong }] }
+          - { title: The orders table, sub: shared by all four, items: [{ lines: [1 Ravi, amount 250] }, { lines: [2 Meera, amount 340] }, { lines: [3 Dev, amount 180] }, { lines: [4 Sana, paise 45250] }] }
+
+  - id: both-numbers
+    title: A page that both cooks can read
+    code: |
+      def with_grams(page, grams):
+          return {**page, "grams": grams, "cups": grams // 200}
+
+      book["pulao"] = with_grams({"dish": "pulao"}, 450)
+    steps:
+      - say: "The day cook writes the recipe for pulao: 450 grams."
+        lit: ["book[\"pulao\"]"]
+        lanes:
+          - { title: The recipe book, items: [{ lines: [Biryani, 2 cups] }, { lines: [Pulao, 450 grams], state: hot }] }
+      - say: "And next to it, the same in cups, for whoever has no scale."
+        lit: ["\"cups\": grams // 200"]
+        lanes:
+          - { title: The recipe book, items: [{ lines: [Biryani, 2 cups] }, { lines: [Pulao, 450 grams, 2 cups], state: hot }] }
+      - say: "The evening cook finds the cups and starts cooking. They don't even notice the grams."
+        lanes:
+          - { title: The recipe book, items: [{ lines: [Biryani, 2 cups] }, { lines: [Pulao, 450 grams, 2 cups], state: good }] }
+
+  - id: they-disagree
+    title: The evening cook changes a recipe
+    steps:
+      - say: "The day cook wrote 450 grams and 2 cups. The two numbers agree."
+        lanes:
+          - { title: Pulao, sub: the page in the book, items: [{ lines: [grams, "450"], state: good }, { lines: [cups, "2"], state: good }] }
+      - say: "Guests want more rice. The evening cook crosses out 2 cups and writes 3. They don't know what the other number is for."
+        lanes:
+          - { title: Pulao, sub: the page in the book, items: [{ lines: [grams, "450"] }, { lines: [cups, "3"], state: hot }] }
+      - say: "Next day, 450 grams would be 2 cups, but the page says 3. The grams are out of date."
+        lanes:
+          - { title: Pulao, sub: the page in the book, items: [{ lines: [grams, "450"], state: wrong }, { lines: [cups, "3"], state: good }] }
+      - say: "So the day cook takes the cups: 3 times 200 is 600 grams."
+        lanes:
+          - { title: Pulao, sub: the page in the book, items: [{ lines: [grams, "600"], state: good }, { lines: [cups, "3"], state: good }] }
+
+  - id: a-few-pages
+    title: Rewriting the book between two dinners
+    steps:
+      - say: "Six old pages. The bookmark is at the front."
+        lanes:
+          - { title: The recipe book, items: [{ lines: [Biryani, cups] }, { lines: [Chai, cups] }, { lines: [Dosa, cups] }, { lines: [Idli, cups] }, { lines: [Kheer, cups] }, { lines: [Pulao, cups] }] }
+          - { title: Bookmark, items: [{ lines: [page 0] }] }
+      - say: "The day cook takes the book for a moment, rewrites two pages, and moves the bookmark."
+        lanes:
+          - { title: The recipe book, items: [{ lines: [Biryani, cups + grams], state: hot }, { lines: [Chai, cups + grams], state: hot }, { lines: [Dosa, cups] }, { lines: [Idli, cups] }, { lines: [Kheer, cups] }, { lines: [Pulao, cups] }] }
+          - { title: Bookmark, items: [{ lines: [page 2], state: hot }] }
+      - say: "The book goes back on the shelf. Whoever needs it now gets it at once."
+        lanes:
+          - { title: The recipe book, items: [{ lines: [Biryani, cups + grams], state: good }, { lines: [Chai, cups + grams], state: good }, { lines: [Dosa, cups] }, { lines: [Idli, cups] }, { lines: [Kheer, cups] }, { lines: [Pulao, cups] }] }
+          - { title: Bookmark, items: [{ lines: [page 2] }] }
+      - say: "Later, two more pages. Even if another cook takes over, the bookmark tells them where to go on."
+        lanes:
+          - { title: The recipe book, items: [{ lines: [Biryani, cups + grams], state: good }, { lines: [Chai, cups + grams], state: good }, { lines: [Dosa, cups + grams], state: hot }, { lines: [Idli, cups + grams], state: hot }, { lines: [Kheer, cups] }, { lines: [Pulao, cups] }] }
+          - { title: Bookmark, items: [{ lines: [page 4], state: hot }] }
+
+  - id: the-gap
+    title: Two people and one page
+    code: |
+      page = book.get(1)
+      page = {**page, "grams": page["cups"] * 200}
+      book.put(1, page)
+    steps:
+      - say: "The backfill reads the page for idli: 2 cups."
+        lit: ["page = book.get(1)"]
+        lanes:
+          - { title: The page in the book, items: [{ lines: [Idli, 2 cups], state: hot }] }
+          - { title: "In the backfill's hands", items: [{ lines: [Idli, 2 cups], state: hot }] }
+      - say: "It works out the grams. In this moment the evening cook changes the page in the book to 3 cups."
+        lit: ["page[\"cups\"] * 200"]
+        lanes:
+          - { title: The page in the book, items: [{ lines: [Idli, 3 cups], state: hot }] }
+          - { title: "In the backfill's hands", items: [{ lines: [Idli, 2 cups, 400 grams] }] }
+      - say: "The backfill puts its page into the book. The 3 cups are gone, and nobody gets an error."
+        lit: ["book.put(1, page)"]
+        lanes:
+          - { title: The page in the book, items: [{ lines: [Idli, 2 cups, 400 grams], state: wrong }] }
+          - { title: "In the backfill's hands" }
+
+  - id: one-way-door
+    title: The order of the steps, and the way back
+    steps:
+      - say: "Today. Every row has both fields. If something goes wrong, you can go back to version 2 or even to version 1."
+        lanes:
+          - { title: What the rows look like, items: [{ lines: [amount, paise], state: hot }, { lines: [mixed] }, { lines: [only paise] }] }
+          - { title: Where you can go back to, items: [{ lines: [version 1], state: good }, { lines: [both fields], state: good }] }
+      - say: "New rows are written without `amount`. Version 1 can't read them, so from now on it must not run anywhere. This is the one-way door."
+        lanes:
+          - { title: What the rows look like, items: [{ lines: [amount, paise] }, { lines: [mixed], state: hot }, { lines: [only paise] }] }
+          - { title: Where you can go back to, items: [{ lines: [version 1], state: gone }, { lines: [both fields], state: good }] }
+      - say: "You can still start writing both fields again, because your code reads every kind of row."
+        lanes:
+          - { title: What the rows look like, items: [{ lines: [amount, paise] }, { lines: [mixed], state: hot }, { lines: [only paise] }] }
+          - { title: Where you can go back to, items: [{ lines: [version 1], state: gone }, { lines: [both fields], state: hot }] }
+      - say: "Only at the very end is the old field taken out of the last row. By then, nobody has needed it for a while."
+        lanes:
+          - { title: What the rows look like, items: [{ lines: [amount, paise], state: gone }, { lines: [mixed], state: gone }, { lines: [only paise], state: good }] }
+          - { title: Where you can go back to, items: [{ lines: [version 1], state: gone }, { lines: [both fields], state: good }] }
+
+  - id: the-switch
+    title: A switch for the recipe book
+    code: |
+      def with_grams(page, grams):
+          new = {**page, "grams": grams, "cups": grams // 200}
+          if kitchen.grams_only:
+              del new["cups"]
+          return new
+    steps:
+      - say: "Both cooks have a scale now. The switch is still off, so a new page gets both numbers."
+        lit: ["new = {**page"]
+        lanes:
+          - { title: The switch, sub: grams only, items: [{ lines: ["off"] }] }
+          - { title: The recipe book, items: [{ lines: [Pulao, 450 grams, 2 cups], state: hot }] }
+      - say: "The switch goes on. From this moment, new pages have only grams."
+        lit: ["if kitchen.grams_only", "del new[\"cups\"]"]
+        lanes:
+          - { title: The switch, sub: grams only, items: [{ lines: ["on"], state: hot }] }
+          - { title: The recipe book, items: [{ lines: [Pulao, 450 grams, 2 cups] }, { lines: [Upma, 300 grams], state: hot }] }
+      - say: "Somebody has doubts and turns it off. New pages have both again, and Upma can still be read."
+        lit: ["return new"]
+        lanes:
+          - { title: The switch, sub: grams only, items: [{ lines: ["off"], state: hot }] }
+          - { title: The recipe book, items: [{ lines: [Pulao, 450 grams, 2 cups] }, { lines: [Upma, 300 grams], state: good }, { lines: [Kheer, 200 grams, 1 cup], state: hot }] }
+
+bars:
+  - id: one-big-batch
+    title: How long a customer can be kept waiting
+    unit: ms
+    rows:
+      - label: All 20,000 rows at once
+        parts: [{ text: "10 seconds", size: 10005 }]
+      - label: 1,000 rows at a time
+        parts: [{ text: " ", size: 505 }]
+      - label: 100 rows at a time
+        parts: [{ text: " ", size: 55 }]
+    note: "100 rows take 55 ms. That's too short to notice."

@@ -30,7 +30,7 @@ export interface LaneItem {
   /** Set by a replay, so the card glides when it changes lanes. */
   id?: string;
   lines: string[];
-  state: "plain" | "hot" | "good" | "bad" | "risk" | "gone";
+  state: "plain" | "hot" | "good" | "bad" | "wrong" | "risk" | "gone";
   /** The customer was told. */
   bell?: boolean;
 }

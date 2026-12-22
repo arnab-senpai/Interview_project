@@ -454,7 +454,7 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
         <CodeBlock code={sprint.answer.trim()} lang="python" />
       </details>
       <details className="ex-examples">
-        <summary>What Disk and checksum do</summary>
+        <summary>The code that yours runs on</summary>
         <CodeBlock code={module.kit.trim()} lang="python" />
       </details>
     </>
