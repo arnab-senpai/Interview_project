@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import zlib
 from pathlib import Path
 
 import pytest
@@ -75,6 +77,29 @@ def test_leaving_out_one_part_of_the_log_is_caught(old: str, new: str) -> None:
     code = m.sprints[1].answer
     assert old in code
     assert not _rig(m, code.replace(old, new), "failure_runs")["survived"]
+
+
+@pytest.mark.parametrize("m", MODULES.values(), ids=MODULES)
+def test_lesson_code_runs_and_gives_what_it_says(m) -> None:
+    checked = 0
+    for text in m.lessons:
+        scope: dict = {}
+        exec(m.kit, scope)
+        for block in re.findall(r"```python\n(.*?)```", text, re.S):
+            exec(block, scope)
+            for expr, value in re.findall(r"^(\S.*?)\s+# gives (.+)$", block, re.M):
+                assert eval(expr, scope) == eval(value), expr
+                checked += 1
+    assert checked
+
+
+@pytest.mark.parametrize("m", MODULES.values(), ids=MODULES)
+def test_checksums_in_the_pictures_are_real(m) -> None:
+    lines = [x for s in m.pictures.scenes for step in s.steps for x in step.file or []]
+    signed = [x for x in lines if x.state in ("ok", "new") and re.search(r",[0-9a-f]{8}$", x.text)]
+    for x in signed:
+        record, _, check = x.text.rpartition(",")
+        assert check == format(zlib.crc32(record.encode()), "08x"), x.text
 
 
 def test_settings_trade_waiting_for_speed() -> None:

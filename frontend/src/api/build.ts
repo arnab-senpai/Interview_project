@@ -1,6 +1,6 @@
 import { fetchJson } from "./client";
 
-export type StepId = "ticket" | "sprint-1" | "sprint-2" | "sprint-3" | "decide" | "work";
+export type StepId = "ticket" | "learn" | "sprint-1" | "sprint-2" | "sprint-3" | "decide" | "work";
 
 export interface BuildModuleRef {
   id: string;
@@ -20,6 +20,35 @@ export interface BuildCourse {
   parts: Array<{ title: string; modules: BuildModuleRef[] }>;
 }
 
+export interface Word {
+  term: string;
+  meaning: string;
+}
+
+/** One picture story (content/build/<module>/scenes.yaml). A step holds only what changes. */
+export interface StorySpec {
+  id: string;
+  title: string;
+  cast: Array<{ id: string; kind: "phone" | "server" | "memory" | "disk" | "person" | "board" | "ledger" | "shop"; name: string; sub: string; keeps: boolean }>;
+  steps: Array<{
+    say: string;
+    clock: string;
+    put: Record<string, string[]>;
+    screen: Record<string, string>;
+    file: Array<{ text: string; state: "ok" | "new" | "bad" | "skip" }> | null;
+    focus: string[];
+    cut: "power" | "wipe" | null;
+  }>;
+}
+
+export interface BarsSpec {
+  id: string;
+  title: string;
+  unit: string;
+  rows: Array<{ label: string; parts: Array<{ text: string; size: number }> }>;
+  note: string;
+}
+
 export interface Sprint {
   id: "sprint-1" | "sprint-2" | "sprint-3";
   title: string;
@@ -27,6 +56,7 @@ export interface Sprint {
   learn: string;
   task: string;
   hints: string[];
+  words: Word[];
   expect: "loses" | "survives" | "fast";
   after: string;
   start: string;
@@ -51,12 +81,20 @@ export interface BuildModule {
     title: string;
     from: string;
     body: string;
+    story: string;
     done: string[];
-    codeIntro: string;
     code: string;
-    predict: { question: string; options: Array<{ text: string; correct: boolean; why: string }> };
-    reveal: string;
   };
+  learn: {
+    title: string;
+    goal: string;
+    body: string;
+    runIntro: string;
+    check: { question: string; options: Array<{ text: string; correct: boolean; why: string }> };
+    plan: { intro: string; steps: Array<{ sprint: Sprint["id"]; text: string }> };
+    words: Word[];
+  };
+  pictures: { scenes: StorySpec[]; bars: BarsSpec[] };
   sprints: Sprint[];
   targets: { perSecond: number; saleMs: number; quietMs: number };
   decide: { intro: string; settings: Array<[number, number]>; fields: TextFieldSpec[]; example: string };
@@ -73,7 +111,7 @@ export interface BuildModule {
 
 /** What a learner has in one step. Which keys are used depends on the step. */
 export interface StepData {
-  /** ticket: the option picked */
+  /** learn: the option picked */
   pick?: number;
   /** sprints: the code in the editor, and the last code that finished the sprint */
   code?: string;

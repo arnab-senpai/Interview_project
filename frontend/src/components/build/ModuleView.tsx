@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, CircleCheck, CircleX, Copy, ExternalLink, Lightbulb, LoaderCircle, Play, RotateCcw, ShieldAlert, Ticket, Zap } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, BookOpen, CircleCheck, CircleX, Copy, ExternalLink, Lightbulb, LoaderCircle, Play, RotateCcw, ShieldAlert, Ticket, Zap } from "lucide-react";
 import { toast } from "sonner";
 import {
   buildApi,
@@ -11,6 +11,7 @@ import {
   type StepData,
   type StepId,
   type TextFieldSpec,
+  type Word,
 } from "../../api/build";
 import { renderInline, renderMarkdown } from "../../utils/markdown";
 import CodeBlock from "../CodeBlock";
@@ -19,9 +20,11 @@ import { Results } from "../exercise/ExerciseJudge";
 import { RUN_SECONDS, callPython, judge, pythonLoaded, type JudgeOutcome } from "../exercise/judgeClient";
 import { FailureReport, SpeedReport, meetsTargets, ms } from "./FailureReport";
 import { RunTimeline } from "./RunTimeline";
+import { CompareBars, StoryScene } from "./StoryScene";
 
 const STEP_LABEL: Record<StepId, string> = {
   ticket: "The ticket",
+  learn: "Why it happened",
   "sprint-1": "Sprint 1: make it work",
   "sprint-2": "Sprint 2: make it survive",
   "sprint-3": "Sprint 3: make it fast",
@@ -30,6 +33,41 @@ const STEP_LABEL: Record<StepId, string> = {
 };
 
 const md = (text: string) => renderMarkdown(text, { code: (code, lang, key) => <CodeBlock key={key} code={code} lang={lang} /> });
+
+/** A lesson: Markdown whose ```scene, ```bars and ```ticket blocks place the module's pictures and the ticket's code. */
+function Lesson({ module, text }: { module: BuildModule; text: string }) {
+  const body = useMemo(
+    () =>
+      renderMarkdown(text, {
+        code: (code, lang, key) => {
+          const id = code.trim();
+          const scene = lang === "scene" && module.pictures.scenes.find((s) => s.id === id);
+          if (scene) return <StoryScene key={key} spec={scene} />;
+          const bars = lang === "bars" && module.pictures.bars.find((b) => b.id === id);
+          if (bars) return <CompareBars key={key} spec={bars} />;
+          return <CodeBlock key={key} code={lang === "ticket" ? module.ticket.code.trim() : code} lang={lang === "ticket" ? "python" : lang} />;
+        },
+      }),
+    [module, text],
+  );
+  return <div className="build-prose build-lesson">{body}</div>;
+}
+
+function Words({ words }: { words: Word[] }) {
+  return (
+    <section className="build-card build-words">
+      <h3>Words to keep</h3>
+      <dl>
+        {words.map((w) => (
+          <div key={w.term}>
+            <dt>{w.term}</dt>
+            <dd>{renderInline(w.meaning)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
 
 interface StepProps {
   module: BuildModule;
@@ -158,6 +196,7 @@ export default function ModuleView({
       </nav>
       <div className="build-pane" ref={pane} key={step}>
         {step === "ticket" && <TicketStep {...props} />}
+        {step === "learn" && <LearnStep {...props} />}
         {sprint && <SprintStep {...props} sprint={sprint} />}
         {step === "decide" && <DecideStep {...props} />}
         {step === "work" && <WorkStep {...props} onOpenGuide={onOpenGuide} allDone={doneCount === module.steps.length} missing={module.steps.filter((s) => !progress[s]?.doneAt)} onStep={go} />}
@@ -219,18 +258,6 @@ function NextButton({ label, onClick }: { label: string; onClick: () => void }) 
 
 function TicketStep({ module, data, done, save, onNext }: StepProps) {
   const t = module.ticket;
-  const [report, setReport] = useState<BreakReport | null>(null);
-  const rig = useRig<BreakReport>(module);
-  const answered = data.pick != null;
-  const { run } = rig;
-  useEffect(() => {
-    if (!answered) return;
-    let live = true;
-    run(t.code, "break_it").then((r) => live && r && setReport(r));
-    return () => {
-      live = false;
-    };
-  }, [answered, run, t.code]);
   return (
     <div className="build-read">
       <article className="build-card build-mail">
@@ -240,41 +267,87 @@ function TicketStep({ module, data, done, save, onNext }: StepProps) {
         <h2>{t.title}</h2>
         <div className="build-prose">{md(t.body)}</div>
       </article>
+      <h3>What happened</h3>
+      <Lesson module={module} text={t.story} />
       <section className="build-card">
-        <h3>You're done when</h3>
+        <h3>By the end of this module</h3>
         <ul className="build-list">
           {t.done.map((d) => (
             <li key={d}>{d}</li>
           ))}
         </ul>
       </section>
-      <h3>Before you fix it, predict it</h3>
-      <p className="build-p">{t.codeIntro}</p>
-      <CodeBlock code={t.code.trim()} lang="python" />
-      <p className="lab-q">{t.predict.question}</p>
-      {t.predict.options.map((o, i) => {
-        const picked = data.pick === i;
-        const show = answered && (picked || o.correct);
+      <NextButton
+        label="Show me why it happened"
+        onClick={() => {
+          if (!done) save(data, true);
+          onNext();
+        }}
+      />
+    </div>
+  );
+}
+
+function LearnStep({ module, data, done, save, onNext }: StepProps) {
+  const l = module.learn;
+  const [report, setReport] = useState<BreakReport | null>(null);
+  const rig = useRig<BreakReport>(module);
+  const { run } = rig;
+  const code = module.ticket.code;
+  useEffect(() => {
+    let live = true;
+    run(code, "break_it").then((r) => live && r && setReport(r));
+    return () => {
+      live = false;
+    };
+  }, [run, code]);
+  const pick = data.pick;
+  return (
+    <div className="build-read">
+      <span className="build-kicker">
+        <BookOpen size={13} aria-hidden /> Lesson
+      </span>
+      <h2>{l.title}</h2>
+      <p className="build-goal">{l.goal}</p>
+      <Lesson module={module} text={l.body} />
+      <h3>Watch it run</h3>
+      <div className="build-prose">{md(l.runIntro)}</div>
+      {rig.loading && <LoadingPython />}
+      {rig.problem && <Problem text={rig.problem} />}
+      {report && <RunTimeline steps={report.timeline} title="The code from that night" />}
+      <h3>Does it make sense?</h3>
+      <p className="build-p">This isn't scored. Pick an answer to read why, and try as many as you like.</p>
+      <p className="lab-q">{l.check.question}</p>
+      {l.check.options.map((o, i) => {
+        const picked = pick === i;
         return (
           <div key={o.text} className="lab-option-wrap">
-            <button className="lab-option" disabled={answered} data-state={show ? (o.correct ? "right" : "wrong") : undefined} onClick={() => save({ ...data, pick: i }, true)}>
-              {show ? o.correct ? <CircleCheck size={15} aria-label="right" /> : <CircleX size={15} aria-label="your pick, wrong" /> : <span className="lab-radio" aria-hidden />}
+            <button className="lab-option" aria-pressed={picked} data-state={picked ? (o.correct ? "right" : "near") : undefined} onClick={() => save({ ...data, pick: i })}>
+              {picked && o.correct ? <CircleCheck size={15} aria-label="right" /> : <span className="lab-radio" aria-hidden />}
               <span>{renderInline(o.text)}</span>
             </button>
-            {show && <p className="lab-why">{renderInline(o.why)}</p>}
+            {picked && <p className="lab-why">{renderInline(o.why)}</p>}
           </div>
         );
       })}
-      {answered && (
-        <>
-          <h3>See it happen</h3>
-          <div className="build-prose">{md(t.reveal)}</div>
-          {rig.loading && <LoadingPython />}
-          {rig.problem && <Problem text={rig.problem} />}
-          {report && <RunTimeline steps={report.timeline} title="The code from that night" />}
-        </>
-      )}
-      {done && <NextButton label="Start sprint 1" onClick={onNext} />}
+      <h3>The plan</h3>
+      <p className="build-p">{l.plan.intro}</p>
+      <ol className="build-plan">
+        {l.plan.steps.map((s) => (
+          <li key={s.sprint}>
+            <strong>{module.sprints.find((x) => x.id === s.sprint)?.title}</strong>
+            <span>{s.text}</span>
+          </li>
+        ))}
+      </ol>
+      <Words words={l.words} />
+      <NextButton
+        label="Start sprint 1"
+        onClick={() => {
+          if (!done) save(data, true);
+          onNext();
+        }}
+      />
     </div>
   );
 }
@@ -290,6 +363,13 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
   const [checking, setChecking] = useState(false);
   const [loading, setLoading] = useState(false);
   const [hints, setHints] = useState(0);
+  // The lesson comes first; someone who already has code here goes straight back to it.
+  const [building, setBuilding] = useState(done || data.code != null);
+  const top = useRef<HTMLDivElement>(null);
+  const show = (b: boolean) => {
+    setBuilding(b);
+    top.current?.closest(".build-pane")?.scrollTo({ top: 0 });
+  };
   const rig = useRig<BreakReport>(module);
   const results = useRef<HTMLDivElement>(null);
   const latest = useRef(data);
@@ -335,14 +415,36 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
   const f = report?.failures;
   const good = !!f && (sprint.expect === "loses" ? f.confirmed > 0 : f.survived && (sprint.expect === "survives" || (!!report?.speed && meetsTargets(report.speed, module.targets))));
   const nextLabel = sprint.id === "sprint-3" ? "Write down the decision" : `Go to sprint ${Number(sprint.id.slice(-1)) + 1}`;
-  return (
-    <div className="build-sprint">
-      <div className="build-text">
+  const tabs = (
+    <div className="build-tabs" ref={top} role="group" aria-label="Parts of this sprint">
+      <button aria-pressed={!building} onClick={() => show(false)}>
+        1. Understand
+      </button>
+      <button aria-pressed={building} onClick={() => show(true)}>
+        2. Build
+      </button>
+    </div>
+  );
+  if (!building) {
+    return (
+      <div className="build-read">
+        {tabs}
         <span className="build-kicker">Sprint {sprint.id.slice(-1)} of 3</span>
         <h2>{sprint.title}</h2>
         <p className="build-goal">{sprint.goal}</p>
-        <div className="build-prose">{md(sprint.learn)}</div>
-        <h3>Your turn</h3>
+        <Lesson module={module} text={sprint.learn} />
+        <Words words={sprint.words} />
+        <NextButton label="Now build it" onClick={() => show(true)} />
+      </div>
+    );
+  }
+  return (
+    <div className="build-sprint">
+      <div className="build-text">
+        {tabs}
+        <span className="build-kicker">Sprint {sprint.id.slice(-1)} of 3</span>
+        <h2>{sprint.title}</h2>
+        <p className="build-goal">{sprint.goal}</p>
         <div className="build-prose">{md(sprint.task)}</div>
         <div className="build-hints">
           {sprint.hints.slice(0, hints).map((h) => (
@@ -350,21 +452,21 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
               <Lightbulb size={14} aria-hidden /> <span>{renderInline(h)}</span>
             </p>
           ))}
-          {hints < sprint.hints.length ? (
+          {hints < sprint.hints.length && (
             <button className="link-btn" onClick={() => setHints(hints + 1)}>
               {hints ? "Another hint" : "Give me a hint"}
             </button>
-          ) : (
-            <details
-              className="ex-examples"
-              onToggle={(e) => {
-                if (e.currentTarget.open && !latest.current.sawAnswer) save({ ...latest.current, sawAnswer: true });
-              }}
-            >
-              <summary>Show one good answer</summary>
-              <CodeBlock code={sprint.answer.trim()} lang="python" />
-            </details>
           )}
+          <details
+            className="ex-examples"
+            onToggle={(e) => {
+              if (e.currentTarget.open && !latest.current.sawAnswer) save({ ...latest.current, sawAnswer: true });
+            }}
+          >
+            <summary>Show one good answer</summary>
+            <p className="build-meta">Reading it is fine. Then close it and write your own.</p>
+            <CodeBlock code={sprint.answer.trim()} lang="python" />
+          </details>
         </div>
         <details className="ex-examples">
           <summary>What Disk and checksum do</summary>
