@@ -59,7 +59,7 @@ export const MockReviewView: React.FC<{ token: string }> = ({ token }) => {
                       Refresh
                     </button>
                   </div>
-                  <AnswerRead answer={r.answer} parts={r.parts} />
+                  <AnswerRead prose={r.kind === "behavioral"} answer={r.answer} parts={r.parts} />
                   <RubricScorer
                     r={r}
                     initial={r.peer}

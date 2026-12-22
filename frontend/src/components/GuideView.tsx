@@ -46,7 +46,7 @@ function splitLayers(body: string): { learn: string; notes: string } | null {
   return { learn: body.slice(0, at), notes: body.slice(at) };
 }
 
-const TRACK_LABEL: Record<PrepGuide["track"], string> = { dsa: "DSA", lld: "LLD", hld: "HLD", shelf: "Engineer's shelf" };
+const TRACK_LABEL: Record<PrepGuide["track"], string> = { dsa: "DSA", lld: "LLD", hld: "HLD", behavioral: "Behavioural", shelf: "Engineer's shelf" };
 
 function useWide(query = "(min-width: 1100px)"): boolean {
   const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
@@ -548,7 +548,9 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
           <Clock size={12} aria-hidden />{" "}
           {guide.read
             ? `Brief ${guide.minutes} min · original about ${guide.read.minutes} min`
-            : `${guide.minutes} min · ${guide.language === "python" ? "Python" : "Java"}`}
+            : guide.track === "behavioral"
+              ? `${guide.minutes} min`
+              : `${guide.minutes} min · ${guide.language === "python" ? "Python" : "Java"}`}
         </span>
       </div>
       <h1 className="guide-title">{guide.title}</h1>

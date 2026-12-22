@@ -32,7 +32,7 @@ function nextMondayIso(): string {
 const TIMELINES: Array<{ weeks: number; label: string; line: string }> = [
   { weeks: 4, label: "1 month", line: "The essentials for your level: the patterns, lessons and designs asked most" },
   { weeks: 8, label: "2 months", line: "Essentials plus the next layer in every track" },
-  { weeks: 12, label: "3 months", line: "The whole syllabus for your level" },
+  { weeks: 12, label: "3 months", line: "Almost everything for your level, with a few extras left out" },
   { weeks: 16, label: "4 months", line: "The whole syllabus with lighter weeks" },
   { weeks: 26, label: "6 months", line: "The whole syllabus, a little each day" },
 ];

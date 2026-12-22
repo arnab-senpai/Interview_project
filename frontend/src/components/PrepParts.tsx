@@ -207,6 +207,7 @@ export function ProblemRow({ p, tags, onLogged, note }: { p: PrepProblem; tags: 
 /** Where a task without a page of its own is done. */
 const TASK_LINK: Record<NonNullable<PrepTask["link"]>, { label: string; route: Route }> = {
   practice: { label: "Practice", route: { name: "practice" } },
+  stories: { label: "Stories", route: { name: "stories" } },
   notes: { label: "Notes", route: { name: "notes" } },
   "library-dsa": { label: "Problems", route: { name: "library", tab: "dsa" } },
   "library-lld": { label: "LLD library", route: { name: "library", tab: "lld" } },

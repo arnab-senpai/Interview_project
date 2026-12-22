@@ -125,7 +125,7 @@ export interface PrepTask {
   mockId?: string | null;
   checkId?: string | null;
   /** For a task with no page of its own: the screen where it is done. */
-  link?: "practice" | "notes" | "library-dsa" | "library-lld" | null;
+  link?: "practice" | "notes" | "stories" | "library-dsa" | "library-lld" | null;
   language: "python" | "java";
   javaReason: string | null;
   done?: boolean;
@@ -382,7 +382,7 @@ export interface ShelfRead {
 export interface PrepGuide {
   id: string;
   title: string;
-  track: "dsa" | "lld" | "hld" | "shelf";
+  track: "dsa" | "lld" | "hld" | "behavioral" | "shelf";
   kind: "primer" | "chapter" | "problem" | "template" | "reading";
   /** Only on Engineer's shelf entries (track shelf, kind reading). */
   read?: ShelfRead | null;
@@ -593,7 +593,7 @@ export interface MistakeJournal {
   byPattern: Array<{ pattern: string; count: number }>;
   drillMisses: DrillMiss[];
 }
-export type RoundKind = "dsa" | "lld" | "hld";
+export type RoundKind = "dsa" | "lld" | "hld" | "behavioral";
 export interface RoundScores { scores: Record<string, number>; note: string | null }
 export interface MockRound {
   id: string;
@@ -613,6 +613,23 @@ export interface MockRound {
 export interface AnswerPart { id: WriteupPartId; title: string; minutes: number; ask: string; hint?: string | null }
 /** What the learner wrote: code or text, or a design's six parts, and the seconds spent on it. */
 export interface WrittenAnswer { text?: string; parts?: Partial<Record<WriteupPartId, string>>; seconds: number }
+
+export interface StoryBank {
+  target: number;
+  ready: number;
+  prompts: Array<{ id: string; label: string; ask: string }>;
+  stories: Array<{
+    id: string;
+    title: string;
+    asked: string[];
+    /** Where to look for this story in everyday work. */
+    find: string;
+    values: Partial<Record<"amazon" | "atlassian", string[]>>;
+    answers: Record<string, string>;
+    ready: boolean;
+    started: boolean;
+  }>;
+}
 
 export interface FollowUp { ask: string; strong: string }
 export interface MockGuide {
@@ -707,6 +724,9 @@ export const prepApi = {
   mockRun: (id: string) => fetchJson<MockRun>(`/api/prep/mock-runs/${encodeURIComponent(id)}`),
   saveMockAnswer: (runId: string, roundId: string, body: WrittenAnswer) =>
     fetchJson<{ saved: boolean }>(`/api/prep/mock-runs/${encodeURIComponent(runId)}/rounds/${encodeURIComponent(roundId)}/answer`, { method: "PUT", body: j(body) }),
+  stories: () => fetchJson<StoryBank>("/api/prep/stories"),
+  saveStory: (id: string, answers: Record<string, string>) =>
+    fetchJson<{ saved: boolean }>(`/api/prep/stories/${encodeURIComponent(id)}`, { method: "PUT", body: j({ answers }) }),
   checks: () => fetchJson<{ checks: CheckOverview[] }>("/api/prep/checks"),
   check: (id: string) => fetchJson<CheckOverview>(`/api/prep/checks/${encodeURIComponent(id)}`),
   startCheck: (id: string) => fetchJson<CheckRun>(`/api/prep/checks/${encodeURIComponent(id)}/runs`, { method: "POST" }),

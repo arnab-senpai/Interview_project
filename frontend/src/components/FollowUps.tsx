@@ -41,8 +41,8 @@ export function SampleAnswer({ guide, parts }: { guide: MockGuide; parts: Answer
         : (
             <>
               <div className="guide-body">{renderMarkdown(s.overview ?? "")}</div>
-              <CodeBlock code={s.code ?? ""} lang="python" />
-              <div className="guide-body">{renderMarkdown(s.notes ?? "")}</div>
+              {s.code && <CodeBlock code={s.code} lang="python" />}
+              {s.notes && <div className="guide-body">{renderMarkdown(s.notes)}</div>}
             </>
           )}
     </details>

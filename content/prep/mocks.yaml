@@ -24,7 +24,21 @@ rubrics:
     - { id: design, label: "High-level design", look: "A clear request path with APIs and a data model that fit the access patterns; the simple version first." }
     - { id: depth, label: "Deep dives and trade-offs", look: "Found the real bottleneck or failure mode and went deep on it, saying what each choice gives up." }
     - { id: communication, label: "Communication", look: "Drove the conversation, checked in at the right moments, and managed the time across the round." }
+  behavioral:
+    - { id: story, label: "Clear story", look: "The situation takes two sentences, one path runs through the story, and it ends in about two minutes with room for questions." }
+    - { id: own-part, label: "Your own part", look: "It is clear what they did and decided. They name the option they did not take, and give credit to others where it is due." }
+    - { id: evidence, label: "Result and evidence", look: "There is a number or a visible change from before to after, and they can say how it was measured." }
+    - { id: learning, label: "Honesty and learning", look: "Mistakes are told plainly with their cost. The other side of a disagreement is told fairly. Something is done differently now." }
 mocks:
+  - id: mock-behavioral
+    week: 11
+    title: "Mock: behavioural round"
+    summary: "Your project in five minutes, then four questions about how you work. Best with a colleague who asks follow-ups; alone, record yourself on your phone and score the recording."
+    rounds:
+      - id: talk
+        kind: behavioral
+        minutes: 45
+        prompt: "1. Walk me through a system you built: who uses it, how it works, and the hardest decision you made. (10 minutes with questions)  2. Tell me about a time you disagreed with your lead or a teammate.  3. Tell me about a mistake of yours that reached users.  4. Tell me about something you improved without being asked.  5. Tell me about a time you had too little time or too little information. What did you leave out?"
   - id: mock-1
     week: 6
     title: "Mock 1: DSA and HLD"
