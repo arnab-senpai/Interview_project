@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { prepApi, type MockRun } from "../api/prep";
+import { AnswerRead } from "./AnswerPad";
 import { KIND_LABEL, RoundBrief, RoundClock, RubricScorer } from "./MockParts";
 
 const NAME_KEY = "systemcraft.reviewerName";
@@ -50,6 +51,13 @@ export const MockReviewView: React.FC<{ token: string }> = ({ token }) => {
                   </div>
                   <RoundBrief r={r} />
                   <RoundClock minutes={r.minutes} />
+                  <div className="answer-head">
+                    <span className="writeup-col-head">What {run.learner} wrote</span>
+                    <button className="link-btn" onClick={() => void prepApi.review(token).then(setRun, (e) => setError((e as Error).message))}>
+                      Refresh
+                    </button>
+                  </div>
+                  <AnswerRead answer={r.answer} parts={r.parts} />
                   <RubricScorer
                     r={r}
                     initial={r.peer}

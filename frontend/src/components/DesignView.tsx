@@ -8,6 +8,9 @@ import {
   type Writeup,
   type WriteupSummary,
 } from "../api/prep";
+import { PartsPad } from "./AnswerPad";
+import { clock } from "./MockParts";
+import { day } from "./PrepParts";
 import { renderMarkdown } from "../utils/markdown";
 import { ShelfLinks } from "./ShelfView";
 
@@ -16,9 +19,11 @@ interface DesignViewProps {
   onBack: () => void;
   /** Opens an Engineer's shelf entry (a guide) that goes with this design. */
   onOpenGuide?: (id: string) => void;
+  /** Opens the baseline where this design was answered cold. */
+  onOpenCheck?: (id: string) => void;
 }
 
-type Loaded = PrepDesign & { task: PrepTask | null; writeups: WriteupSummary[] };
+type Loaded = PrepDesign & { task: PrepTask | null; writeups: WriteupSummary[]; baselines: Array<{ id: string; checkId: string; startedOn: string }> };
 type Draft = { startedAt: number; answers: Partial<Record<WriteupPartId, string>> };
 type Phase = { kind: "intro" } | { kind: "writing"; draft: Draft } | { kind: "review"; writeup: Writeup };
 
@@ -33,12 +38,6 @@ function loadDraft(id: string): Draft | null {
   }
 }
 
-function clock(seconds: number): string {
-  const s = Math.abs(Math.round(seconds));
-  const m = Math.floor(s / 60);
-  return `${seconds < 0 ? "+" : ""}${m}:${String(s % 60).padStart(2, "0")}`;
-}
-
 function toTop() {
   window.scrollTo(0, 0);
   document.querySelector(".learn-home")?.scrollTo(0, 0);
@@ -47,7 +46,7 @@ function toTop() {
 const CONFIDENCE_TEXT = { solid: "solid", ok: "ok", shaky: "shaky" } as const;
 
 /** A timed HLD write-up: 45 minutes, six parts, then the reference answer and a 12-point self-graded rubric. */
-export const DesignView: React.FC<DesignViewProps> = ({ designId, onBack, onOpenGuide }) => {
+export const DesignView: React.FC<DesignViewProps> = ({ designId, onBack, onOpenGuide, onOpenCheck }) => {
   const [design, setDesign] = useState<Loaded | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "intro" });
   const [error, setError] = useState<string | null>(null);
@@ -109,6 +108,15 @@ export const DesignView: React.FC<DesignViewProps> = ({ designId, onBack, onOpen
               toTop();
             }}
           />
+        )}
+        {phase.kind !== "writing" && onOpenCheck && design.baselines.length > 0 && (
+          <p className="today-note">
+            You answered this cold on {day(design.baselines[0].startedOn)}.{" "}
+            <button className="link-btn" onClick={() => onOpenCheck(design.baselines[0].checkId)}>
+              Open that answer
+            </button>{" "}
+            {phase.kind === "intro" ? "after this attempt, to see how far you have come." : "and compare."}
+          </p>
         )}
         {phase.kind === "review" && (
           <Review
@@ -252,24 +260,7 @@ function Writing({ design, draft, onSubmitted }: { design: Loaded; draft: Draft;
         <summary>The question</summary>
         <div className="guide-body">{renderMarkdown(design.prompt)}</div>
       </details>
-      {design.parts.map((p) => (
-        <section key={p.id} className="writeup-part" data-now={p.id === onPart}>
-          <label htmlFor={`part-${p.id}`} className="writeup-part-head">
-            <span className="writeup-part-title">{p.title}</span>
-            <span className="writeup-min">{p.minutes} min</span>
-          </label>
-          <p className="writeup-ask">{p.ask}</p>
-          {p.hint && <p className="writeup-hint">{p.hint}</p>}
-          <textarea
-            id={`part-${p.id}`}
-            className="writeup-text"
-            value={answers[p.id] ?? ""}
-            onChange={(e) => change(p.id, e.target.value)}
-            rows={p.minutes >= 10 ? 12 : 7}
-            spellCheck
-          />
-        </section>
-      ))}
+      <PartsPad parts={design.parts} value={answers} onChange={change} now={onPart} />
       {error && <p className="prep-error">{error}</p>}
     </>
   );

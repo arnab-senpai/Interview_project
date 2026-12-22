@@ -374,6 +374,7 @@ def _lay_out(content: PrepContent, weeks: list[Week], items: list[Item]) -> None
 # A hand-made note that names a week number or a neighbouring day is only true in the 12-week order.
 _WEEK_REF = re.compile(r"\b(weeks? \d+|this week|tomorrow|yesterday|\w+day)\b", re.IGNORECASE)
 TITLE_PARTS = 3
+MIXED_NAME = "Mixed practice"
 _TITLE_PREFIX = re.compile(r"^(Layer \d+|Timed design|Patterns|Behavioral|Mock \d+|Recognition drill|Baseline):\s*")
 
 
@@ -393,6 +394,8 @@ def _pattern_name(content: PrepContent, pid: str) -> str:
 
 def _item_name(content: PrepContent, item: Item) -> str:
     if item.kind == "problem":
+        if content.is_mixed(item.id):
+            return MIXED_NAME  # the pattern's name would give the first step of the problem away
         return _pattern_name(content, item.id)
     t = content.tasks[item.id][1]
     if t.kind in ("mock", "check", "drill"):
@@ -455,7 +458,7 @@ def _label(content: PrepContent, weeks: list[Week]) -> None:
         if items:
             w.phase = Counter(content.weeks[i.source_week].phase for i in items).most_common(1)[0][0]
             parts = []
-            names = list(dict.fromkeys(_pattern_name(content, i.id) for i in items if i.kind == "problem"))
+            names = list(dict.fromkeys(_item_name(content, i) for i in items if i.kind == "problem"))
             if names:
                 parts.append(", ".join(names[:3]) + (" and more" if len(names) > 3 else ""))
             for track, label in (("lld", "LLD"), ("hld", "HLD")):

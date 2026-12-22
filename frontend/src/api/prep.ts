@@ -96,8 +96,9 @@ export interface PrepProblem {
   title: string;
   difficulty: "easy" | "medium" | "hard";
   tier: "core" | "stretch";
-  patternId: string;
-  patternTitle: string;
+  /** Null while the pattern is hidden: in mocks, checks and mixed practice it shows once the attempt is logged. */
+  patternId: string | null;
+  patternTitle: string | null;
   url: string;
   primerId?: string | null;
   attempts?: number;
@@ -122,6 +123,7 @@ export interface PrepTask {
   designId?: string | null;
   drillUpToWeek?: number | null;
   mockId?: string | null;
+  checkId?: string | null;
   /** For a task with no page of its own: the screen where it is done. */
   link?: "practice" | "notes" | "library-dsa" | "library-lld" | null;
   language: "python" | "java";
@@ -351,6 +353,8 @@ export interface PrepDsa {
 }
 
 export interface AttemptLogged {
+  /** The problem's pattern, to show once the attempt is in. */
+  patternTitle: string | null;
   problemId: string;
   kind: "new" | "resolve";
   result: PrepResult;
@@ -595,10 +599,55 @@ export interface MockRound {
   minutes: number;
   prompt: string;
   problem: PrepProblem | null;
+  /** The six parts of a design round. */
+  parts: AnswerPart[] | null;
+  answer: WrittenAnswer | null;
   rubric: Array<{ id: string; label: string; look: string }>;
   self: RoundScores | null;
   peer: RoundScores | null;
 }
+export interface AnswerPart { id: WriteupPartId; title: string; minutes: number; ask: string; hint?: string | null }
+/** What the learner wrote: code or text, or a design's six parts, and the seconds spent on it. */
+export interface WrittenAnswer { text?: string; parts?: Partial<Record<WriteupPartId, string>>; seconds: number }
+
+export interface CheckRunSummary { id: string; startedOn: string; finished: boolean; seconds: number | null; confidence: PrepConfidence | null }
+export interface CheckOverview {
+  id: string;
+  title: string;
+  summary: string;
+  minutes: number;
+  items: Array<{ id: string; kind: CheckItem["kind"]; minutes: number; title: string | null; difficulty: string | null }>;
+  task: PrepTask | null;
+  runs: CheckRunSummary[];
+}
+export interface CheckItem {
+  id: string;
+  kind: "problem" | "memory" | "design";
+  minutes: number;
+  title: string | null;
+  prompt: string | null;
+  designId: string | null;
+  parts: AnswerPart[] | null;
+  problem: PrepProblem | null;
+  answer: WrittenAnswer | null;
+  result: PrepResult | null;
+}
+export interface CheckRun {
+  id: string;
+  checkId: string;
+  title: string;
+  summary: string;
+  minutes: number;
+  startedOn: string;
+  startedAt: string;
+  finished: boolean;
+  seconds: number | null;
+  items: CheckItem[];
+  /** What to do with the result; only once it is finished. */
+  after: string | null;
+  confidence: PrepConfidence | null;
+}
+
 export interface MockRun {
   id?: string;
   mockId: string;
@@ -644,13 +693,23 @@ export const prepApi = {
   mock: (id: string) => fetchJson<MockOverview>(`/api/prep/mocks/${encodeURIComponent(id)}`),
   startMock: (id: string) => fetchJson<MockRun>(`/api/prep/mocks/${encodeURIComponent(id)}/runs`, { method: "POST" }),
   mockRun: (id: string) => fetchJson<MockRun>(`/api/prep/mock-runs/${encodeURIComponent(id)}`),
+  saveMockAnswer: (runId: string, roundId: string, body: WrittenAnswer) =>
+    fetchJson<{ saved: boolean }>(`/api/prep/mock-runs/${encodeURIComponent(runId)}/rounds/${encodeURIComponent(roundId)}/answer`, { method: "PUT", body: j(body) }),
+  checks: () => fetchJson<{ checks: CheckOverview[] }>("/api/prep/checks"),
+  check: (id: string) => fetchJson<CheckOverview>(`/api/prep/checks/${encodeURIComponent(id)}`),
+  startCheck: (id: string) => fetchJson<CheckRun>(`/api/prep/checks/${encodeURIComponent(id)}/runs`, { method: "POST" }),
+  checkRun: (id: string) => fetchJson<CheckRun>(`/api/prep/check-runs/${encodeURIComponent(id)}`),
+  saveCheckAnswers: (runId: string, answers: Record<string, WrittenAnswer>) =>
+    fetchJson<{ saved: boolean }>(`/api/prep/check-runs/${encodeURIComponent(runId)}/answers`, { method: "PUT", body: j({ answers }) }),
+  finishCheck: (runId: string, results: Record<string, PrepResult>, seconds: number) =>
+    fetchJson<CheckRun>(`/api/prep/check-runs/${encodeURIComponent(runId)}/finish`, { method: "POST", body: j({ results, seconds }) }),
   scoreRound: (runId: string, roundId: string, body: RoundScores) =>
     fetchJson<MockRun>(`/api/prep/mock-runs/${encodeURIComponent(runId)}/rounds/${encodeURIComponent(roundId)}`, { method: "PUT", body: j(body) }),
   review: (token: string) => fetchJson<MockRun>(`/api/mock-review/${encodeURIComponent(token)}`),
   scoreAsReviewer: (token: string, roundId: string, body: RoundScores & { reviewer: string }) =>
     fetchJson<MockRun>(`/api/mock-review/${encodeURIComponent(token)}/rounds/${encodeURIComponent(roundId)}`, { method: "PUT", body: j(body) }),
   design: (id: string) =>
-    fetchJson<PrepDesign & { task: PrepTask | null; writeups: WriteupSummary[] }>(`/api/prep/designs/${encodeURIComponent(id)}`),
+    fetchJson<PrepDesign & { task: PrepTask | null; writeups: WriteupSummary[]; baselines: Array<CheckRunSummary & { checkId: string }> }>(`/api/prep/designs/${encodeURIComponent(id)}`),
   submitWriteup: (id: string, answers: Partial<Record<WriteupPartId, string>>, seconds: number) =>
     fetchJson<Writeup>(`/api/prep/designs/${encodeURIComponent(id)}/writeups`, {
       method: "POST",

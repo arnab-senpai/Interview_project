@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from "react";
  *   /plan/drill[/:taskId]          a pattern recognition drill (for a plan task, or up to this week)
  *   /plan/mistakes                 the mistake journal
  *   /plan/mock/:id                 a mock interview
+ *   /plan/check/:id                a baseline or checkpoint on its own clock
  *   /learn                         the plan's HLD topics, layer by layer (shown under Library)
  *   /learn/:topicId[/:stepKey]     a chapter, optionally at one step
  *   /welcome, /check/*, /drill/*   the retired guided flow: they open Plan or Practice
@@ -37,6 +38,7 @@ export type Route =
   | { name: "patternDrill"; taskId?: string }
   | { name: "mistakes" }
   | { name: "mock"; id: string }
+  | { name: "check"; id: string }
   | { name: "learn" }
   | { name: "chapter"; topicId: string; stepKey?: string }
   | { name: "review"; topicId?: string; all?: boolean }
@@ -63,6 +65,7 @@ export function parseRoute(pathname: string, search = ""): Route {
       if (a === "mistakes") return { name: "mistakes" };
       if (a === "edit") return { name: "plan", edit: true };
       if (a === "mock" && b) return { name: "mock", id: b };
+      if (a === "check" && b) return { name: "check", id: b };
       return { name: "plan" };
     case "learn":
       return a ? { name: "chapter", topicId: a, stepKey: b } : { name: "learn" };
@@ -111,6 +114,8 @@ export function routeToPath(r: Route): string {
       return "/plan/mistakes";
     case "mock":
       return `/plan/mock/${enc(r.id)}`;
+    case "check":
+      return `/plan/check/${enc(r.id)}`;
     case "learn":
       return "/learn";
     case "chapter":
@@ -144,6 +149,7 @@ export function navKey(r: Route): NavKey {
     case "patternDrill":
     case "mistakes":
     case "mock":
+    case "check":
     case "design":
       return "practice";
     case "learn":

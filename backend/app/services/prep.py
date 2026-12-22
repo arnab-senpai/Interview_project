@@ -22,7 +22,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
-from backend.app.content.prep import PrepContent, get_prep
+from backend.app.content.prep import PART_IDS, WRITEUP_PARTS, PrepContent, get_prep
 from backend.app.db.database import get_conn, user_today, utc_now_iso
 from backend.app.services import schedule
 
@@ -302,7 +302,8 @@ def _item_json(content: PrepContent, kind: str, iid: str, status: dict[str, dict
         if week is not None:
             out["week"] = week
         return out
-    return {"type": "problem", **content.problem_json(iid), **status.get(iid, {}), "done": iid in status}
+    hide = content.is_mixed(iid) and iid not in status  # the learner names the pattern first
+    return {"type": "problem", **content.problem_json(iid, hide), **status.get(iid, {}), "done": iid in status}
 
 
 def pattern_lessons(content: PrepContent, problem_ids: list[str], status: dict[str, dict[str, Any]],
@@ -463,7 +464,8 @@ def log_attempt(user_id: str, problem_id: str, minutes: int, result: Result, mis
         pattern = content.problems[problem_id][0] if problem_id in content.problems else None
         topic = (content.primers.get(pattern.id) or pattern.id) if pattern else problem_id
         card = enroll_insight(user_id, problem_id, topic, now)
-    return {"problemId": problem_id, "kind": "new" if first else "resolve", "result": result, "nextDueOn": due,
+    pattern = get_prep().problems[problem_id][0].title if problem_id in get_prep().problems else None
+    return {"problemId": problem_id, "patternTitle": pattern, "kind": "new" if first else "resolve", "result": result, "nextDueOn": due,
             "retired": due is None, "cleanStreak": streak, "insightCard": card}
 
 
@@ -1108,14 +1110,16 @@ def mock_confidence(avg: float) -> Confidence:
     return "solid" if avg >= 3.5 else "ok" if avg >= 2.75 else "shaky"
 
 
-def _pick_problem(user_id: str, up_to_week: int, taken: set[str], rng: random.Random,
-                  patterns: list[str] | None = None) -> str | None:
+def pick_problem(user_id: str, up_to_week: int, taken: set[str], rng: random.Random,
+                 patterns: list[str] | None = None, difficulty: str = "medium",
+                 planned: set[str] | None = None) -> str | None:
+    """A problem the learner has not attempted, and that ``planned`` (their own plan) does not use, when there is one."""
     content = get_prep()
     attempted = {a["problem_id"] for a in _attempts(user_id)} | taken
     allowed = set(patterns) if patterns is not None else {p.id for p in content.dsa.patterns if p.week <= up_to_week}
-    pool = [pr.id for p in content.dsa.patterns if p.id in allowed for pr in p.problems if pr.difficulty == "medium"]
+    pool = [pr.id for p in content.dsa.patterns if p.id in allowed for pr in p.problems if pr.difficulty == difficulty]
     fresh = [x for x in pool if x not in attempted]
-    choice = fresh or [x for x in pool if x not in taken] or pool
+    choice = [x for x in fresh if x not in (planned or set())] or fresh or [x for x in pool if x not in taken] or pool
     return rng.choice(choice) if choice else None
 
 
@@ -1125,11 +1129,16 @@ def _mock_json(row: dict[str, Any], owner: bool) -> dict[str, Any]:
     picks = json.loads(row["picks"])
     self_scores = json.loads(row["self_scores"]) if row["self_scores"] else {}
     peer_scores = json.loads(row["peer_scores"]) if row["peer_scores"] else {}
+    answers = json.loads(row["answers"]) if row.get("answers") else {}
     rubrics = content.mock_set.rubrics if content.mock_set else {}
     rounds = []
     for r in m.rounds:
+        scored = r.id in (self_scores if owner else peer_scores)
         rounds.append({"id": r.id, "kind": r.kind, "minutes": r.minutes, "prompt": r.prompt,
-                       "problem": content.problem_json(picks[r.id]) if picks.get(r.id) in content.problems else None,
+                       # The pattern's name stays hidden until the round is scored.
+                       "problem": content.problem_json(picks[r.id], hide_pattern=not scored)
+                       if picks.get(r.id) in content.problems else None,
+                       "parts": writeup_parts() if r.kind == "hld" else None, "answer": answers.get(r.id),
                        "rubric": [d.model_dump() for d in rubrics.get(r.kind, [])],
                        "self": self_scores.get(r.id) if owner else None, "peer": peer_scores.get(r.id)})
     out = {"id": row["id"], "mockId": m.id, "title": m.title, "summary": m.summary, "week": m.week,
@@ -1139,6 +1148,39 @@ def _mock_json(row: dict[str, Any], owner: bool) -> dict[str, Any]:
         out["shareToken"] = row["share_token"]
         out["score"] = mock_score(row)
     return out
+
+
+def writeup_parts() -> list[dict[str, Any]]:
+    return [{"id": pid, "title": title, "minutes": minutes, "ask": ask} for pid, title, minutes, ask in WRITEUP_PARTS]
+
+
+def clean_answer(answer: dict[str, Any], design: bool) -> dict[str, Any]:
+    """A written answer as it is stored: code or text, or the six design parts, and the seconds on its clock."""
+    out: dict[str, Any] = {"seconds": max(0, int(answer.get("seconds") or 0))}
+    if design:
+        parts = answer.get("parts") or {}
+        if set(parts) - set(PART_IDS):
+            raise DrillError(400, "Answers must use the six design parts")
+        out["parts"] = parts
+        size = sum(len(v) for v in parts.values())
+    else:
+        out["text"] = answer.get("text") or ""
+        size = len(out["text"])
+    if size > WRITEUP_MAX_CHARS:
+        raise DrillError(413, "This answer is too long")
+    return out
+
+
+def save_mock_answer(user_id: str, run_id: str, round_id: str, answer: dict[str, Any]) -> None:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM prep_mocks WHERE id = ? AND user_id = ?", (run_id, user_id)).fetchone()
+        if not row:
+            raise DrillError(404, "Unknown mock")
+        r = _round(row["mock_id"], round_id)
+        current = json.loads(row["answers"]) if row["answers"] else {}
+        current[round_id] = clean_answer(answer, r.kind == "hld")
+        conn.execute("UPDATE prep_mocks SET answers = ?, updated_at = ? WHERE id = ?",
+                     (json.dumps(current), utc_now_iso(), run_id))
 
 
 def mock_score(row: dict[str, Any]) -> dict[str, Any]:
@@ -1168,7 +1210,8 @@ def start_mock(user_id: str, mock_id: str, rng: random.Random | None = None, now
     picks: dict[str, str] = {}
     for r in m.rounds:
         if r.kind == "dsa" and r.problems_up_to_week:
-            pick = _pick_problem(user_id, r.problems_up_to_week, set(picks.values()), rng, patterns)
+            pick = pick_problem(user_id, r.problems_up_to_week, set(picks.values()), rng, patterns,
+                                planned=set(schedule.for_plan(plan).item_week) if plan else None)
             if pick:
                 picks[r.id] = pick
     rid = uuid.uuid4().hex

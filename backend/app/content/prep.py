@@ -94,6 +94,7 @@ class Task(_Strict):
     design_id: str | None = Field(default=None, alias="designId")
     drill_up_to_week: int | None = Field(default=None, alias="drillUpToWeek", ge=1, le=12)
     mock_id: str | None = Field(default=None, alias="mockId")
+    check_id: str | None = Field(default=None, alias="checkId")
     # For a task with no page of its own: the screen where it is done.
     link: Literal["practice", "notes", "library-dsa", "library-lld"] | None = None
     language: Language | None = None
@@ -399,10 +400,44 @@ class Mock(_Strict):
     rounds: list[MockRound] = Field(min_length=1)
 
 
+class CheckItem(_Strict):
+    """One question of a timed check: a LeetCode problem picked for the learner, something to write from memory, or a
+    design answered cold in the six parts (its reference stays in the timed design)."""
+    id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
+    kind: Literal["problem", "memory", "design"]
+    minutes: int = Field(ge=5, le=90)
+    title: str | None = None  # memory and design items
+    prompt: str | None = None
+    difficulty: Literal["easy", "medium", "hard"] | None = None
+    patterns: list[str] | None = None  # the pool; without it, the patterns the learner's plan has reached
+    design_id: str | None = Field(default=None, alias="designId")
+
+    @model_validator(mode="after")
+    def _shape(self) -> "CheckItem":
+        if self.kind == "problem" and not self.difficulty:
+            raise ValueError(f"check item {self.id}: a problem needs a difficulty")
+        if self.kind == "memory" and not (self.title and self.prompt):
+            raise ValueError(f"check item {self.id}: needs a title and a prompt")
+        if self.kind == "design" and not (self.title and self.design_id):
+            raise ValueError(f"check item {self.id}: needs a title and a designId")
+        return self
+
+
+class Check(_Strict):
+    """A baseline or checkpoint: one clock over all its items."""
+    id: str
+    title: str
+    summary: str
+    minutes: int = Field(ge=10, le=180)
+    after: str  # what to do with the result, shown at the end
+    items: list[CheckItem] = Field(min_length=1)
+
+
 class MockSet(_Strict):
     schema_version: int = Field(alias="schemaVersion")
     rubrics: dict[RoundKind, list[RubricDimension]]
     mocks: list[Mock]
+    checks: list[Check] = []
 
     @model_validator(mode="after")
     def _complete(self) -> "MockSet":
@@ -411,6 +446,8 @@ class MockSet(_Strict):
                 raise ValueError(f"mocks.yaml: no rubric for {kind} rounds")
         if len({m.id for m in self.mocks}) != len(self.mocks):
             raise ValueError("mock ids must be unique")
+        if len({c.id for c in self.checks}) != len(self.checks):
+            raise ValueError("check ids must be unique")
         return self
 
 
@@ -457,6 +494,8 @@ class PrepContent:
         self.mock_set = mocks
         self.mocks = {m.id: m for m in mocks.mocks} if mocks else {}
         self.mock_tasks = {t.mock_id: t.id for w in plan.weeks for t in w.tasks if t.mock_id}
+        self.checks = {c.id: c for c in mocks.checks} if mocks else {}
+        self.check_tasks = {t.check_id: t.id for w in plan.weeks for t in w.tasks if t.check_id}
         self.primers = {g.meta.pattern_id: gid for gid, g in self.guides.items() if g.meta.pattern_id}
         self.problems = {pr.id: (p, pr) for p in dsa.patterns for pr in p.problems}
         self.tasks: dict[str, tuple[int, Task]] = {t.id: (w.week, t) for w in plan.weeks for t in w.tasks}
@@ -485,8 +524,15 @@ class PrepContent:
     def is_curated(self, n: int) -> bool:
         return n in self.curated_days
 
-    def problem_json(self, problem_id: str) -> dict:
+    def is_mixed(self, problem_id: str) -> bool:
+        """A problem for the mixed weeks: naming its pattern is part of the exercise."""
+        return self.problems[problem_id][1].tier == "stretch"
+
+    def problem_json(self, problem_id: str, hide_pattern: bool = False) -> dict:
         pattern, pr = self.problems[problem_id]
+        if hide_pattern:
+            return {"id": pr.id, "title": pr.title, "difficulty": pr.difficulty, "tier": pr.tier, "patternId": None,
+                    "patternTitle": None, "url": LEETCODE.format(id=pr.id), "primerId": None}
         return {"id": pr.id, "title": pr.title, "difficulty": pr.difficulty, "tier": pr.tier,
                 "patternId": pattern.id, "patternTitle": pattern.title, "url": LEETCODE.format(id=pr.id),
                 "primerId": self.primers.get(pattern.id)}
@@ -497,7 +543,8 @@ class PrepContent:
                 "topicId": t.topic_id, "guideId": t.guide_id if t.guide_id in self.guides else None,
                 "designId": t.design_id if t.design_id in self.designs else None,
                 "drillUpToWeek": t.drill_up_to_week if self.drills else None,
-                "mockId": t.mock_id if t.mock_id in self.mocks else None, "link": t.link,
+                "mockId": t.mock_id if t.mock_id in self.mocks else None,
+                "checkId": t.check_id if t.check_id in self.checks else None, "link": t.link,
                 "language": t.language or self.plan.defaults.language, "javaReason": t.java_reason,
                 "short": t.id in self.condensed}
 
@@ -754,8 +801,27 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
                 errors.append(f"task {t.id}: mockId {t.mock_id} is not in mocks.yaml")
             if t.mock_id and t.kind != "mock":
                 errors.append(f"task {t.id}: only mock tasks may have a mockId")
+            if t.check_id and t.check_id not in content.checks:
+                errors.append(f"task {t.id}: checkId {t.check_id} is not in mocks.yaml")
+            if t.check_id and t.kind != "check":
+                errors.append(f"task {t.id}: only check tasks may have a checkId")
+            if t.kind == "check" and not t.check_id:
+                errors.append(f"task {t.id}: a check needs a checkId, so it has a page of its own")
             if t.drill_up_to_week and t.kind != "drill":
                 errors.append(f"task {t.id}: only drill tasks may have drillUpToWeek")
+    for cid, c in content.checks.items():
+        if cid not in content.check_tasks:
+            errors.append(f"check {cid}: no task in plan.yaml points to it")
+        elif content.tasks[content.check_tasks[cid]][1].minutes != c.minutes:
+            errors.append(f"check {cid}: its minutes differ from its task's")
+        if sum(i.minutes for i in c.items) > c.minutes:
+            errors.append(f"check {cid}: its items need more than its {c.minutes} minutes")
+        for i in c.items:
+            for p in i.patterns or []:
+                if p not in patterns:
+                    errors.append(f"check {cid}: item {i.id} names unknown pattern {p}")
+            if i.design_id and i.design_id not in content.designs:
+                errors.append(f"check {cid}: design {i.design_id} has no file in content/prep/designs")
     for mid, m in content.mocks.items():
         if mid not in content.mock_tasks:
             errors.append(f"mock {mid}: no task in plan.yaml points to it")
@@ -763,7 +829,7 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
             errors.append(f"mock {mid}: week {m.week} differs from its task's week")
     for w in content.plan.weeks:
         for t in w.tasks:
-            if not any((t.topic_id, t.guide_id, t.design_id, t.drill_up_to_week, t.mock_id, t.link)):
+            if not any((t.topic_id, t.guide_id, t.design_id, t.drill_up_to_week, t.mock_id, t.check_id, t.link)):
                 errors.append(f"task {t.id}: nothing to open; give it a guideId, topicId, designId or link")
     errors += check_days(content)
     errors += check_shelf(content, topic_ids)

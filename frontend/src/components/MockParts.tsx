@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Pause, Play, RotateCcw } from "lucide-react";
 import type { MockRound, RoundScores } from "../api/prep";
 
@@ -16,6 +16,11 @@ export function levelText(avg: number | null | undefined): string {
   return `${avg.toFixed(2)} of 4`;
 }
 
+export function clock(seconds: number): string {
+  const s = Math.abs(Math.round(seconds));
+  return `${seconds < 0 ? "+" : ""}${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 /** The round's question, and its LeetCode problem for a DSA round. */
 export function RoundBrief({ r }: { r: MockRound }) {
   return (
@@ -23,34 +28,48 @@ export function RoundBrief({ r }: { r: MockRound }) {
       <p className="mock-prompt">{r.prompt}</p>
       {r.problem && (
         <a className="mock-problem" href={r.problem.url} target="_blank" rel="noreferrer">
-          {r.problem.title} <span className="prep-task-min">· {r.problem.patternTitle} · medium</span> <ExternalLink size={13} aria-hidden />
+          {r.problem.title} <span className="prep-task-min">· {r.problem.patternTitle ? `${r.problem.patternTitle} · ` : ""}medium</span> <ExternalLink size={13} aria-hidden />
         </a>
       )}
     </>
   );
 }
 
-/** A countdown the interviewer or learner starts and pauses; nothing is stored. */
-export function RoundClock({ minutes }: { minutes: number }) {
-  const [left, setLeft] = useState(minutes * 60);
+/** A countdown the interviewer or learner starts and pauses. ``used`` is the time already on it, in seconds, and
+ * ``onUsed`` hears the new total whenever it stops or a minute passes. */
+export function RoundClock({ minutes, used = 0, onUsed }: { minutes: number; used?: number; onUsed?: (seconds: number) => void }) {
+  const [spent, setSpent] = useState(used);
   const [running, setRunning] = useState(false);
+  const report = useRef(onUsed);
+  report.current = onUsed;
   useEffect(() => {
     if (!running) return;
-    const t = window.setInterval(() => setLeft((x) => x - 1), 1000);
-    return () => window.clearInterval(t);
+    // From the time of day, not by counting ticks: a browser slows ticks down while LeetCode is in front.
+    const from = Date.now() - spent * 1000;
+    const total = () => Math.floor((Date.now() - from) / 1000);
+    let told = Math.floor(spent / 60);
+    const t = window.setInterval(() => {
+      setSpent(total());
+      if (Math.floor(total() / 60) !== told) {
+        told = Math.floor(total() / 60);
+        report.current?.(total());
+      }
+    }, 1000);
+    return () => {
+      window.clearInterval(t);
+      report.current?.(total());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running]);
-  const s = Math.abs(left);
+  const left = minutes * 60 - spent;
   return (
     <div className="mock-clock" data-over={left < 0}>
-      <span className="writeup-clock-time">
-        {left < 0 ? "+" : ""}
-        {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
-      </span>
+      <span className="writeup-clock-time">{clock(left)}</span>
       <button className="btn-secondary" onClick={() => setRunning(!running)}>
-        {running ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />} {running ? "Pause" : left === minutes * 60 ? "Start the clock" : "Resume"}
+        {running ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />} {running ? "Pause" : spent === 0 ? "Start the clock" : "Resume"}
       </button>
-      {left !== minutes * 60 && (
-        <button className="link-btn" onClick={() => { setRunning(false); setLeft(minutes * 60); }}>
+      {spent > 0 && !running && (
+        <button className="link-btn" onClick={() => { setSpent(0); onUsed?.(0); }}>
           <RotateCcw size={12} aria-hidden /> Reset
         </button>
       )}

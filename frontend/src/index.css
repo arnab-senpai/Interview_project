@@ -2148,7 +2148,18 @@ svg text.mono,
 .writeup-part-head { display: flex; align-items: baseline; gap: 10px; }
 .writeup-part-title { font-size: 16px; font-weight: 650; color: var(--ink-primary); margin: 0; }
 .writeup-ask { margin: 0; font-size: 13.5px; color: var(--ink-secondary); }
-.writeup-hint { margin: 0; font-size: 13px; color: var(--ink-muted); font-style: italic; }
+.writeup-hint { font-size: 13px; color: var(--ink-secondary); }
+.writeup-hint summary { cursor: pointer; color: var(--accent); width: fit-content; }
+.writeup-hint p { margin: 4px 0 0; }
+.answer-code { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.answer-code .cm-editor { min-height: 260px; max-height: 60vh; }
+.answer-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.answer-save { font-size: 12.5px; color: var(--ink-muted); margin-left: auto; }
+.answer-save[data-state="error"] { color: var(--danger); }
+.writeup-yours-text.answer-read-code { font-family: var(--font-mono); font-size: 13px; overflow-x: auto; }
+.check-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.check-links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.check-finish { border: 1px solid var(--border); border-radius: 12px; background: var(--bg-surface); padding: 14px 16px; margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
 .writeup-text { width: 100%; box-sizing: border-box; font: inherit; font-size: 14.5px; line-height: 1.55; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-canvas, var(--bg-surface)); color: var(--ink-primary); resize: vertical; }
 .writeup-text:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .writeup-review-part { border-top: 1px solid var(--border-soft); padding-top: 14px; margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
