@@ -281,6 +281,39 @@ def test_too_few_parts_leave_the_new_machine_empty() -> None:
     assert [r[1] for r in rows] == ["0%", "24%", "18%", "20%"] and [r[3] for r in rows] == ["0 ms", "2.5 s", "2.0 s", "6.1 s"]
 
 
+def _coupon_evening(code: str, sprint: int = 3) -> dict:
+    return _rig(MODULES["one-coupon"], code, "break_it", sprint)
+
+
+def test_the_coupons_get_one_goal_at_a_time() -> None:
+    # nothing half-finished, no coupon used twice, reports add up, nobody waits
+    m = MODULES["one-coupon"]
+    assert _goals(_coupon_evening(m.ticket.code, 1)) == [False, False, False, True]
+    assert [_goals(_coupon_evening(s.answer, n)) for n, s in enumerate(m.sprints, 1)] == [
+        [True, False, False, True], [True, True, True, False], [True] * 4]
+    assert "343 orders were confirmed" in _coupon_evening(m.sprints[2].start)["title"]
+
+
+@pytest.mark.parametrize("sprint, old, new, title", [
+    (2, "        self.lock(tx, key)\n        if key in", "        if key in", "used twice"),  # looks first, locks later
+    (2, "        tx.writes.clear()\n        self.unlock(tx)", "        tx.writes.clear()", "gave up"),  # a cancelled checkout keeps its locks
+    (3, "if tx.writes and self.changed(tx):", "if False:", "used twice"),  # commits without a check
+    (3, "if tx.writes and self.changed(tx):", "if self.changed(tx):", "reports are right"),  # refuses readers too
+    (3, "if number <= tx.start:", "if True:", "reports are right"),  # reads the newest value
+])
+def test_leaving_out_one_part_of_the_transaction_is_caught(sprint: int, old: str, new: str, title: str) -> None:
+    code = MODULES["one-coupon"].sprints[sprint - 1].answer
+    assert old in code
+    report = _coupon_evening(code.replace(old, new), sprint)
+    assert not report["done"] and title in report["title"], report["title"]
+
+
+def test_one_wanted_row_is_cheaper_with_locks() -> None:
+    m = MODULES["one-coupon"]
+    rows = _rig(m, m.sprints[2].answer, "settings", m.decide.settings)["rows"]
+    assert [(r[1], r[3]) for r in rows] == [("3", "2"), ("52", "10"), ("705", "40")]
+
+
 def test_call_reports_errors_in_the_learners_code() -> None:
     assert call([], "x = (", "f")["error"]["kind"] == "syntax"
     assert "no OrderStore" in call(["def f(x): return x"], "y = 1", "f", ["@OrderStore"])["error"]["message"]
