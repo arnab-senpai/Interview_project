@@ -346,6 +346,37 @@ def test_a_long_lease_is_slow_and_a_short_one_nervous() -> None:
     assert [r[1:] for r in rows] == [["4 s", "3.3 of 6"], ["5 s", "2.1 of 6"], ["20 s", "0.0 of 6"]]
 
 
+def _news(code: str, sprint: int = 3) -> dict:
+    return _rig(MODULES["tell-everyone-else"], code, "break_it", sprint)
+
+
+def test_the_news_gets_one_goal_at_a_time() -> None:
+    # announced, not lost, not cooked twice, not cooked after it was cancelled, on time
+    m = MODULES["tell-everyone-else"]
+    assert _goals(_news(m.ticket.code, 1)) == [False, False, True, False, True]
+    assert [_goals(_news(s.answer, n)) for n, s in enumerate(m.sprints, 1)] == [
+        [True, False, False, False, True], [True, True, True, False, False], [True] * 5]
+
+
+@pytest.mark.parametrize("sprint, old, new, title", [
+    (2, "if not self.kitchen.seen(event.number):", "if True:", "is wrong about"),  # does copies again
+    (3, "number_of(event.order)", "event.number", "is wrong about"),  # one order in many lanes
+    (3, "break  # nobody overtakes", "continue", "is wrong about"),  # goes on after a refused event
+    (3, "< self.TRIES", "< 9999", "late"),  # tries for ever
+])
+def test_leaving_out_one_part_of_the_pipeline_is_caught(sprint: int, old: str, new: str, title: str) -> None:
+    code = MODULES["tell-everyone-else"].sprints[sprint - 1].answer
+    assert old in code
+    report = _news(code.replace(old, new), sprint)
+    assert not report["done"] and title in report["title"], report["title"]
+
+
+def test_one_lane_is_too_slow_at_dinner_time() -> None:
+    m = MODULES["tell-everyone-else"]
+    rows = _rig(m, m.sprints[2].answer, "settings", m.decide.settings)["rows"]
+    assert [r[1:] for r in rows] == [["43 s", "88 s", "0"], ["1.1 s", "7.6 s", "0"], ["0.2 s", "3.9 s", "0"]]
+
+
 def test_call_reports_errors_in_the_learners_code() -> None:
     assert call([], "x = (", "f")["error"]["kind"] == "syntax"
     assert "no OrderStore" in call(["def f(x): return x"], "y = 1", "f", ["@OrderStore"])["error"]["message"]

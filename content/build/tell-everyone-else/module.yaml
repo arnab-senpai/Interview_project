@@ -1,0 +1,213 @@
+id: tell-everyone-else
+minutes: 150
+outcome: >-
+  You will have a pipeline that brings the news of 1,440 orders from one database to another, while every program in it keeps crashing,
+  and both sides agree in the end. You will also have a one-page decision about its lanes, and three questions answered about a system you work on.
+entry: Messenger
+run:
+  button: Run three dinners
+  unlock: The three dinners unlock
+  ready: Every step works. Now 1,440 orders have to reach the kitchen, while programs crash.
+
+ticket:
+  title: Orders and notifications disagree
+  from: Restaurant support, Sunday 10:10 pm
+  body: |
+    Again tonight, customers called about orders that they had placed and that **the restaurant had never heard of**. In our system, these orders look fine.
+
+    One restaurant cooked the same order twice. Another one cooked an order that had been cancelled minutes before.
+
+    There's no error message anywhere. It's only a few orders each evening, but every one of them is a hungry customer or wasted food.
+  story: |
+    This is what the evening looked like for one customer.
+
+    ```scene
+    no-dinner
+    ```
+
+    The order was saved, and the service did its job. So where did the news get lost? You don't have to know yet. The next step shows you.
+  done:
+    - "The kitchen hears about every order, also when a program crashes at the worst moment."
+    - "No order is cooked twice, and no cancelled order is cooked."
+    - "The news arrives within 10 seconds, even if one event is broken."
+
+learn:
+  title: Why the news gets lost
+  goal: See what can happen between two systems that should know the same.
+  runIntro: |
+    The program from the ticket is in the **Run it** panel. Meera places order 1, and the order service crashes at the worst moment. Press the arrow to go one step at a time.
+
+    Compare the first row with the last one: what the order service knows, and what the kitchen knows.
+  check:
+    question: "A colleague wants to swap the two steps: first send the message to the kitchen, and then save the order. What happens if the service crashes in between?"
+    options:
+      - text: Nothing bad, because the kitchen has the order
+        why: "The kitchen starts to cook. But for us there's no such order: nobody pays for it, and no rider picks it up."
+      - text: The kitchen cooks an order that doesn't exist for us
+        correct: true
+        why: "It's the same gap from the other side. Whichever step comes first, a crash after it leaves the two systems with different stories."
+      - text: The message is taken back, because the order wasn't saved
+        why: "Who would take it back? The program has crashed, and the stream doesn't know anything about our database."
+  plan:
+    intro: "You can't write to two systems in one step. But you can make one step out of the part that matters, and make the rest safe to repeat."
+    steps:
+      - { sprint: sprint-1, text: "On the way out: save the event together with the order, and deliver it later." }
+      - { sprint: sprint-2, text: "On the way in: notice when the same event comes twice." }
+      - { sprint: sprint-3, text: "In line: let no event overtake another one of the same order, and none block the lane." }
+  words:
+    - { term: Event, meaning: "A small note that says what has happened, for example \"order 7 was placed\"." }
+    - { term: Stream, meaning: "A list of events to which you can only add at the end. Many readers can read it at their own speed." }
+    - { term: Dual write, meaning: "One program writes to two systems, one after the other. A crash in between leaves them different." }
+
+sprints:
+  - id: sprint-1
+    title: No news gets lost
+    goal: Make sure that every saved order also reaches the stream.
+    tasks:
+      - id: use-the-outbox
+        title: Save the event too
+        body: |
+          Change `save`: put the event into the outbox with `tx.add_event(order, state)`, in the same transaction as the order. After that, `save` doesn't need the stream any more.
+        hints:
+          - "`tx.add_event(order, state)` goes between `tx.set_order(...)` and `tx.commit()`."
+          - "Remove the two lines that make an `Event` and publish it. That's the relay's job now."
+        tests: [test_the_event_is_saved_with_the_order, test_both_in_one_transaction]
+      - id: carry-the-slips
+        title: Deliver, then tick off
+        body: |
+          Finish `relay`. For each event in `self.shop.unsent()`:
+
+          1. Publish it with `self.stream.publish(event, self.lane_of(event))`.
+          2. Then tick it off with `self.shop.mark_sent(event)`.
+
+          If publishing raises `Failed`, leave the event in the outbox and go on with the next.
+        hints:
+          - "Only `publish` goes into the `try`. In `except Failed:`, use `continue`."
+          - "`mark_sent` comes after the `try` block, so that it only runs if publishing worked."
+        tests: [test_the_relay_empties_the_outbox, test_a_crash_loses_nothing, test_a_refused_event_stays]
+    words:
+      - { term: Outbox, meaning: "A table for events that still have to be sent. It's in the same database as the data they are about." }
+      - { term: Relay, meaning: "A program that moves events from the outbox to the stream, again and again." }
+    after: |
+      The first row is green: nobody forgets to announce an order any more. Before, **97 orders** were never announced.
+
+      But on the kitchen's side, 26 orders were lost, and now 18 were cooked **twice**. That's new, and it comes from your relay. If it crashes after it has delivered an event and before it ticks it off, it delivers the event once more.
+
+  - id: sprint-2
+    title: Nothing is done twice
+    goal: Lose no order in the kitchen, and cook none twice.
+    tasks:
+      - id: one-step
+        title: Bookmark and work in one step
+        body: |
+          `consume` has two transactions: one for the position, and one for the work. Make **one** out of them, with one `begin` and one `commit`.
+        hints:
+          - "Remove the first `tx.commit()` and the second `tx = self.kitchen.begin()`."
+        tests: [test_bookmark_and_work_in_one_transaction, test_a_crash_before_the_commit_changes_nothing]
+      - id: skip-what-is-done
+        title: Skip what is done
+        body: |
+          Do an event only if `self.kitchen.seen(event.number)` says no. When you do it, also call `tx.remember(event.number)`.
+
+          Move the position in both cases.
+        hints:
+          - "`if not self.kitchen.seen(event.number):` and below it, `tx.apply(event)` and `tx.remember(event.number)`."
+          - "`tx.set_position(...)` and `tx.commit()` stay outside of the `if`."
+        tests: [test_the_same_event_twice, test_the_number_is_remembered_with_the_work]
+    words:
+      - { term: At least once, meaning: "Every event arrives, and some arrive twice. That's what most streams can promise." }
+      - { term: Idempotent, meaning: "Doing it twice has the same result as doing it once." }
+      - { term: Offset, meaning: "The bookmark of a reader: its position in a lane." }
+    after: |
+      Every order arrives now, and none is cooked twice.
+
+      Two rows are red. **86 orders** were cancelled, and the kitchen cooks them anyway. And the longest delay is **241 seconds**.
+
+      Both have to do with the lanes. One event in each lane can hold up all others behind it. Meanwhile, the news that an order was cancelled comes in through another lane, and is there before the order itself.
+
+  - id: sprint-3
+    title: Keep them in line
+    goal: Cook no cancelled order, and let no event wait longer than 10 seconds.
+    tasks:
+      - id: same-lane
+        title: One lane for each order
+        body: |
+          Change `lane_of`: pick the lane by the order, and no longer by the event's number. Use `number_of(...)`, as in module 5.
+        hints:
+          - "`return number_of(event.order) % self.LANES`"
+        tests: [test_events_of_one_order_share_a_lane]
+      - id: dont-overtake
+        title: Don't overtake
+        body: |
+          Change `relay`: if the stream refuses an event, stop for this time, and don't go on with the next one.
+        hints:
+          - "`continue` goes to the next event. `break` ends the loop."
+        tests: [test_nobody_overtakes_a_refused_event]
+      - id: park-it
+        title: Park what can't be done
+        body: |
+          In `consume`, `tx.apply(event)` may raise `BadEvent`. Catch it, and count the try with `self.kitchen.count_try(event)`.
+
+          1. If that's less than `self.TRIES`, pass the error on with `raise`. The event will be tried again.
+          2. Otherwise park the event with `tx.park(event)`, and go on as if it was done.
+        hints:
+          - "The `try` goes around `tx.apply(event)` only."
+          - "In `except BadEvent:`, write `if self.kitchen.count_try(event) < self.TRIES: raise`, and below it `tx.park(event)`."
+          - "`tx.remember(event.number)` stays after the `try` block, so it's called in both cases."
+        tests: [test_a_broken_event_is_parked, test_good_events_are_not_parked]
+    words:
+      - { term: Ordering key, meaning: "What decides about the lane. Events with the same key stay in line." }
+      - { term: Dead letter queue, meaning: "A place for events that nobody can work with. A person has to look at them." }
+    after: |
+      1,440 orders, dozens of crashes, and both sides agree about every single one.
+
+      Look at what made it work. You never got rid of the crashes, and you never got a stream that delivers exactly once. You made every step **safe to repeat**, and then you simply repeated it until it worked.
+
+      The two systems still don't agree at every moment. For a second or two, the kitchen is a bit behind. That's called **eventually consistent**, and for a kitchen it's fine.
+
+decide:
+  intro: |
+    Good engineers leave a record of why, so the next person doesn't have to guess or argue it again. Write yours in one page. A few plain sentences in each box are enough.
+
+    Use the table as evidence. It runs **your own pipeline** with 1, 4 and 16 lanes.
+  settings:
+    - [1]
+    - [4]
+    - [16]
+  fields:
+    - { id: context, label: "What problem are you solving?", hint: "Which two systems disagreed, and what did it cost? Two or three sentences." }
+    - { id: options, label: "Which options did you compare?", hint: "At least two numbers of lanes, with their delays. Calling the kitchen directly is an option too." }
+    - { id: choice, label: "What did you choose?", hint: "How the event gets out, how a copy is noticed, what decides about the lane." }
+    - { id: cost, label: "What does it cost?", hint: "How far may the kitchen be behind? Which new programs have to run, and who looks at parked events?" }
+    - { id: change, label: "What would change your mind?", hint: "For example, a customer who has to see the kitchen's answer at once." }
+  example: |
+    **Problem.** Our service saved an order and then told the kitchen. If it crashed in between, nobody told the kitchen. In three test dinners, that happened to 97 of 1,440 orders. Others were cooked twice, or after they had been cancelled.
+
+    **Options.** Call the kitchen directly while the customer waits: then nobody can order when a restaurant is offline. One lane: everything stays in line, but a single reader is too slow at dinner time, and the news is usually 43 seconds late. Four lanes: about 1 second. 16 lanes: 0.2 seconds, with 16 readers to run.
+
+    **Choice.** An outbox in the order database, a relay, and four lanes, chosen by the order's number. The kitchen remembers the numbers of the events it has done.
+
+    **Cost.** One more table and one more program. The kitchen is about a second behind. Somebody has to look at parked events each evening, so there's an alarm if there are any.
+
+    **What would change our mind.** If dinner gets three times as busy, four readers aren't enough. More lanes are easy to add on a quiet morning, but not at dinner time, because orders would change their lane.
+
+work:
+  intro: |
+    Now look at something real. Pick a service you work on, or one you use every day. If you don't know an answer, write down who would. Finding out is the useful part.
+  warning: "Only you can see these answers, but don't paste passwords, customer data or anything your company wouldn't want outside its own systems."
+  questions:
+    - { id: dual, label: "Where does your code save something and then tell somebody else?", hint: "An email, a message, a search index, a cache. What if the program stops right between the two?" }
+    - { id: twice, label: "What happens if the same message comes twice?", hint: "Try it in a test system. Is there a number or an ID that would show it's a copy?" }
+    - { id: parked, label: "Where do messages go that can't be handled?", hint: "Are they lost, do they block the others, or is there a box? Who looks into it, and when was the last time?" }
+  look:
+    - { system: Debezium, setting: Outbox Event Router, text: "It reads new rows of an outbox table from the database's log, and sends them to Kafka. The row's `id` lets receivers remove copies. Its `aggregateid` becomes the key that keeps events in line.", url: "https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html" }
+    - { system: Apache Kafka, setting: enable.idempotence, text: "Switched on by default. It removes the copies that the sender makes when it repeats a request, and keeps them in line. It can't know that your relay has crashed and sent an event a second time. You still need your list of numbers.", url: "https://kafka.apache.org/41/configuration/producer-configs/" }
+    - { system: Amazon SQS, setting: maxReceiveCount, text: "Your `TRIES`. After so many tries, a message goes to a dead letter queue. The manual warns that this breaks the exact order in a FIFO queue, so think about what comes after a parked message.", url: "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html" }
+
+next:
+  canDo:
+    - Find the places where two systems can end up with different stories, and close the gap with an outbox.
+    - Build a receiver that isn't bothered by copies.
+    - Say what has to stay in line, what doesn't, and what to do with an event that nobody can handle.
+  reading: { guide: shelf-debezium-outbox, why: "The outbox pattern with a real database and Kafka. Look for the columns of the outbox table, and what each of them is for." }
+  lesson: { guide: hld-outbox-cdc, why: "The interview view of the same problem, with a real SQL outbox and the other way to do it: reading the database's own log." }

@@ -1,0 +1,173 @@
+# Interactive version of the load balancing guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-load-balancing
+minutes: 45
+skip: "Already know least outstanding requests, health checks and draining? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: one-slow-server
+    kind: settings
+    title: One slow server
+    goal: Find out how a balancer should choose, and how it notices that a server is sick.
+    settings:
+      controls:
+        - id: rule
+          label: The next request goes to
+          options: [[turns, "the next server in the row"], [random, "a random server"], [two, "the less busy of two random servers"], [least, "the server with the fewest open requests"]]
+          start: turns
+        - id: check
+          label: Is a server healthy?
+          options: [[none, "Nobody asks"], [alive, "Ask it: are you running?"], [database, "Ask it: can you reach the database?"], [errors, "Watch its real answers. After 5 errors in a row, take it out"]]
+          start: none
+      predict:
+        question: "One of ten servers is broken and answers every request with an error, in 2 ms. The balancer picks the server with the fewest open requests. What happens?"
+        options:
+          - text: "It gets fewer requests, because it's broken"
+            why: "The balancer doesn't know that it's broken. It only sees how many requests are open."
+          - text: "It gets more than its share"
+            correct: true
+            why: "It's done in 2 ms, so it nearly always looks free. This is called a black hole: the broken server is the most attractive one, and the busier the others are, the more it gets."
+          - text: "It gets a tenth, like the others"
+            why: "That's what happens when requests go round in turns. Here, whoever looks free gets the next one."
+      goals:
+        - { result: p99, atMost: 200, text: "at most 200 ms" }
+        - { result: failed, atMost: 100, text: "at most 100" }
+        - { result: hiccup, atMost: 0, text: "none" }
+      done: "You need both halves: a rule that notices slowness, and a check that notices errors."
+      field: "Why isn't a check with \"are you running?\" enough? And what's the danger in asking for the database?"
+      example: |
+        A server can be running and still fail every request, for example because of a bad password in its settings. So I count real errors. A check that asks for the shared database is dangerous in the other direction: if the database has a short problem, all servers look sick at the same moment, and the balancer takes all of them out. Then even the pages that don't need the database are gone.
+
+  - id: write-the-balancer
+    kind: code
+    title: Write the balancer
+    goal: Send each request to the right server, and stop sending to a broken one.
+    tasks:
+      - id: least-busy
+        title: The fewest open requests
+        body: |
+          Finish `pick()`. Among the servers that are **not** in `self.out`, return the one with the smallest `open`. If two are equal, take the first one.
+
+          If all of them are out, raise a `ValueError`.
+        hints:
+          - "`fit = [s for s in self.servers if s.name not in self.out]`"
+          - "`min(fit, key=lambda s: s.open)` takes the first one if several are equal."
+        tests: [test_fewest_open, test_out_is_skipped, test_nobody_left]
+      - id: three-errors
+        title: Three errors in a row
+        body: |
+          After each answer, the balancer calls `report(server, ok)`. Finish it:
+
+          1. After an error, count one more in `self.errors`. After **three in a row**, add the server's name to `self.out`.
+          2. After a good answer, the count goes back to 0.
+        hints:
+          - "`self.errors` is a `Counter`, so a new server starts at 0: `self.errors[server.name] += 1`."
+          - "One error now and then is normal. That's why a good answer sets the count back."
+        tests: [test_three_in_a_row, test_a_good_answer_resets]
+    watch:
+      picture: { kind: calls, caller: phone }
+      cases:
+        - label: Server B is broken
+          run: |
+            a, b = Server("A", open=2), Server("B", open=0, broken=True)
+            balancer = Balancer([a, b])
+            for _ in range(4):
+                server = balancer.pick()
+                balancer.report(server, server.answer())
+    words:
+      - { term: Least outstanding requests, meaning: "Send the next request to the server that has the fewest unfinished ones." }
+      - { term: Outlier detection, meaning: "Watching real answers, and taking a server out when it's much worse than the others." }
+    after: |
+      Look at the replay. Server B is broken, and it's always free, so it gets **every** request. Only the count stops it.
+
+      In real life a server isn't out for ever. After about 30 seconds the balancer gives it one more try. And it never takes out **all** of them, because a sick server is better than none.
+
+  - id: how-many
+    kind: settings
+    title: How many servers?
+    goal: Survive the loss of a whole building without paying for twice as much as you need.
+    settings:
+      controls:
+        - id: zones
+          label: In how many buildings (zones)?
+          options: [[1, "1"], [2, "2"], [3, "3"]]
+          start: 1
+        - id: each
+          label: Servers in each
+          options: [[4, "4"], [7, "7"], [10, "10"], [13, "13"]]
+          start: 13
+        - id: carts
+          label: A customer's cart is kept
+          options: [[memory, "In the memory of one server"], [shared, "In a store that all servers share"]]
+          start: memory
+      predict:
+        question: "Carts are kept in the memory of a server, and each customer always goes to the same one. At 11 p.m. the system switches off half of the servers to save money. What happens to the carts?"
+        options:
+          - text: "They move to the other servers"
+            why: "Nobody moves them. Memory is gone when the server is gone."
+          - text: "Half of the customers find an empty cart"
+            correct: true
+            why: "That's why servers should remember nothing. Then any of them can go at any time."
+      goals:
+        - { result: after, atMost: 80, text: "at most 80%" }
+        - { result: total, atMost: 21, text: "at most 21" }
+        - { result: lost, atMost: 0, text: "none" }
+      done: "A whole building can fail at dinner, and you don't pay for a second set of servers."
+      field: "Say the calculation: how many servers do you need, and why this number of buildings?"
+      example: |
+        The peak is 6,000 requests a second, and one server can do 800. I want them at 80% at most, even after a building is gone. That's 640 each, so about 10 servers must be left. With two buildings I need 10 in each, so 20 in all. With three buildings I need 7 in each. When one is gone, 14 are left, at 54%. So a third building gives me more safety for almost the same money.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "Our API runs on one server, and it's at its limit every evening. Take it to ten servers. What do you need, and what can go wrong?"
+      minutes: 2
+      points:
+        - "I put a load balancer in front, with one address for all servers."
+        - "I said how it chooses, and why not simply in turns."
+        - "I said how it notices a broken server, including one that fails fast."
+        - "I made the servers forget: carts and sessions live in a shared store."
+        - "I calculated how many servers I need, with one building gone."
+        - "I said how I deploy without cutting off requests: stop sending new ones, and let the old ones finish."
+        - "I said what happens if the balancer itself dies."
+      example: |
+        First, the servers must not remember anything. Carts and sessions go into a shared store. Then any server can answer any request.
+
+        In front of them I put a load balancer with one public address. It sends each request to the server with the fewest open requests. Going in turns would be fair only if all requests cost the same and all servers were equally fast. One slow server would build up a long queue.
+
+        It has to notice sick servers. A simple "are you running?" isn't enough, so it also counts real errors and takes a server out after a few in a row. That matters, because a broken server that fails fast always looks free.
+
+        For the number: 6,000 requests a second at the peak, and 800 for each server. If a whole building fails, I still want to be under 80%. So I'd take three buildings with 7 servers each.
+
+        For a deploy, the balancer stops sending new requests to a server, waits until the open ones are done, and then we replace it. The balancer itself must be a pair too, or a managed service, or I've only moved the single point of failure.
+
+examples:
+  - id: door-lock
+    title: A door lock that gets suspicious
+    picture: { kind: calls, caller: visitor }
+    code: |
+      class Lock:
+          def __init__(self):
+              self.wrong = 0
+              self.blocked = False
+
+          def try_code(self, code):
+              if self.blocked:
+                  return "call the office"
+              if code == "4711":
+                  self.wrong = 0
+                  return "open"
+              self.wrong += 1
+              self.blocked = self.wrong == 3
+              return "wrong code"
+    run: |
+      lock = Lock()
+      lock.try_code("1234")
+      lock.try_code("4711")
+      for _ in range(4):
+          lock.try_code("0000")
+    says:
+      'return "open"': "The right code. The lock forgets the mistake from before, because everybody makes one now and then."
+      'return "wrong code"': "One more wrong code. The lock counts how many came **in a row**."
+      'return "call the office"': "Three in a row. That's no typing mistake any more, so it doesn't even look at the code."

@@ -1,0 +1,176 @@
+# Interactive version of the real-time transport guide. The words are in <step>.md; the code and models are in <step>.*.py.
+guide: hld-realtime-transport
+minutes: 45
+skip: "Already know when to use SSE and when WebSockets, and what happens after a dropped connection? Go straight to the last step, answer it aloud in two minutes, and come back only for what you missed."
+
+steps:
+  - id: who-speaks-first
+    kind: settings
+    title: Who speaks first?
+    goal: Get news to 40,000 phones within two seconds, without 20,000 useless questions a second.
+    settings:
+      controls:
+        - id: way
+          label: How does the phone hear the news?
+          options: [[poll2, "It asks every 2 seconds"], [poll10, "It asks every 10 seconds"], [poll30, "It asks every 30 seconds"], [long, "It asks, and the server answers only when there's news"], [sse, "The server keeps the answer open and writes into it (SSE)"], [ws, "An open line in both directions (WebSocket)"]]
+          start: poll2
+        - id: resume
+          label: After a lost connection, the phone
+          options: [["no", "just connects again"], ["yes", "says which message it saw last"]]
+          start: "no"
+        - id: wait
+          label: Before it connects again, it waits
+          options: [[fixed, "3 seconds"], [random, "3 seconds plus a random time, up to 30"]]
+          start: fixed
+      predict:
+        question: "40,000 phones ask every 2 seconds: \"anything new?\" In how many of 10 answers is there really something new?"
+        options:
+          - text: "In 9 or 10"
+            why: "The rider's position comes only every 5 seconds, and an order changes its status about 6 times. Most of the time nothing has happened since the last question."
+          - text: "In about 4"
+            correct: true
+            why: "So 6 of 10 questions are for nothing. And news can still wait up to 2 seconds."
+      goals:
+        - { result: requests, atMost: 1000, text: "at most 1,000 a second" }
+        - { result: late, atMost: 2, text: "at most 2 seconds" }
+        - { result: missed, atMost: 0, text: "none" }
+        - { result: storm, atMost: 1000, text: "at most 1,000 a second" }
+      done: "The server speaks when it has something to say, nothing gets lost in the lift, and a restart doesn't bring down the next server."
+      field: "SSE and WebSocket both work here. Which one do you take, and why?"
+      example: |
+        I'd take SSE. News goes in one direction only, from the server to the phone. SSE is normal HTTP, so load balancers and logs understand it. The browser connects again by itself and sends the last id it saw, so the server can send what was missed. With a WebSocket I'd have to build that myself, and the customer's phone has nothing to say. The rider's app is different: it sends its position and gets offers, so there I'd take a WebSocket.
+
+  - id: in-the-lift
+    kind: code
+    title: Two minutes in the lift
+    goal: Send a phone exactly what it missed, no more and no less.
+    tasks:
+      - id: number-them
+        title: Number the messages
+        body: |
+          Finish `publish(text)`. The first message gets the id 1, the next one 2, and so on. Add the pair `(id, text)` to `self.log`, and give it to every phone that is connected: `phone.receive(id, text)`.
+        hints:
+          - "The next id is `len(self.log) + 1`."
+          - "`for phone in self.phones: phone.receive(id, text)`"
+        tests: [test_ids_count_up, test_everyone_connected_hears]
+      - id: catch-up
+        title: What did I miss?
+        body: |
+          Finish `connect(phone, last_id)`. `last_id` is the last message that the phone saw. It's 0 if it has never been here.
+
+          First send everything in the log that is **newer** than `last_id`, in order. Then put the phone into `self.phones`, so it hears the next messages live.
+        hints:
+          - "`for id, text in self.log: if id > last_id: phone.receive(id, text)`"
+          - "After the loop: `self.phones.append(phone)`."
+        tests: [test_after_the_lift, test_first_visit, test_nothing_twice]
+    watch:
+      picture: { kind: calls, caller: order }
+      cases:
+        - label: Into the lift and out again
+          run: |
+            stream = OrderStream()
+            phone = Phone()
+            stream.connect(phone, 0)
+            stream.publish("cooking")
+            stream.disconnect(phone)
+            stream.publish("picked up")
+            stream.connect(phone, 1)
+    words:
+      - { term: SSE, meaning: "Server-sent events. One HTTP answer that stays open, and the server keeps writing messages into it." }
+      - { term: Last-Event-ID, meaning: "What a browser sends by itself when it connects again: the id of the last message it saw." }
+    after: |
+      Without the ids, the server could only guess. It would send everything again, or it would send nothing. With one number, the phone says exactly where it stopped.
+
+      You will see the same idea again in message queues, where it's called an **offset**, and in database copies, where it's a position in the log. Whenever a listener can go away, let it remember a number.
+
+  - id: keep-it-open
+    kind: settings
+    title: 60,000 open lines
+    goal: Keep the lines open without drowning in heartbeats, and survive a server that dies.
+    settings:
+      controls:
+        - id: heartbeat
+          label: If nothing happens, the server sends an empty message
+          options: [["none", "never"], ["5", "every 5 seconds"], ["25", "every 25 seconds"], ["90", "every 90 seconds"]]
+          start: "none"
+        - id: servers
+          label: Servers that hold the lines
+          options: [[3, "3"], [4, "4"], [8, "8"]]
+          start: 3
+      predict:
+        question: "An order is cooking for ten minutes, and nothing is sent. What happens to the open line?"
+        options:
+          - text: "Nothing. It just waits"
+            why: "The phone and the server would wait. But there's a load balancer between them, and it closes lines that look dead."
+          - text: "The load balancer closes it after about a minute"
+            correct: true
+            why: "Silent lines are cut, and 60 seconds is a common limit. A tiny message now and then shows that the line is alive."
+      goals:
+        - { result: cut, atMost: 0, text: "none" }
+        - { result: beats, atMost: 5000, text: "at most 5,000 a second" }
+        - { result: load, atMost: 20000, text: "at most 20,000" }
+        - { result: servers, atMost: 5, text: "at most 5" }
+      done: "Quiet lines stay open, and when a server dies the others can take its customers."
+      field: "How do you find the number of servers? Say the calculation in one or two sentences."
+      example: |
+        One server holds about 20,000 lines, and there are 60,000. Three would be enough on a good day. But if one of them dies, the other two would get 30,000 each. So I plan for one less: with four servers, three are left, and that's exactly 20,000 each.
+
+  - id: say-it
+    kind: speak
+    title: Say it in two minutes
+    goal: Answer it the way you would in the interview.
+    speak:
+      question: "Customers want to see their rider move on the map, live. How would you get the position to their phone?"
+      minutes: 2
+      points:
+        - "I said how often there's news, and how many people are watching."
+        - "I said why asking every few seconds is wasteful, with a number."
+        - "I chose one way and gave the reason: who has to talk, and how often."
+        - "I said what happens when the phone loses its connection."
+        - "I said that many phones must not come back in the same second."
+        - "I said how a message finds the server that holds this customer's line."
+        - "I said when simple polling would be good enough."
+      example: |
+        A rider's phone reports its position every 5 seconds, and about 40,000 customers are watching at dinner. If every phone asks every 2 seconds, that's 20,000 requests a second, and more than half of them bring nothing new.
+
+        So the server should speak. The customer only listens, so I'd use server-sent events: one HTTP answer that stays open. The rider's app talks in both directions, so that one gets a WebSocket.
+
+        Phones lose their connection all the time. Every message has a number. When the phone comes back, it says the last number it saw, and the server sends the rest. Before it comes back, it waits a random time, so a restart doesn't bring 20,000 phones in one second.
+
+        There are several servers with open lines. The rider's position arrives at one of them, and the customer may be on another. So positions go through a channel for each order, for example in Redis, and the server that holds the customer's line listens to it.
+
+        If a delay of a minute were fine, I'd just let the phone ask. It's simpler.
+
+examples:
+  - id: class-notes
+    title: Back from the dentist
+    picture: { kind: calls, caller: school }
+    code: |
+      class Teacher:
+          def __init__(self):
+              self.lines = []
+
+          def write(self, line):
+              self.lines.append(line)
+
+          def after(self, number):
+              return self.lines[number:]
+
+      class Student:
+          def __init__(self):
+              self.notes = []
+
+          def copy(self, teacher):
+              self.notes += teacher.after(len(self.notes))
+    run: |
+      teacher, meena = Teacher(), Student()
+      teacher.write("page 1")
+      meena.copy(teacher)
+      teacher.write("page 2")
+      teacher.write("page 3")
+      meena.copy(teacher)
+    says:
+      "self.lines.append(line)": "The board has one more line. It's written down whether Meena is there or not."
+      "def after(self, number)": "Meena doesn't ask \"what's new?\". She says **how many pages she has**."
+      "return self.lines[number:]": "So the answer is exact: nothing twice, and nothing missing."
+      "self.notes +=": "Meena's notes are complete."
