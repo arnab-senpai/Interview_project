@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { toast } from "sonner";
-import { ArrowRight, RefreshCw } from "lucide-react";
-import { prepApi, type CheckinChoice, type PrepCheckinOption, type PrepPace, type PrepRhythm, type PrepWelcomeBack, type PlanCounts } from "../api/prep";
+import { prepApi, type CheckinChoice, type PrepCheckinOption, type PrepPace, type PrepWelcomeBack, type PlanCounts } from "../api/prep";
 import { day } from "./PrepParts";
 
 /** Where the learner is against the suggested pace, in plain words. Never a count of overdue items. */
@@ -58,7 +57,7 @@ export const CheckinCard: React.FC<{ pace: PrepPace; onChanged: () => void }> = 
     setBusy(true);
     try {
       await prepApi.checkin(choice);
-      toast.success(choice === "dismiss" ? "Kept as is. We won't ask again for two weeks." : `Plan updated. You can undo this from Your plan.`);
+      toast.success(choice === "dismiss" ? "Kept as is. We won't ask again for two weeks." : `Plan updated. You can undo this on the Plan page.`);
       onChanged();
     } catch (e) {
       toast.error((e as Error).message);
@@ -67,13 +66,12 @@ export const CheckinCard: React.FC<{ pace: PrepPace; onChanged: () => void }> = 
     }
   };
   return (
-    <section className="card pace-checkin" aria-labelledby="checkin-title">
-      <div className="today-kicker">{c.newWeek ? "New week" : "Quick check-in"}</div>
-      <h2 id="checkin-title" className="pace-title">
-        Life got busy? Let's fit the plan to it.
+    <section className="pace-block" aria-labelledby="checkin-title">
+      <h2 id="checkin-title" className="day-h2">
+        Does the plan still fit?
       </h2>
-      <p className="today-sub">
-        You're about {c.weeks} week{c.weeks === 1 ? "" : "s"} behind the suggested pace. That's normal, and nothing is overdue. Pick what suits you; you can undo it later.
+      <p className="day-note">
+        You're about {c.weeks} week{c.weeks === 1 ? "" : "s"} behind the suggested pace. Nothing is overdue. Pick what suits you. You can undo it later.
       </p>
       <div className="pace-options">
         {c.options.map((o) => (
@@ -96,54 +94,19 @@ export const WelcomeBackCard: React.FC<{
   onReview: () => void;
   children?: React.ReactNode;
 }> = ({ wb, onReview, children }) => (
-  <section className="card pace-welcome" aria-labelledby="welcome-title">
-    <div className="today-kicker">Welcome back</div>
-    <h2 id="welcome-title" className="pace-title">
-      Good to see you. Start with {wb.minutes} easy minutes.
+  <section className="pace-block" aria-labelledby="welcome-title">
+    <h2 id="welcome-title" className="day-h2">
+      Welcome back. Start with {wb.minutes} easy minutes
     </h2>
-    <p className="today-sub">
+    <p className="day-note">
       It's been {wb.daysAway} days. Before anything new, warm up on something you already solved
       {wb.reviewCards > 0 ? ` and ${wb.reviewCards} review card${wb.reviewCards === 1 ? "" : "s"}` : ""}. Today's list below picks up where you left off.
     </p>
     {children}
     {wb.reviewCards > 0 && (
-      <div className="today-actions">
-        <button className="btn-secondary" onClick={onReview}>
-          <RefreshCw size={13} aria-hidden /> {wb.reviewCards} review card{wb.reviewCards === 1 ? "" : "s"}
-        </button>
-      </div>
+      <button className="btn-secondary" onClick={onReview}>
+        Review {wb.reviewCards} card{wb.reviewCards === 1 ? "" : "s"}
+      </button>
     )}
   </section>
-);
-
-/** Study days this week against the learner's goal, and weeks in a row that met it. Replaces the daily streak. */
-export const RhythmCard: React.FC<{ rhythm: PrepRhythm }> = ({ rhythm }) => (
-  <section className="card today-side" aria-label="Weekly rhythm">
-    <div className="today-side-head">
-      <span>This week</span>
-      <span className="today-side-dim">goal {rhythm.goal} days</span>
-    </div>
-    <div className="pace-dots" aria-hidden>
-      {Array.from({ length: rhythm.goal }, (_, i) => (
-        <span key={i} data-on={i < rhythm.thisWeek} />
-      ))}
-    </div>
-    <p className="today-side-line">
-      {rhythm.metThisWeek
-        ? `Goal met: ${rhythm.thisWeek} study day${rhythm.thisWeek === 1 ? "" : "s"}. Anything more is a bonus.`
-        : `${rhythm.thisWeek} of ${rhythm.goal} study days. A 20-minute day counts.`}
-      {rhythm.weeksInARow > 1 ? ` ${rhythm.weeksInARow} weeks in a row.` : ""}
-    </p>
-  </section>
-);
-
-/** "Short on time?" switch between today's full list and the 20-minute version. */
-export const ShortDayToggle: React.FC<{ short: boolean; onToggle: () => void }> = ({ short, onToggle }) => (
-  <p className="today-note pace-short">
-    {short ? "This is the 20-minute version. It still counts as a study day. " : "Short on time? "}
-    <button className="link-btn" onClick={onToggle}>
-      {short ? "Show the full day" : "Do the 20-minute version"}
-    </button>
-    {!short && <ArrowRight size={12} aria-hidden />}
-  </p>
 );

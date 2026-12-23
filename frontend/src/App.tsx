@@ -46,6 +46,7 @@ import { toggleFocus } from "./audio/focusPlayer";
 import type { HldCaseStudy, HldExplorerLesson, PatternPlaybook } from "./types/hld";
 import { NAV } from "./copy";
 import { clearLastRead } from "./utils/lastRead";
+import { clearLessonsRead } from "./utils/lessonsRead";
 import { navKey, useRoute, type NavKey, type Route } from "./router";
 
 /** Chapter 3 holds what the Capacity Lab used to: the estimator inputs and the reference tables. */
@@ -273,6 +274,7 @@ export function App() {
 
   const handleLogoutSession = async () => {
     clearLastRead();
+    clearLessonsRead();
     authStorage.setToken(null);
     authStorage.setGuest(false);
     window.dispatchEvent(new Event(SIGNED_OUT_EVENT));

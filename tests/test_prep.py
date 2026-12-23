@@ -146,7 +146,7 @@ def test_missed_day_carries_over_and_catch_up_day_gathers(client: TestClient) ->
     roomy = prep.plan_today(uid, prep.get_plan(uid), now=_at(monday + timedelta(days=8)))
     assert roomy["day"]["carriedShown"] == roomy["day"]["carried"]
     whys = [i.get("why") for c in roomy["cards"] for i in c.get("problems", []) + c.get("tasks", [])]
-    assert whys.count("Carried over from Mon") == len(w2[0].tasks) + len(w2[0].problems)
+    assert whys.count("Left from Monday") == len(w2[0].tasks) + len(w2[0].problems)
     client.put("/api/prep/plan", headers=h, json={"hoursPerWeek": 15})
     week = prep.week_view(uid, plan, 2, now=_at(monday + timedelta(days=8)))
     assert [d["state"] for d in week["days"]][:3] == ["behind", "today", "upcoming"]
@@ -154,7 +154,7 @@ def test_missed_day_carries_over_and_catch_up_day_gathers(client: TestClient) ->
     friday = prep.plan_today(uid, plan, now=_at(monday + timedelta(days=11)))
     assert friday["isBuffer"] is True and friday["week"] == 2 and friday["day"]["catchUp"]
     card = next(c for c in friday["cards"] if c["kind"] == "tasks")
-    assert card["tasks"][0]["week"] == 1 and card["tasks"][0]["why"] == "Left over from week 1"
+    assert card["tasks"][0]["week"] == 1 and card["tasks"][0]["why"] == "Left from week 1"
     week1 = schedule.for_plan(plan).weeks[0]
     assert friday["backlog"] == {"problems": len(week1.problems), "tasks": len(week1.tasks)}
 
@@ -739,8 +739,14 @@ def test_day_titles_name_what_the_day_holds() -> None:
             for d in w.days:
                 if d.items:
                     names = {schedule._item_name(content, i) for i in d.items}
-                    first = d.title.removesuffix(" and more").split(" · ")
-                    assert all(n in names or n.endswith(", continued") for n in first), (d.date, d.title)
+                    if d.mock and d.mock_part > 1:
+                        names.add(d.title.split(" continued")[0] + " continued")
+                    left = d.title.removesuffix(" and more").lower()
+                    for n in sorted(names, key=len, reverse=True):
+                        left = left.replace(n.lower(), "", 1)
+                    assert not left.strip(", "), (d.date, d.title)
+                    assert " · " not in d.title and ";" not in d.title
+            assert ";" not in w.focus and ":" not in w.focus.replace("Design: ", ""), w.focus
 
 
 def test_no_weekend_time_is_a_real_answer(client: TestClient) -> None:
@@ -923,3 +929,25 @@ def test_a_plan_has_the_short_lesson_or_the_full_ones_never_both() -> None:
                         used.add(cid)
                         assert not kept & set(c.condenses), (level, weeks, cid)
     assert used == set(content.condensed)
+
+
+def test_finishing_today_does_not_pull_in_a_second_day_of_leftovers(client: TestClient) -> None:
+    h, uid = _signup(client, "enough_for_today")
+    monday = _this_monday()
+    client.put("/api/prep/plan", headers=h, json={"startDate": monday.isoformat(), "timelineWeeks": 12, "weekdayMinutes": 90})
+    plan = prep.get_plan(uid)
+    now = _at(monday + timedelta(days=1))
+    before = prep.plan_today(uid, plan, now=now)
+    assert before["day"]["waiting"] and len(before["day"]["waiting"]) <= prep.WAITING_SHOWN
+    shown = {i["id"] for c in before["cards"] for i in c.get("problems", []) + c.get("tasks", [])}
+    assert not shown & {i["id"] for i in before["day"]["waiting"]}
+    for c in before["cards"]:
+        for p in c.get("problems", []):
+            prep.log_attempt(uid, p["id"], 25, "clean", None, None, now=now)
+        for t in c.get("tasks", []):
+            prep.set_task(uid, t["id"], True, None, None, now=now)
+    after = prep.plan_today(uid, plan, now=now)
+    assert after["cards"] == []
+    # What did not fit is still there to pick up, but not part of today.
+    assert [i["id"] for i in after["day"]["waiting"]] == [i["id"] for i in before["day"]["waiting"]]
+    assert all(i["why"] == "Left from Monday" for i in after["day"]["waiting"])

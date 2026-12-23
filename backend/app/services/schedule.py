@@ -104,7 +104,8 @@ class Week:
     week: int
     days: list[Day]
     phase: str = ""
-    focus: str = ""
+    focus: str = ""  # the week's DSA patterns, or its first tasks when it has no new problems
+    also: str = ""  # the first LLD and system design subjects, when focus names the patterns
     short: bool = False  # the first week when the plan starts after a Monday
 
     @property
@@ -396,6 +397,24 @@ def _short(title: str) -> str:
     return title[:1].upper() + title[1:]
 
 
+def item_label(content: PrepContent, tid: str) -> str:
+    """A task's name where space is short, such as a row of the week: checks, mocks and drills keep their first
+    clause, everything else is cut to its subject."""
+    t = content.tasks[tid][1]
+    return t.title.split(",")[0] if t.kind in ("mock", "check", "drill") else _short(t.title)
+
+
+_KEEPS_CAPITAL = {"Python", "Java", "Thali", "Tiffin", "Splitwise", "Strategy"}
+
+
+def _list_names(names: list[str], most: int = TITLE_PARTS) -> str:
+    """"Two pointers", "Trees" -> "Two pointers, trees": one capital at the start, as a sentence has."""
+    if not names:
+        return ""
+    rest = [n if n[:2].isupper() or n.split(" ")[0] in _KEEPS_CAPITAL else n[:1].lower() + n[1:] for n in names[1:most]]
+    return ", ".join([names[0], *rest]) + (" and more" if len(names) > most else "")
+
+
 def _pattern_name(content: PrepContent, pid: str) -> str:
     return content.problems[pid][0].title.split(":")[0].split(",")[0]
 
@@ -407,7 +426,8 @@ def _item_name(content: PrepContent, item: Item) -> str:
         return _pattern_name(content, item.id)
     t = content.tasks[item.id][1]
     if t.kind in ("mock", "check", "drill"):
-        return t.title.split(":")[0]
+        name = t.title.split(":")[0]
+        return "Baseline checks" if name == "Baseline" else name
     name = _short(t.title)
     return f"Design: {name[:1].lower() + name[1:] if not name[:2].isupper() else name}" if t.kind == "design" else name
 
@@ -416,8 +436,8 @@ def _day_title(content: PrepContent, d: Day) -> str:
     """What the day holds, in its own words: the subjects of its items, lessons first."""
     names = list(dict.fromkeys(_item_name(content, i) for i in sorted(d.items, key=lambda i: i.kind == "problem")))
     if d.mock and d.mock_part > 1:
-        names.insert(0, _item_name(content, _mock_item(content, d.mock)) + ", continued")
-    return " · ".join(names[:TITLE_PARTS]) + (" and more" if len(names) > TITLE_PARTS else "")
+        names.insert(0, _item_name(content, _mock_item(content, d.mock)) + " continued")
+    return _list_names(names)
 
 
 def _mock_item(content: PrepContent, tid: str) -> Item:
@@ -462,19 +482,15 @@ def _label(content: PrepContent, weeks: list[Week]) -> None:
             elif not d.minutes:
                 d.title = "Day off"
             else:
-                d.title = "Free: review, re-solve or get ahead"
+                d.title = "Free to review or get ahead"
         items = w.items
         if items:
             w.phase = Counter(content.weeks[i.source_week].phase for i in items).most_common(1)[0][0]
-            parts = []
             names = list(dict.fromkeys(_item_name(content, i) for i in items if i.kind == "problem"))
-            if names:
-                parts.append(", ".join(names[:3]) + (" and more" if len(names) > 3 else ""))
-            for track, label in (("lld", "LLD"), ("hld", "HLD")):
-                first = next((i for i in items if i.track == track), None)
-                if first:
-                    parts.append(f"{label}: {_short(content.tasks[first.id][1].title)}")
-            w.focus = "; ".join(parts) or _day_title(content, next(d for d in w.days if d.items))
+            firsts = (next((i for i in items if i.track == track), None) for track in ("lld", "hld"))
+            others = [_short(content.tasks[i.id][1].title) for i in firsts if i]
+            w.focus = _list_names(names or others) or _day_title(content, next(d for d in w.days if d.items))
+            w.also = _list_names(others).replace(", ", " and ") if names else ""
         elif w.days[-1].rest or w.week == len(weeks):
             w.phase, w.focus = "Finish", "Re-solves, review and rest"
         else:

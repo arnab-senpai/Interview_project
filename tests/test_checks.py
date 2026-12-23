@@ -139,7 +139,7 @@ def test_mixed_problems_hide_their_pattern_until_logged(client: TestClient) -> N
             for i in d["items"]:
                 if i["type"] == "problem" and content.is_mixed(i["id"]):
                     assert i["patternTitle"] is None
-                    assert "Mixed practice" in d["title"] or "and more" in d["title"]
+                    assert "mixed practice" in d["title"].lower() or "and more" in d["title"]
                     found = found or (n, i["id"])
     assert found
     logged = client.post(f"/api/prep/problems/{found[1]}/attempts", headers=h, json={"minutes": 20, "result": "clean"}).json()

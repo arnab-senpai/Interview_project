@@ -267,6 +267,7 @@ def day_minutes(plan: dict[str, Any], day: date, content: PrepContent | None = N
 
 DAYS_PER_WEEK = 7
 WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+WEEKDAY_NAME = dict(zip(WEEKDAY_SHORT, ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]))
 
 
 def day_ranges(plan: dict[str, Any], n: int) -> list[tuple[date, date]]:
@@ -297,7 +298,7 @@ def _item_json(content: PrepContent, kind: str, iid: str, status: dict[str, dict
                done: dict[str, dict[str, Any]], week: int | None = None) -> dict[str, Any]:
     if kind == "task":
         d = done.get(iid)
-        out = {"type": "task", **content.task_json(iid), "done": bool(d), "doneOn": d["done_on"] if d else None,
+        out = {"type": "task", **content.task_json(iid), "label": schedule.item_label(content, iid), "done": bool(d), "doneOn": d["done_on"] if d else None,
                "confidence": d["confidence"] if d else None}
         if week is not None:
             out["week"] = week
@@ -316,7 +317,7 @@ def pattern_lessons(content: PrepContent, problem_ids: list[str], status: dict[s
         if gid and pattern not in tried:
             meta = content.guides[gid].meta
             out.append({"guideId": gid, "patternId": pattern, "title": meta.title,
-                        "minutes": schedule.SKIM_MINUTES if skim else meta.minutes})
+                        "summary": meta.summary, "minutes": schedule.SKIM_MINUTES if skim else meta.minutes})
     return out
 
 
@@ -382,7 +383,7 @@ def weeks_json(plan: dict[str, Any] | None, content: PrepContent | None = None) 
     if not plan:
         return [{"week": w.week, "phase": w.phase, "focus": w.focus, "dsaTarget": w.dsa_target, "mixed": w.mixed,
                  "tasks": len(w.tasks), "short": False} for w in content.plan.weeks]
-    return [{"week": w.week, "phase": w.phase, "focus": w.focus, "dsaTarget": len(w.problems), "mixed": False,
+    return [{"week": w.week, "phase": w.phase, "focus": w.focus, "also": w.also, "dsaTarget": len(w.problems), "mixed": False,
              "tasks": len(w.tasks), "short": w.short, "startDate": w.start.isoformat(), "endDate": w.end.isoformat()}
             for w in schedule.for_plan(plan).weeks]
 
@@ -584,7 +585,7 @@ def week_view(user_id: str, plan: dict[str, Any], n: int, now: datetime | None =
         tasks.append({**content.task_json(tid), "week": n, "done": bool(d), "doneOn": d["done_on"] if d else None,
                       "confidence": d["confidence"] if d else None})
     return {
-        "week": n, "phase": w.phase, "focus": w.focus, "startDate": w.start.isoformat(), "endDate": w.end.isoformat(),
+        "week": n, "phase": w.phase, "focus": w.focus, "also": w.also, "startDate": w.start.isoformat(), "endDate": w.end.isoformat(),
         "mixed": False, "short": w.short, "weeks": sched.n_weeks,
         "dsa": {"target": len(w.problems), "done": sum(1 for pid in w.problems if pid in status), "patterns": patterns,
                 "pool": []},
@@ -631,9 +632,21 @@ def dsa_view(user_id: str, now: datetime | None = None) -> dict[str, Any]:
     }
 
 
+WAITING_SHOWN = 5
 RESOLVES_PER_DAY = 2  # a backlog of re-solves is spread over the next days, most at risk first
 SHORT_DAY_MINUTES = 20
 RESULT_RISK = {"failed": 0, "solution": 1, "hint": 2, "clean": 3}
+
+
+def _spent_today(content: PrepContent, today: date, attempts: list[dict[str, Any]], done: dict[str, dict[str, Any]],
+                 skim: bool) -> int:
+    """Minutes of the plan's work finished today, counted as the plan counts them."""
+    iso = today.isoformat()
+    spent = sum(content.tasks[t][1].minutes for t, d in done.items() if d["done_on"] == iso and t in content.tasks)
+    now = [a for a in attempts if a["attempted_on"] == iso]
+    spent += sum(NEW_PROBLEM_MINUTES if a["kind"] == "new" else RESOLVE_MINUTES for a in now)
+    before = {a["problem_id"]: {} for a in attempts if a["attempted_on"] < iso}
+    return spent + sum(x["minutes"] for x in pattern_lessons(content, [a["problem_id"] for a in now], before, skim))
 
 
 def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None, short: bool = False) -> dict[str, Any]:
@@ -709,11 +722,11 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None, 
             for d in days_view(plan, n, today, content, status, done):
                 for i in d["items"]:
                     if not i["done"]:
-                        carried.append(dict(i, why=f"Left over from week {n}"))
+                        carried.append(dict(i, why=f"Left from week {n}"))
     for d in days[: k - 1]:
         for i in d["items"]:
             if not i["done"]:
-                carried.append(dict(i, why=f"Carried over from {d['label']}"))
+                carried.append(dict(i, why=f"Left from {WEEKDAY_NAME.get(d['label'], d['label'])}"))
 
     skim = (plan.get("trackLevels") or {}).get("dsa") == "comfortable"
     opened: set[str] = set()  # lessons already counted in today's time
@@ -735,13 +748,22 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None, 
     carried = [i for i in carried if i["id"] not in in_hand]
     picked = list(mine)
     left -= sum(take(i) for i in mine)
+    spent = _spent_today(content, today, attempts, done, skim)
+    left -= spent  # finishing today's work ends the day: it doesn't make room for more
     shown_carried = 0
+    waiting: list[dict[str, Any]] = []  # no room today: listed under today's work, for anyone with time to spare
     for i in carried:
         # Fit carried work into what is left of today's time; always offer one item when today has nothing of its own.
-        if cost(i) <= left + 10 or (not picked and shown_carried == 0):
+        if cost(i) <= left + 10 or (not picked and shown_carried == 0 and not spent):
             picked.append(i)
             left -= take(i)
             shown_carried += 1
+        else:
+            waiting.append(i)
+    for i in picked:  # what a lesson is about, for the one at the top of the page
+        guide = content.guides.get(i.get("guideId") or "")
+        if guide:
+            i["summary"] = guide.meta.summary
 
     problems = [i for i in picked if i["type"] == "problem"]
     tasks = [i for i in picked if i["type"] == "task"]
@@ -779,7 +801,7 @@ def plan_today(user_id: str, plan: dict[str, Any], now: datetime | None = None, 
             "day": {"week": wk, "day": k, "label": todays["label"], "title": todays["title"], "level": todays["level"],
                     "note": todays["note"], "catchUp": todays["catchUp"], "startDate": ranges[k - 1][0].isoformat(),
                     "endDate": ranges[k - 1][1].isoformat(), "carried": len(carried), "carriedShown": shown_carried,
-                    "ahead": ahead},
+                    "waiting": waiting[:WAITING_SHOWN], "ahead": ahead},
             "weekProgress": {"dsaDone": sum(1 for pid in w.problems if pid in status), "dsaTarget": len(w.problems),
                              "tasksDone": sum(1 for t in w.tasks if t in done), "tasksTotal": len(w.tasks),
                              "itemsDone": total_items - sum(d["left"] for d in days), "itemsTotal": total_items,
