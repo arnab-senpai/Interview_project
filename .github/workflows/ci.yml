@@ -54,8 +54,6 @@ jobs:
       # The browser and the server must compute the same chapter numbers.
       - run: python backend/scripts/build_content.py --out data/build
       - run: npm --prefix frontend run check:numbers
-      # Every Failure lab drill is winnable by its intended fix and not by the traps.
-      - run: npm --prefix frontend run check:lab
       - run: python -m pytest -q
       # The SQLite fallback for local development keeps working too.
       - run: SYSTEMCRAFT_TEST_DATABASE_URL= python -m pytest -q

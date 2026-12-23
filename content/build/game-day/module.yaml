@@ -233,5 +233,5 @@ next:
     - Look at any system drawing, and say what happens when each part of it doesn't answer.
     - Build a service that names a broken part, goes on without it, and finishes the work later.
     - Plan a game day, and write a design review that is honest about the holes.
-  reading: { guide: shelf-roblox-2021-outage, why: "Three days without Roblox. Look for the small box that everything needed, and for the reason why the monitoring couldn't tell them what was wrong." }
+  reading: { title: "Roblox Return to Service", url: "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021", why: "Three days without Roblox. Look for the small box that everything needed, and for the reason why the monitoring couldn't tell them what was wrong." }
   lesson: { guide: hld-request-path-tour, why: "The interview view: one order from the phone to the database and back. After this course, you should know something about every stop." }

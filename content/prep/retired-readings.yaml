@@ -1,0 +1,43 @@
+# The outside readings the app used to have briefs on. The briefs are gone; the titles and links stay so that notes,
+# highlights and review cards a learner made on one still say where they came from. Don't add to this list.
+- { id: shelf-abadi-pacelc, title: "Consistency Tradeoffs in Modern Distributed Database System Design", url: "https://www.cs.umd.edu/~abadi/papers/abadi-pacelc.pdf" }
+- { id: shelf-bigtable, title: "Bigtable: A Distributed Storage System for Structured Data", url: "https://research.google/pubs/bigtable-a-distributed-storage-system-for-structured-data/" }
+- { id: shelf-cap-twelve-years-later, title: "CAP Twelve Years Later: How the \"Rules\" Have Changed", url: "https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed/" }
+- { id: shelf-cloudflare-2019-outage, title: "Details of the Cloudflare outage on July 2, 2019", url: "https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/" }
+- { id: shelf-crawl-quarter-billion, title: "How to crawl a quarter billion webpages in 40 hours", url: "https://michaelnielsen.org/ddi/?p=70" }
+- { id: shelf-debezium-outbox, title: "Reliable Microservices Data Exchange With the Outbox Pattern", url: "https://debezium.io/blog/2019/02/19/reliable-microservices-data-exchange-with-the-outbox-pattern/" }
+- { id: shelf-discord-trillions-messages, title: "How Discord Stores Trillions of Messages", url: "https://discord.com/blog/how-discord-stores-trillions-of-messages" }
+- { id: shelf-dropbox-sync-engine, title: "Rewriting the heart of our sync engine", url: "https://dropbox.tech/infrastructure/rewriting-the-heart-of-our-sync-engine" }
+- { id: shelf-dynamo, title: "Dynamo: Amazon's Highly Available Key-value Store", url: "https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf" }
+- { id: shelf-dynamodb-2015-outage, title: "Summary of the Amazon DynamoDB service disruption (September 2015)", url: "https://aws.amazon.com/message/5467D2/" }
+- { id: shelf-facebook-2021-outage, title: "More details about the October 4 outage", url: "https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/" }
+- { id: shelf-facebook-tao, title: "TAO: Facebook's Distributed Data Store for the Social Graph", url: "https://www.usenix.org/conference/atc13/technical-sessions/presentation/bronson" }
+- { id: shelf-figma-sharding, title: "How Figma's databases team lived to tell the scale", url: "https://www.figma.com/blog/how-figmas-databases-team-lived-to-tell-the-scale/" }
+- { id: shelf-github-2018-incident, title: "October 21 post-incident analysis", url: "https://github.blog/news-insights/company-news/oct21-post-incident-analysis/" }
+- { id: shelf-gitlab-2017-outage, title: "Postmortem of database outage of January 31", url: "https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/" }
+- { id: shelf-instagram-sharding-ids, title: "Sharding & IDs at Instagram", url: "https://instagram-engineering.com/1cf5a71e5a5c" }
+- { id: shelf-kleppmann-distributed-locking, title: "How to do distributed locking", url: "https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html" }
+- { id: shelf-latency-numbers, title: "Latency Numbers Every Programmer Should Know", url: "https://gist.github.com/jboner/2841832" }
+- { id: shelf-linkedin-cleo-typeahead, title: "Cleo: the open source technology behind LinkedIn's typeahead search", url: "https://engineering.linkedin.com/open-source/cleo-open-source-technology-behind-linkedins-typeahead-search" }
+- { id: shelf-memcache-facebook, title: "Scaling Memcache at Facebook", url: "https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf" }
+- { id: shelf-netflix-per-title-encoding, title: "Per-Title Encode Optimization", url: "https://netflixtechblog.com/per-title-encode-optimization-7e99442b62a2" }
+- { id: shelf-raft, title: "In Search of an Understandable Consensus Algorithm (Raft)", url: "https://raft.github.io/raft.pdf" }
+- { id: shelf-roblox-2021-outage, title: "Roblox Return to Service", url: "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021" }
+- { id: shelf-s3-2017-outage, title: "Summary of the Amazon S3 service disruption (February 2017)", url: "https://aws.amazon.com/message/41926/" }
+- { id: shelf-sagas, title: "Sagas", url: "https://www.cs.cornell.edu/andru/cs711/2002fa/reading/sagas.pdf" }
+- { id: shelf-shopify-flash-sales, title: "Surviving Flashes of High-Write Traffic Using Scriptable Load Balancers (Part I)", url: "https://shopify.engineering/surviving-flashes-of-high-write-traffic-using-scriptable-load-balancers-part-i" }
+- { id: shelf-shuffle-sharding, title: "Workload isolation using shuffle-sharding", url: "https://builder.aws.com/content/3F06NpJ8YeoIGP8VHTw4n81pFn8/workload-isolation-using-shuffle-sharding" }
+- { id: shelf-slack-2021-outage, title: "Slack's Outage on January 4th 2021", url: "https://slack.engineering/slacks-outage-on-january-4th-2021/" }
+- { id: shelf-slack-job-queue, title: "Scaling Slack's Job Queue", url: "https://slack.engineering/scaling-slacks-job-queue/" }
+- { id: shelf-slack-realtime-messaging, title: "Real-time Messaging", url: "https://slack.engineering/real-time-messaging/" }
+- { id: shelf-square-books-ledger, title: "Books, an immutable double-entry accounting database service", url: "https://developer.squareup.com/blog/books-an-immutable-double-entry-accounting-database-service/" }
+- { id: shelf-sre-cascading-failures, title: "Addressing Cascading Failures", url: "https://sre.google/sre-book/addressing-cascading-failures/" }
+- { id: shelf-stripe-idempotency, title: "Designing robust and predictable APIs with idempotency", url: "https://stripe.com/blog/idempotency" }
+- { id: shelf-stripe-online-migrations, title: "Online migrations at scale", url: "https://stripe.com/blog/online-migrations" }
+- { id: shelf-stripe-rate-limiters, title: "Scaling your API with rate limiters", url: "https://stripe.com/blog/rate-limiters" }
+- { id: shelf-tail-at-scale, title: "The Tail at Scale", url: "https://research.google/pubs/the-tail-at-scale/" }
+- { id: shelf-the-log, title: "The Log: What every software engineer should know about real-time data's unifying abstraction", url: "https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying" }
+- { id: shelf-timeouts-retries-jitter, title: "Timeouts, retries, and backoff with jitter", url: "https://builder.aws.com/content/3EumjoZascWd1oZiEgL8ORlv3qE/timeouts-retries-and-backoff-with-jitter" }
+- { id: shelf-twitter-snowflake, title: "Announcing Snowflake", url: "https://blog.x.com/engineering/en_us/a/2010/announcing-snowflake" }
+- { id: shelf-uber-h3, title: "H3: Uber's Hexagonal Hierarchical Spatial Index", url: "https://www.uber.com/blog/h3/" }
+- { id: shelf-what-is-dns, title: "What is DNS?", url: "https://www.cloudflare.com/learning/dns/what-is-dns/" }

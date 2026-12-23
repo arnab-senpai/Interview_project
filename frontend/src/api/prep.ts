@@ -365,31 +365,19 @@ export interface AttemptLogged {
   insightCard?: boolean;
 }
 
-export type ShelfType = "paper" | "article" | "postmortem" | "reference";
-
-/** Where an Engineer's shelf entry's original lives, and where it fits in the plan. */
-export interface ShelfRead {
+/** An outside reading the app no longer has a brief on. Notes, highlights and cards made on it still link to it. */
+export interface RetiredReading {
+  id: string;
+  title: string;
   url: string;
-  type: ShelfType;
-  publisher: string;
-  authors: string | null;
-  year: number | null;
-  /** Time to read the original, not our brief. */
-  minutes: number;
-  topics: string[];
-  designs: string[];
-  weeks: number[];
+  retired: true;
 }
 
 export interface PrepGuide {
   id: string;
   title: string;
-  track: "dsa" | "lld" | "hld" | "behavioral" | "cs" | "shelf";
-  kind: "primer" | "chapter" | "problem" | "template" | "reading";
-  /** Only on Engineer's shelf entries (track shelf, kind reading). */
-  read?: ShelfRead | null;
-  /** Shelf entries: the day the learner marked the original as read. */
-  readOn?: string | null;
+  track: "dsa" | "lld" | "hld" | "behavioral" | "cs";
+  kind: "primer" | "chapter" | "problem" | "template";
   minutes: number;
   summary: string;
   language: "python" | "java";
@@ -404,15 +392,6 @@ export interface PrepGuide {
   exercises?: Record<string, PrepExercise>;
   /** There is also an interactive lesson (/api/prep/interactive). */
   interactive?: boolean;
-}
-
-/** One entry on the Engineer's shelf with the learner's state. */
-export interface ShelfItem extends Omit<PrepGuide, "body" | "read"> {
-  read: ShelfRead;
-  readOn: string | null;
-  highlights: number;
-  cards: number;
-  notes: number;
 }
 
 /** What the browser needs to judge one exercise. Hidden tests come too: this is self-study. */
@@ -874,16 +853,8 @@ export const prepApi = {
   gradeWriteup: (id: string, ticks: string[]) =>
     fetchJson<Writeup>(`/api/prep/writeups/${encodeURIComponent(id)}/grade`, { method: "PUT", body: JSON.stringify({ ticks }) }),
   guides: () => fetchJson<{ guides: Array<Omit<PrepGuide, "body">> }>("/api/prep/guides"),
-  /** The Engineer's shelf, or only the entries for one chapter (topic id or chapter guide id) or timed design. */
-  shelf: (forRef?: string) =>
-    fetchJson<{ items: ShelfItem[] }>(`/api/prep/shelf${forRef ? `?for=${encodeURIComponent(forRef)}` : ""}`),
-  setShelfRead: (guideId: string, read: boolean) =>
-    fetchJson<{ id: string; readOn: string | null }>(`/api/prep/shelf/${encodeURIComponent(guideId)}/read`, {
-      method: "PUT",
-      body: JSON.stringify({ read }),
-    }),
   mocks: () => fetchJson<{ mocks: MockSummary[] }>("/api/prep/mocks"),
-  guide: (id: string) => fetchJson<PrepGuide>(`/api/prep/guides/${encodeURIComponent(id)}`),
+  guide: (id: string) => fetchJson<PrepGuide | RetiredReading>(`/api/prep/guides/${encodeURIComponent(id)}`),
   exerciseAttempts: (guideId: string) =>
     fetchJson<{ attempts: ExerciseAttempts }>(`/api/prep/guides/${encodeURIComponent(guideId)}/exercises`),
   logExerciseAttempt: (

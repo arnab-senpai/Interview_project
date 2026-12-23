@@ -236,40 +236,21 @@ class Source(_Strict):
     url: str | None = None
 
 
-ReadType = Literal["paper", "article", "postmortem", "reference"]
+class RetiredReading(_Strict):
+    """An outside reading the app no longer has a brief on. Learners' notes, highlights and cards on it still name it."""
 
-
-class ReadMeta(_Strict):
-    """Where an Engineer's shelf entry points: the original, outside the app, and where it fits in the plan."""
-
+    id: str
+    title: str
     url: str = Field(pattern=r"^https://")
-    type: ReadType
-    publisher: str
-    authors: str | None = None
-    year: int | None = Field(default=None, ge=1970, le=2100)  # None for a living reference page
-    minutes: int = Field(ge=5, le=600)  # time to read the original, not our brief
-    topics: list[str] = Field(default_factory=list)  # path chapters (topic ids) it deepens
-    designs: list[str] = Field(default_factory=list)  # timed designs it feeds
-    weeks: list[int] = Field(min_length=1)  # plan weeks where it is suggested
-
-    @model_validator(mode="after")
-    def _weeks(self) -> "ReadMeta":
-        if any(w < 1 or w > 12 for w in self.weeks):
-            raise ValueError("weeks run 1..12")
-        if not self.topics and not self.designs:
-            raise ValueError("a shelf entry must name at least one chapter (topics) or timed design (designs)")
-        return self
 
 
 class GuideMeta(_Strict):
-    """Front matter of content/prep/guides/<id>.md: a pattern primer, an LLD chapter or an LLD problem.
-    Also content/prep/shelf/<id>.md: an Engineer's shelf entry (track shelf, kind reading), our brief on
-    one outside paper, article or postmortem, with ``read`` saying where the original is."""
+    """Front matter of content/prep/guides/<id>.md: a pattern primer, an LLD chapter or an LLD problem."""
 
     id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
     title: str
-    track: Literal["dsa", "lld", "hld", "behavioral", "cs", "shelf"]
-    kind: Literal["primer", "chapter", "problem", "template", "reading"]
+    track: Literal["dsa", "lld", "hld", "behavioral", "cs"]
+    kind: Literal["primer", "chapter", "problem", "template"]
     minutes: int = Field(ge=5, le=240)
     summary: str
     language: Language = "python"
@@ -279,17 +260,11 @@ class GuideMeta(_Strict):
     format: Literal["notes", "lesson"] = "notes"
     sources: list[Source] = Field(min_length=1)
     last_verified: date = Field(alias="lastVerified")
-    read: ReadMeta | None = None
 
     @model_validator(mode="after")
     def _java_needs_reason(self) -> "GuideMeta":
         if self.language == "java" and not self.java_reason:
             raise ValueError(f"guide {self.id} uses Java without saying why (javaReason)")
-        shelf = (self.track == "shelf", self.kind == "reading", self.read is not None)
-        if any(shelf) and not all(shelf):
-            raise ValueError(f"guide {self.id}: a shelf entry has track shelf, kind reading and a read block, all three")
-        if self.read and self.read.url not in [s.url for s in self.sources]:
-            raise ValueError(f"guide {self.id}: the original ({self.read.url}) must be listed in sources")
         return self
 
 
@@ -564,7 +539,8 @@ class PrepContent:
                  mocks: MockSet | None = None, days: DaySet | None = None,
                  scenes: dict[str, Scene] | None = None, mock_guides: dict[str, MockGuide] | None = None,
                  stories: StorySet | None = None, machine: dict[str, MachineBuild] | None = None,
-                 repair: dict[str, RepairProject] | None = None) -> None:
+                 repair: dict[str, RepairProject] | None = None,
+                 retired_readings: dict[str, RetiredReading] | None = None) -> None:
         self.plan = plan
         self.machine = machine or {}
         self.machine_tasks = {t.machine_id: t.id for w in plan.weeks for t in w.tasks if t.machine_id}
@@ -575,6 +551,7 @@ class PrepContent:
         self.scenes = scenes or {}
         self.dsa = dsa
         self.guides = guides or {}
+        self.retired_readings = retired_readings or {}
         self.designs = designs or {}
         self.design_tasks = {t.design_id: t.id for w in plan.weeks for t in w.tasks if t.design_id}
         self.drills = {i.id: i for i in drills.items} if drills else {}
@@ -591,6 +568,13 @@ class PrepContent:
         self.levels = {lv.id: lv for lv in plan.levels}
         self.weeks = {w.week: w for w in plan.weeks}
         self.curated_days = {w.week: w.days for w in days.weeks} if days else {}
+
+    def guide_title(self, guide_id: str) -> str | None:
+        """The title of a guide, or of an outside reading that has been removed."""
+        if guide_id in self.guides:
+            return self.guides[guide_id].meta.title
+        gone = self.retired_readings.get(guide_id)
+        return gone.title if gone else None
 
     def mock_guide(self, mock_id: str, round_: MockRound) -> MockGuide | None:
         return self.mock_guides.get(f"{mock_id}-{round_.id}") or self.mock_guides.get(round_.kind)
@@ -706,14 +690,12 @@ def load_prep(prep_dir: Path = PREP_DIR) -> PrepContent:
     plan = PrepPlan.model_validate(yaml.safe_load((prep_dir / "plan.yaml").read_text(encoding="utf-8")))
     dsa = DsaCatalog.model_validate(yaml.safe_load((prep_dir / "dsa.yaml").read_text(encoding="utf-8")))
     guides = {}
-    for sub in ("guides", "shelf"):
-        for f in sorted((prep_dir / sub).glob("*.md")) if (prep_dir / sub).exists() else []:
-            g = parse_guide(f)
-            if (sub == "shelf") != (g.meta.kind == "reading"):
-                raise ValueError(f"{f.name}: shelf entries (kind reading) live in content/prep/shelf, and only they do")
-            if g.meta.id in guides:
-                raise ValueError(f"{f.name}: id {g.meta.id} is used twice")
-            guides[g.meta.id] = g
+    for f in sorted((prep_dir / "guides").glob("*.md")) if (prep_dir / "guides").exists() else []:
+        g = parse_guide(f)
+        guides[g.meta.id] = g
+    retired_file = prep_dir / "retired-readings.yaml"
+    retired = [RetiredReading.model_validate(r) for r in yaml.safe_load(retired_file.read_text(encoding="utf-8"))] \
+        if retired_file.exists() else []
     designs = {}
     for f in sorted((prep_dir / "designs").glob("*.yaml")) if (prep_dir / "designs").exists() else []:
         d = Design.model_validate(yaml.safe_load(f.read_text(encoding="utf-8")))
@@ -744,8 +726,8 @@ def load_prep(prep_dir: Path = PREP_DIR) -> PrepContent:
     if (prep_dir / "stories.yaml").exists():
         stories = StorySet.model_validate(yaml.safe_load((prep_dir / "stories.yaml").read_text(encoding="utf-8")))
     return PrepContent(plan, dsa, guides, designs, drills, mocks, days, scenes, mock_guides, stories,
-                       load_builds(prep_dir / "machine"), load_projects(prep_dir / "repair"))
-
+                       load_builds(prep_dir / "machine"), load_projects(prep_dir / "repair"),
+                       {r.id: r for r in retired})
 
 
 LESSON_OPEN = re.compile(r"^:::(\w+)\b")
@@ -957,39 +939,11 @@ def check_prep(content: PrepContent, topic_ids: set[str] | None = None) -> list[
                         t.repair_id, t.link)):
                 errors.append(f"task {t.id}: nothing to open; give it a guideId, topicId, designId or link")
     errors += check_days(content)
-    errors += check_shelf(content, topic_ids)
     if topic_ids is not None:
         for w in content.plan.weeks:
             for t in w.tasks:
                 if t.topic_id and t.topic_id not in topic_ids:
                     errors.append(f"task {t.id}: topicId {t.topic_id} is not a chapter or design in this app")
-    return errors
-
-
-SHELF_SECTIONS = ["## Why read it", "## What to look for", "## Key ideas", "## Use it in an interview"]
-
-
-def check_shelf(content: PrepContent, topic_ids: set[str] | None = None) -> list[str]:
-    """Engineer's shelf entries: the brief has its four sections in order, and every link into the plan resolves."""
-    errors: list[str] = []
-    urls: dict[str, str] = {}
-    for gid, g in content.guides.items():
-        r = g.meta.read
-        if not r:
-            continue
-        heads = [line.strip() for line in g.body.splitlines() if line.startswith("## ")]
-        if heads != SHELF_SECTIONS:
-            errors.append(f"shelf {gid}: sections must be {', '.join(h[3:] for h in SHELF_SECTIONS)} in that order")
-        if r.url in urls:
-            errors.append(f"shelf {gid}: same original as {urls[r.url]}")
-        urls[r.url] = gid
-        for d in r.designs:
-            if d not in content.designs:
-                errors.append(f"shelf {gid}: design {d} is not in content/prep/designs")
-        if topic_ids is not None:
-            for t in r.topics:
-                if t not in topic_ids:
-                    errors.append(f"shelf {gid}: topic {t} is not a chapter in this app")
     return errors
 
 

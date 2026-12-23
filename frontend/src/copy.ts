@@ -32,7 +32,6 @@ export const NAV = {
   feedback: "Feedback",
 } as const;
 
-/** The outside readings (/library/shelf) and incident drills (/library/lab) have no tab: Build modules and chapters link to them. */
 export const LIBRARY_TABS = {
   dsa: "DSA patterns",
   lld: "LLD",
@@ -42,11 +41,3 @@ export const LIBRARY_TABS = {
 } as const;
 
 export const PREVIEW_NOTE = "This chapter still uses the older lesson page.";
-
-/** Engineer's shelf: what kind of outside reading an entry points to. */
-export const SHELF_TYPES = {
-  paper: { label: "Paper", plural: "Papers" },
-  article: { label: "Engineering blog", plural: "Engineering blogs" },
-  postmortem: { label: "Postmortem", plural: "Postmortems" },
-  reference: { label: "Reference", plural: "References" },
-} as const;

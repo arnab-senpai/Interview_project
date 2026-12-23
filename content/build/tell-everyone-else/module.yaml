@@ -209,5 +209,5 @@ next:
     - Find the places where two systems can end up with different stories, and close the gap with an outbox.
     - Build a receiver that isn't bothered by copies.
     - Say what has to stay in line, what doesn't, and what to do with an event that nobody can handle.
-  reading: { guide: shelf-debezium-outbox, why: "The outbox pattern with a real database and Kafka. Look for the columns of the outbox table, and what each of them is for." }
+  reading: { title: "Reliable Microservices Data Exchange With the Outbox Pattern", url: "https://debezium.io/blog/2019/02/19/reliable-microservices-data-exchange-with-the-outbox-pattern/", why: "The outbox pattern with a real database and Kafka. Look for the columns of the outbox table, and what each of them is for." }
   lesson: { guide: hld-outbox-cdc, why: "The interview view of the same problem, with a real SQL outbox and the other way to do it: reading the database's own log." }

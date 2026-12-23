@@ -476,38 +476,21 @@ def validate_prep() -> list[str]:
     return [f"prep {e}" for e in check_prep(content, topic_ids)]
 
 
-def validate_lab() -> list[str]:
-    """Failure lab drills (content/lab). The sim checks of each drill run in CI with check-lab.mjs."""
-    root = Path(__file__).resolve().parents[2]
-    if str(root) not in sys.path:
-        sys.path.insert(0, str(root))
-    from backend.app.content.lab import load_lab
-
-    try:
-        load_lab()
-    except Exception as exc:
-        return [f"lab: {exc}"]
-    return []
-
-
 def validate_build() -> list[str]:
     """Build course (content/build). tests/test_build.py runs each module's answers through its failure rig."""
     root = Path(__file__).resolve().parents[2]
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
     from backend.app.content.build import load_build
-    from backend.app.content.lab import load_lab
     from backend.app.content.prep import load_prep
 
     try:
         build = load_build()
     except Exception as exc:
         return [f"build: {exc}"]
-    guides, drills = load_prep().guides, load_lab()
-    return [f"build {m.id}: unknown guide {link.guide}" for m in build.modules.values()
-            for link in (m.next.reading, m.next.lesson) if link.guide not in guides] + [
-            f"build {m.id}: unknown drill {link.drill}" for m in build.modules.values()
-            for link in m.next.drills if link.drill not in drills]
+    guides = load_prep().guides
+    return [f"build {m.id}: unknown guide {m.next.lesson.guide}" for m in build.modules.values()
+            if m.next.lesson.guide not in guides]
 
 
 def validate_interactive() -> list[str]:
@@ -529,7 +512,7 @@ def validate_interactive() -> list[str]:
 
 def main() -> int:
     summary = validate_all()
-    summary["errors"] = [*summary["errors"], *validate_prep(), *validate_lab(), *validate_build(),
+    summary["errors"] = [*summary["errors"], *validate_prep(), *validate_build(),
                          *validate_interactive()]
     v2 = validate_v2()
     summary["v2_topics"] = v2["topics"]

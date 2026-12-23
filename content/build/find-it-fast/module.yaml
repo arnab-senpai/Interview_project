@@ -228,5 +228,5 @@ next:
     - Explain why a query gets slower although nobody changed it.
     - Say what an index costs, with numbers, and not only what it gives.
     - Tell a B-tree from an LSM tree, and pick one for a workload.
-  reading: { guide: shelf-bigtable, why: "The Google paper that made this design popular. Look for the memtable, the sorted files and the merging. You have built small versions of all three." }
+  reading: { title: "Bigtable: A Distributed Storage System for Structured Data", url: "https://research.google/pubs/bigtable-a-distributed-storage-system-for-structured-data/", why: "The Google paper that made this design popular. Look for the memtable, the sorted files and the merging. You have built small versions of all three." }
   lesson: { guide: hld-storage-engines, why: "The interview view of the same ground, with indexes on more than one column." }

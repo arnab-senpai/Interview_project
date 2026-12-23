@@ -93,14 +93,12 @@ export default function ModuleView({
   onStep,
   onBack,
   onOpenGuide,
-  onOpenDrill,
 }: {
   moduleId: string;
   step?: string;
   onStep: (step: StepId) => void;
   onBack: () => void;
   onOpenGuide: (id: string) => void;
-  onOpenDrill: (id: string) => void;
 }) {
   const [module, setModule] = useState<BuildModule | null>(null);
   const [progress, setProgress] = useState<Progress>({});
@@ -210,7 +208,7 @@ export default function ModuleView({
         {step === "learn" && <LearnStep {...props} />}
         {sprint && <SprintStep {...props} sprint={sprint} />}
         {step === "decide" && <DecideStep {...props} />}
-        {step === "work" && <WorkStep {...props} onOpenGuide={onOpenGuide} onOpenDrill={onOpenDrill} onBack={onBack} allDone={doneCount === module.steps.length} missing={module.steps.filter((s) => !progress[s]?.doneAt)} onStep={go} />}
+        {step === "work" && <WorkStep {...props} onOpenGuide={onOpenGuide} onBack={onBack} allDone={doneCount === module.steps.length} missing={module.steps.filter((s) => !progress[s]?.doneAt)} onStep={go} />}
       </div>
     </div>
   );
@@ -625,8 +623,7 @@ function WorkStep({
   onStep,
   onBack,
   onOpenGuide,
-  onOpenDrill,
-}: StepProps & { onBack: () => void; allDone: boolean; missing: StepId[]; onStep: (s: StepId) => void; onOpenGuide: (id: string) => void; onOpenDrill: (id: string) => void }) {
+}: StepProps & { onBack: () => void; allDone: boolean; missing: StepId[]; onStep: (s: StepId) => void; onOpenGuide: (id: string) => void }) {
   const w = module.work;
   const text = data.text ?? {};
   const complete = filled(w.questions, text);
@@ -704,9 +701,9 @@ function WorkStep({
           </button>
           <h3>If you want more</h3>
           <p className="build-p">
-            <button className="link-btn" onClick={() => onOpenGuide(module.next.reading.guide)}>
-              Read a real case
-            </button>{" "}
+            <a className="link-btn" href={module.next.reading.url} target="_blank" rel="noreferrer">
+              Read a real case: {module.next.reading.title} <ExternalLink size={12} aria-hidden />
+            </a>{" "}
             {module.next.reading.why}
           </p>
           <p className="build-p">
@@ -715,14 +712,6 @@ function WorkStep({
             </button>{" "}
             {module.next.lesson.why}
           </p>
-          {module.next.drills.map((d) => (
-            <p className="build-p" key={d.drill}>
-              <button className="link-btn" onClick={() => onOpenDrill(d.drill)}>
-                Practise: {d.title}
-              </button>{" "}
-              {d.why}
-            </p>
-          ))}
         </section>
       )}
     </div>

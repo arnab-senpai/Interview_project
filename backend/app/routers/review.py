@@ -28,8 +28,7 @@ def _resolve(item_ref: str) -> tuple[str, str]:
 
 
 def _guide_title(guide_id: str) -> str:
-    g = get_prep().guides.get(guide_id)
-    return g.meta.title if g else guide_id
+    return get_prep().guide_title(guide_id) or guide_id
 
 
 def _user_made(item_ref: str) -> bool:

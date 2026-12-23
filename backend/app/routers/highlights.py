@@ -38,8 +38,7 @@ class CardIn(BaseModel):
 
 
 def _guide_title(gid: str) -> str | None:
-    g = get_prep().guides.get(gid)
-    return g.meta.title if g else None
+    return get_prep().guide_title(gid)
 
 
 @router.get("")

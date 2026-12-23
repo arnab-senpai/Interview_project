@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from "react";
-import { ArrowRight, CircleCheck, Hammer } from "lucide-react";
+import { ArrowRight, CircleCheck } from "lucide-react";
 import { buildApi, type BuildCourse, type StepId } from "../../api/build";
 
 // The editor and Python judge come with a module, not with the course map.
@@ -10,15 +10,14 @@ interface Props {
   step?: string;
   onOpen: (moduleId?: string, step?: string) => void;
   onOpenGuide: (id: string) => void;
-  onOpenDrill: (id: string) => void;
 }
 
 /** The Build course: the map, or one module. */
-export function BuildView({ moduleId, step, onOpen, onOpenGuide, onOpenDrill }: Props) {
+export function BuildView({ moduleId, step, onOpen, onOpenGuide }: Props) {
   if (moduleId) {
     return (
       <Suspense fallback={<div className="library-body library-empty">Loading…</div>}>
-        <ModuleView key={moduleId} moduleId={moduleId} step={step} onStep={(s) => onOpen(moduleId, s)} onBack={() => onOpen()} onOpenGuide={onOpenGuide} onOpenDrill={onOpenDrill} />
+        <ModuleView key={moduleId} moduleId={moduleId} step={step} onStep={(s) => onOpen(moduleId, s)} onBack={() => onOpen()} onOpenGuide={onOpenGuide} />
       </Suspense>
     );
   }
@@ -107,21 +106,6 @@ function CourseMap({ onOpen }: Pick<Props, "onOpen">) {
           </li>
         ))}
       </ol>
-    </div>
-  );
-}
-
-/** Shown on the two old Library pages that the Build course has replaced. They have no tab any more. */
-export function BuildNotice({ what, onOpen }: { what: "shelf" | "lab"; onOpen: () => void }) {
-  return (
-    <div className="build-notice">
-      <Hammer size={15} aria-hidden />
-      <span>
-        The Build course has replaced this page. Its modules link to {what === "shelf" ? "the readings" : "the drills"} that fit them, and everything here still works.
-      </span>
-      <button className="link-btn" onClick={onOpen}>
-        Go to Build
-      </button>
     </div>
   );
 }

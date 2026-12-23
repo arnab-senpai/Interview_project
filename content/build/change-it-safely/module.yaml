@@ -229,5 +229,5 @@ next:
     - Say what goes wrong when two versions of the code share the same data.
     - Plan a change to stored data in steps that can each be reversed.
     - Rewrite a big table while customers use it, without losing their changes.
-  reading: { guide: shelf-stripe-online-migrations, why: "Stripe moved hundreds of millions of subscriptions this way. Look for the four steps, and match them with your three sprints." }
+  reading: { title: "Online migrations at scale", url: "https://stripe.com/blog/online-migrations", why: "Stripe moved hundreds of millions of subscriptions this way. Look for the four steps, and match them with your three sprints." }
   lesson: { guide: hld-sql-transactions, why: "The interview view of locks, and of two people changing the same row." }

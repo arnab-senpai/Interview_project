@@ -23,7 +23,7 @@ def _source(content: PrepContent, kind: str, sid: str | None) -> tuple[str | Non
         return None, None
     if kind == "guide":
         g = content.guides.get(sid)
-        return (g.meta.title, g.meta.track) if g else (sid, None)
+        return (g.meta.title, g.meta.track) if g else (content.guide_title(sid) or sid, None)
     if kind == "problem":
         if sid in content.problems:
             pattern, pr = content.problems[sid]

@@ -14,7 +14,7 @@ from backend.app.content.exercises import parse_exercises
 from backend.app.content.interactive import Lesson, get_interactive, scene_ids
 from backend.app.content.prep import Check, get_prep
 from backend.app.db.database import record_daily_activity, user_today
-from backend.app.services import checks, machine, pace, prep, repair, shelf, stories
+from backend.app.services import checks, machine, pace, prep, repair, stories
 from backend.app.services.auth import require_user
 from backend.app.services.lesson_steps import StepIn, load_steps, save_step
 
@@ -256,13 +256,14 @@ def list_guides(user: dict = Depends(require_user)) -> dict:
 def get_guide(guide_id: str, user: dict = Depends(require_user)) -> dict:
     g = get_prep().guides.get(guide_id)
     if not g:
+        gone = get_prep().retired_readings.get(guide_id)
+        if gone:  # notes, highlights and cards made on it still link here
+            return {**gone.model_dump(), "retired": True}
         raise HTTPException(status_code=404, detail="Unknown guide")
     scenes = get_prep().scenes
     out = {**g.json(), "scenes": {sid: scenes[sid].json() for sid in g.scene_ids if sid in scenes}}
     if guide_id in get_interactive():
         out["interactive"] = True
-    if g.meta.read:
-        out["readOn"] = shelf.read_on(user["id"], guide_id)
     return out
 
 
@@ -287,32 +288,6 @@ def _interactive(guide_id: str) -> Lesson:
     if not lesson:
         raise HTTPException(status_code=404, detail="This guide has no interactive lesson")
     return lesson
-
-
-class ShelfReadIn(BaseModel):
-    read: bool
-
-
-@router.get("/shelf")
-def get_shelf(for_ref: str | None = Query(default=None, alias="for", max_length=120),
-              user: dict = Depends(require_user)) -> dict:
-    """The Engineer's shelf, or only the entries for one chapter (topic id), chapter guide or timed design."""
-    from backend.app.services.content_store import get_content
-
-    path = get_content().paths.get("start-here")
-    g2t = shelf.guide_topics([e for s in path.stages for e in s.chapters]) if path else {}
-    return {"items": shelf.shelf_view(user["id"], get_prep(), for_ref, g2t)}
-
-
-@router.put("/shelf/{guide_id}/read")
-def put_shelf_read(guide_id: str, payload: ShelfReadIn, user: dict = Depends(require_user)) -> dict:
-    g = get_prep().guides.get(guide_id)
-    if not g or not g.meta.read:
-        raise HTTPException(status_code=404, detail="Not on the shelf")
-    out = shelf.set_read(user["id"], guide_id, payload.read)
-    if payload.read:
-        record_daily_activity(user["id"], "plan")
-    return out
 
 
 @router.get("/judge-harness", response_class=PlainTextResponse)

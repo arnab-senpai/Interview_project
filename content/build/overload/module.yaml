@@ -200,8 +200,5 @@ next:
     - Explain why a system can stay down when the cause is long gone.
     - Add retries that help on a good day and do no harm on a bad one.
     - Decide with your team what to refuse first, and what to show instead.
-  reading: { guide: shelf-dynamodb-2015-outage, why: "The same story at Amazon: a short network problem, and hours of retries. Look for the moment in which they stopped the requests to break the loop." }
+  reading: { title: "Summary of the Amazon DynamoDB service disruption (September 2015)", url: "https://aws.amazon.com/message/5467D2/", why: "The same story at Amazon: a short network problem, and hours of retries. Look for the moment in which they stopped the requests to break the loop." }
   lesson: { guide: hld-retries-idempotency, why: "The interview view of retries: when it's safe to send a request twice, and what a circuit breaker adds." }
-  drills:
-    - { drill: lease-retry-storm, title: "The retry storm that outlived its trigger", why: "You're on call during an outage like the one at Amazon in 2015. Find the actions that end it, and the order in which they work." }
-    - { drill: cache-feedback-loop, title: "The config check that kept the database down", why: "Another loop that feeds itself, from Facebook in 2010. This time, a cache is part of it." }

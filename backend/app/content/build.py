@@ -178,17 +178,18 @@ class GuideLink(_Strict):
     why: str
 
 
-class DrillLink(_Strict):
-    drill: str
+class ReadingLink(_Strict):
+    """A real case to read, outside the app."""
+
     title: str
+    url: str = Field(pattern=r"^https://")
     why: str
 
 
 class Next(_Strict):
     can_do: list[str] = Field(min_length=1)
-    reading: GuideLink
+    reading: ReadingLink
     lesson: GuideLink
-    drills: list[DrillLink] = Field(default_factory=list)
 
 
 class Actor(_Strict):

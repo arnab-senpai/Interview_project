@@ -9,8 +9,7 @@
     "prebuild": "node scripts/copy-pyodide.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "check:numbers": "node scripts/check-numbers.mjs",
-    "check:lab": "node scripts/check-lab.mjs"
+    "check:numbers": "node scripts/check-numbers.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
