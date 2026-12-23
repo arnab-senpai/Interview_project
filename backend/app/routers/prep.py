@@ -222,6 +222,12 @@ def get_tasks(track: Literal["dsa", "lld", "hld", "practice"] | None = None, use
     return {"tasks": prep.all_tasks(user["id"], track)}
 
 
+@router.get("/course")
+def get_course(user: dict = Depends(require_user)) -> dict:
+    """The whole course for the Library, by week of the learner's plan (the full syllabus when there is no plan)."""
+    return prep.course_view(user["id"], prep.get_plan(user["id"]))
+
+
 @router.get("/dsa")
 def get_dsa(user: dict = Depends(require_user)) -> dict:
     return {**prep.dsa_view(user["id"]), "mistakes": prep.mistakes(user["id"])}

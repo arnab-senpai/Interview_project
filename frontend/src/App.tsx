@@ -58,7 +58,7 @@ const NAV_ITEMS: NavItem[] = [
   { key: "plan", label: NAV.plan, route: { name: "plan" } },
   { key: "practice", label: NAV.practice, route: { name: "practice" } },
   { key: "build", label: NAV.build, route: { name: "build" } },
-  { key: "library", label: NAV.library, route: { name: "library", tab: "dsa" } },
+  { key: "library", label: NAV.library, route: { name: "library", tab: "course" } },
   { key: "notes", label: NAV.notes, route: { name: "notes" } },
 ];
 const FEEDBACK_ITEM: NavItem = { key: "feedback", label: NAV.feedback, route: { name: "feedback" } };
@@ -544,12 +544,10 @@ export function App() {
                 <LibraryView
                   tab="hld"
                   onTab={goLibrary}
-                  onOpenGuide={(id) => navigate({ name: "guide", id })}
                   caseStudies={overview?.caseStudies ?? []}
-                  onOpenChapter={openTopic}
                   onOpenDesign={setActiveCaseId}
-                  onOpenPlanTopic={openPlanTopic}
-                  onOpenPlanDesign={(id) => navigate({ name: "design", id })}
+                  onOpenTopic={openPlanTopic}
+                  onNavigate={(r) => navigate(r)}
                 />
               ) : route.name === "chapter" ? (
                 <ChapterView
@@ -571,13 +569,12 @@ export function App() {
               ) : route.name === "library" ? (
                 <LibraryView
                   tab={route.tab}
+                  patternId={route.tab === "dsa" ? route.id : undefined}
                   onTab={goLibrary}
-                  onOpenGuide={(id) => navigate({ name: "guide", id })}
                   caseStudies={overview!.caseStudies}
-                  onOpenChapter={openTopic}
                   onOpenDesign={setActiveCaseId}
-                  onOpenPlanTopic={openPlanTopic}
-                  onOpenPlanDesign={(id) => navigate({ name: "design", id })}
+                  onOpenTopic={openPlanTopic}
+                  onNavigate={(r) => navigate(r)}
                 >
                   {route.tab === "ddia" ? (
                     <ModulesView

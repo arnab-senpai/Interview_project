@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import secrets
 import math
 import uuid
@@ -25,6 +26,7 @@ from typing import Any, Literal
 from backend.app.content.prep import PART_IDS, WRITEUP_PARTS, PrepContent, get_prep
 from backend.app.db.database import get_conn, user_today, utc_now_iso
 from backend.app.services import schedule
+from backend.app.services.content_store import get_content
 
 Result = Literal["clean", "hint", "solution", "failed"]
 Confidence = Literal["shaky", "ok", "solid"]
@@ -630,6 +632,81 @@ def dsa_view(user_id: str, now: datetime | None = None) -> dict[str, Any]:
                      for p in content.dsa.patterns],
         "mistakeTags": [m.model_dump() for m in content.plan.mistake_tags],
     }
+
+
+_LESSON_PREFIX = re.compile(r"^(Layer \d+|LLD problem|Timed design|Patterns):\s*")
+_LAYER = re.compile(r"^Layer (\d+)[:,]\s*")
+
+# Where a lesson sits, said before its summary: the lists show that already.
+_SUMMARY_LEAD = re.compile(r"^(Layer \d+ of the request path\.|Layer \d+, |For short plans\.)?\s*([Ss]econd half:)?\s*")
+
+
+def lesson_name(title: str) -> str:
+    """A lesson's name for the Library's lists: "Layer 6: queues and streams" -> "Queues and streams",
+    "Trees, on Thali's delivery-area map" -> "Trees". Commas stay, because they often join two subjects."""
+    title = _LESSON_PREFIX.sub("", title)
+    if not title.startswith("Machine coding"):
+        title = title.split(": ")[0]
+    title = re.split(r" \(|, (?:on|in|at|learned|shown|one|\d+ minutes)\b", title)[0]
+    return title[:1].upper() + title[1:]
+
+
+def _first_sentence(text: str) -> str:
+    text = _SUMMARY_LEAD.sub("", text.strip())
+    text = re.split(r"(?<=[.?!])\s", text, maxsplit=1)[0]
+    return text[:1].upper() + text[1:]
+
+
+def course_view(user_id: str, plan: dict[str, Any] | None, now: datetime | None = None) -> dict[str, Any]:
+    """Everything there is to learn, for the Library: each pattern, lesson, problem and timed design once, with the
+    week of the learner's own plan that holds it (None when the plan leaves it out). Without a plan the weeks are
+    the full syllabus's. Checks, mocks and drills are not here: they are practice, not lessons."""
+    content = get_prep()
+    today = user_today(user_id, now)
+    sched = schedule.for_plan(plan) if plan else None
+    done = _tasks_done(user_id)
+    solved = {a["problem_id"] for a in _attempts(user_id) if a["result"] != "failed"}
+
+    def week_of(iid: str, syllabus: int) -> int | None:
+        return sched.item_week.get(iid) if sched else None if iid in content.condensed else syllabus
+
+    items: list[dict[str, Any]] = []
+    for p in content.dsa.patterns:
+        weeks = [w for w in (week_of(pr.id, p.week) for pr in p.problems) if w]
+        items.append({"id": p.id, "track": "dsa", "kind": "pattern", "title": p.title, "summary": p.signal,
+                      "week": min(weeks, default=None), "guideId": content.primers.get(p.id),
+                      "solved": sum(1 for pr in p.problems if pr.id in solved), "total": len(p.problems)})
+    listed: set[str] = set()
+    for tid, (syllabus, t) in content.tasks.items():
+        guide = content.guides.get(t.guide_id or "")
+        design = content.designs.get(t.design_id or "")
+        if not (guide or design or t.topic_id or t.machine_id in content.machine) or t.kind in ("check", "mock", "drill"):
+            continue
+        if guide:
+            listed.add(guide.meta.id)
+        track = "design" if design else guide.meta.track if guide else t.track
+        kind = "design" if design else "problem" if t.kind == "problem" else "lesson"
+        machine = content.machine.get(t.machine_id or "")
+        chapter = get_content().public(t.topic_id) if t.topic_id and not (guide or design) else None
+        about = (guide.meta.summary if guide else design.prompt if design else machine.meta.summary if machine
+                 else chapter["summary"] if chapter else "")
+        layer = _LAYER.match(t.title)
+        items.append({"id": tid, "track": track, "kind": kind, "title": lesson_name(t.title),
+                      "summary": _first_sentence(about),
+                      "minutes": t.minutes, "week": week_of(tid, syllabus), "done": tid in done,
+                      "layer": int(layer.group(1)) if layer else None, "guideId": guide.meta.id if guide else None,
+                      "topicId": t.topic_id, "designId": design.id if design else None, "machineId": t.machine_id})
+    for g in content.guides.values():  # lessons no plan task opens: always outside the weeks
+        if g.meta.id in listed or g.meta.pattern_id:
+            continue
+        layer = _LAYER.match(g.meta.summary)
+        items.append({"id": g.meta.id, "track": g.meta.track, "kind": "problem" if g.meta.kind == "problem" else "lesson",
+                      "title": lesson_name(g.meta.title), "summary": _first_sentence(g.meta.summary),
+                      "minutes": g.meta.minutes, "week": None, "done": False,
+                      "layer": int(layer.group(1)) if layer else None, "guideId": g.meta.id})
+    return {"hasPlan": bool(plan), "weeks": sched.n_weeks if sched else len(content.weeks),
+            "currentWeek": week_number(plan, today) if plan else None, "items": items}
+
 
 
 WAITING_SHOWN = 5

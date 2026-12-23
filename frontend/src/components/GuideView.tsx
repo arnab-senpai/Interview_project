@@ -23,8 +23,8 @@ interface GuideViewProps {
 }
 
 const KIND_LABEL: Record<PrepGuide["kind"], string> = {
-  primer: "Pattern primer",
-  chapter: "Chapter",
+  primer: "Lesson",
+  chapter: "Lesson",
   problem: "Problem",
   template: "Template",
 };
@@ -439,7 +439,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
   };
 
   const facts = [
-    `${TRACK_LABEL[guide.track]} ${(guide.kind === "primer" && !guide.patternId ? "Foundations" : KIND_LABEL[guide.kind]).toLowerCase()}`,
+    `${TRACK_LABEL[guide.track]} ${KIND_LABEL[guide.kind].toLowerCase()}`,
     `${guide.minutes} min`,
     guide.track === "behavioral" || guide.track === "cs" ? null : guide.language === "python" ? "Python" : "Java",
   ].filter(Boolean);

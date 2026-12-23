@@ -33,11 +33,12 @@ export const NAV = {
 } as const;
 
 export const LIBRARY_TABS = {
+  course: "Whole course",
   dsa: "DSA patterns",
-  lld: "LLD",
-  hld: "HLD",
-  cs: "CS basics",
-  designs: "Designs",
+  lld: "Low-level design",
+  hld: "System design",
+  designs: "Timed designs",
+  cs: "CS and interviews",
 } as const;
 
 export const PREVIEW_NOTE = "This chapter still uses the older lesson page.";

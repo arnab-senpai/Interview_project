@@ -534,6 +534,43 @@ def test_all_tasks_by_track(client: TestClient) -> None:
     assert not any(t["done"] for t in tasks)
 
 
+def test_course_lists_every_lesson_once_in_the_learners_weeks(client: TestClient) -> None:
+    h, uid = _signup(client, "librarian")
+    content = load_prep()
+    course = client.get("/api/prep/course", headers=h).json()
+    assert course["hasPlan"] is False and course["weeks"] == 12 and course["currentWeek"] is None
+    ids = [i["id"] for i in course["items"]]
+    assert len(ids) == len(set(ids))
+    # Every guide is reachable from the Library, whether or not the plan has a task for it.
+    assert {i.get("guideId") for i in course["items"]} >= set(content.guides)
+    assert {i.get("designId") for i in course["items"]} >= set(content.designs)
+
+    # A one-month plan has its own weeks, and what it leaves out stays in the list without one.
+    prep.save_plan(uid, _this_monday(), 4, None, None)
+    sched = schedule.for_plan(prep.get_plan(uid))
+    course = client.get("/api/prep/course", headers=h).json()
+    assert course["hasPlan"] and course["weeks"] == sched.n_weeks and course["currentWeek"] == 1
+    assert [i["id"] for i in course["items"]] == ids
+    tasks = [i for i in course["items"] if i["id"] in content.tasks]
+    assert all(i["week"] == sched.item_week.get(i["id"]) for i in tasks)
+    assert any(i["week"] is None for i in tasks)
+
+    # A problem that was solved counts for its pattern; one that was not, does not.
+    pattern = content.dsa.patterns[0]
+    for problem, result in zip(pattern.problems, ("clean", "failed")):
+        client.post(f"/api/prep/problems/{problem.id}/attempts", json={"minutes": 20, "result": result}, headers=h)
+    row = next(i for i in client.get("/api/prep/course", headers=h).json()["items"] if i["id"] == pattern.id)
+    assert (row["solved"], row["total"]) == (1, len(pattern.problems))
+
+
+def test_lesson_names_are_short_and_keep_joined_subjects() -> None:
+    assert prep.lesson_name("Layer 1: HTTP, long polling, SSE and WebSockets") == "HTTP, long polling, SSE and WebSockets"
+    assert prep.lesson_name("Timed design: file sync (Dropbox)") == "File sync"
+    assert prep.lesson_name("Timed design: chat, 45 minutes") == "Chat"
+    assert prep.lesson_name("Sagas, on a Thali order that spans four services") == "Sagas"
+    assert prep.lesson_name("LLD problem: ATM (and how library management maps onto it)") == "ATM"
+
+
 def test_pause_freezes_the_week_and_resume_slides_the_dates(client: TestClient) -> None:
     h, uid = _signup(client, "pauser")
     monday = _this_monday() - timedelta(weeks=2)  # in week 3

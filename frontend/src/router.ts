@@ -20,15 +20,16 @@ import { useCallback, useEffect, useState } from "react";
  *   /learn/:topicId[/:stepKey]     a chapter, optionally at one step
  *   /welcome, /check/*, /drill/*   the retired guided flow: they open Plan or Practice
  *   /review[/all]                  due cards, or every card and quiz (?topic= filters to one chapter)
- *   /library[/:tab]                dsa | lld | cs | designs (hld and the old topics shelf go to /learn)
+ *   /library[/:tab]                the whole course by week, or one track: dsa | lld | cs | designs (hld is at /learn)
  *   /library/ddia                  the six DDIA chapter summaries (also at /library/reading; opened from the HLD tab)
+ *   /library/dsa/:patternId        the DSA patterns, with that pattern's problems open
  *   /library/designs/:id           one guided design (case study)
  *   /library/playground/:lessonId  the old scene viewer on one lesson (still opened from Preview chapters; no tab)
  *   /build                         the Build course: one system, built, broken and improved module by module
  *   /build/:moduleId[/:step]       one module, at its ticket, a sprint, the decision or the work questions
  *   /notes, /feedback
  */
-export type LibraryTab = "dsa" | "lld" | "cs" | "designs" | "ddia" | "playground";
+export type LibraryTab = "course" | "dsa" | "lld" | "cs" | "designs" | "ddia" | "playground";
 
 export type Route =
   | { name: "today" }
@@ -51,7 +52,7 @@ export type Route =
   | { name: "notes" }
   | { name: "feedback" };
 
-const LIBRARY_TABS: LibraryTab[] = ["dsa", "lld", "cs", "designs", "ddia", "playground"];
+const LIBRARY_TABS: LibraryTab[] = ["course", "dsa", "lld", "cs", "designs", "ddia", "playground"];
 
 export function parseRoute(pathname: string, search = ""): Route {
   const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
@@ -85,7 +86,7 @@ export function parseRoute(pathname: string, search = ""): Route {
       if (a === "reading") return { name: "library", tab: "ddia" };
       // The outside readings and incident drills are gone; the Build course took their place.
       if (a === "shelf" || a === "lab") return { name: "build" };
-      const tab = (LIBRARY_TABS as string[]).includes(a ?? "") ? (a as LibraryTab) : "dsa";
+      const tab = (LIBRARY_TABS as string[]).includes(a ?? "") ? (a as LibraryTab) : "course";
       return { name: "library", tab, id: b };
     }
     case "build":
@@ -138,7 +139,7 @@ export function routeToPath(r: Route): string {
     case "review":
       return `/review${r.all ? "/all" : ""}${r.topicId ? `?topic=${enc(r.topicId)}` : ""}`;
     case "library":
-      return `/library/${r.tab}${r.id ? `/${enc(r.id)}` : ""}`;
+      return r.tab === "course" ? "/library" : `/library/${r.tab}${r.id ? `/${enc(r.id)}` : ""}`;
     case "build":
       return `/build${r.moduleId ? `/${enc(r.moduleId)}${r.step ? `/${enc(r.step)}` : ""}` : ""}`;
     case "notes":
