@@ -304,7 +304,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({ onNavigate, onOpenGu
                 <span>{m.prompt}</span>{" "}
                 {m.primerId ? (
                   <button className="link-btn" onClick={() => onOpenGuide(m.primerId!)}>
-                    {m.pattern} primer
+                    {m.pattern} lesson
                   </button>
                 ) : (
                   <span className="prep-java-why">{m.pattern}</span>

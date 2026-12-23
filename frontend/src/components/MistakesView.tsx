@@ -90,7 +90,7 @@ export const MistakesView: React.FC<MistakesViewProps> = ({ onBack, onOpenGuide 
                     You picked {m.chose}; it is {m.pattern}. {m.why}{" "}
                     {m.primerId && (
                       <button className="link-btn" onClick={() => onOpenGuide(m.primerId!)}>
-                        Read the primer
+                        Read the lesson
                       </button>
                     )}
                   </p>

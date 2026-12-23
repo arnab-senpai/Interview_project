@@ -119,7 +119,7 @@ export const PatternDrillView: React.FC<PatternDrillViewProps> = ({ taskId, onBa
                   <div className="drill-links">
                     {answer.primerId && (
                       <button className="link-btn" onClick={() => onOpenGuide(answer.primerId!)}>
-                        Read the primer
+                        Read the lesson
                       </button>
                     )}
                     {answer.problem && (

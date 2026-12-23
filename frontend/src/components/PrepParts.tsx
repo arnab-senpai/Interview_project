@@ -259,7 +259,7 @@ const TASK_LINK: Record<NonNullable<PrepTask["link"]>, { label: string; route: R
   stories: { label: "Stories", route: { name: "stories" } },
   notes: { label: "Notes", route: { name: "notes" } },
   "library-dsa": { label: "Problems", route: { name: "library", tab: "dsa" } },
-  "library-lld": { label: "LLD library", route: { name: "library", tab: "lld" } },
+  "library-lld": { label: "Lessons", route: { name: "library", tab: "lld" } },
 };
 
 /** Where a task is done, and what its button says: null for one with no page (it is only ticked off). */

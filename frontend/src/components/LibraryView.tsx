@@ -1,284 +1,357 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Boxes, Code2, Cpu, Flag, Layers } from "lucide-react";
-import { api, type CaseStudyIndexItem } from "../api/client";
-import { prepApi, type PrepDsa, type PrepGuide, type PrepTask } from "../api/prep";
-import type { StudyPathResponse } from "../content/types";
+import React, { useCallback, useEffect, useState } from "react";
+import type { CaseStudyIndexItem } from "../api/client";
+import { prepApi, type CourseItem, type PrepCourse, type PrepDsa } from "../api/prep";
 import { LIBRARY_TABS, levelLabel } from "../copy";
-import type { LibraryTab } from "../router";
+import type { LibraryTab, Route } from "../router";
+import { ProblemRow } from "./PrepParts";
 
 export type LibraryShelf = LibraryTab | "hld";
 
 interface LibraryViewProps {
-  /** "hld" lives at /learn: the plan's HLD tasks, layer by layer. */
+  /** "hld" lives at /learn: the system design lessons, layer by layer. */
   tab: LibraryShelf;
   onTab: (tab: LibraryShelf) => void;
-  onOpenGuide: (id: string) => void;
+  /** On the DSA tab: the pattern whose problems start open. */
+  patternId?: string;
   caseStudies: CaseStudyIndexItem[];
-  onOpenChapter: (topicId: string) => void;
+  /** An older worked example. */
   onOpenDesign: (id: string) => void;
-  /** A plan task's chapter (opens in the reader) and timed design write-up. */
-  onOpenPlanTopic: (topicId: string) => void;
-  onOpenPlanDesign: (designId: string) => void;
-  /** What to show on the tabs that host another screen (guided designs; without a tab: DDIA summaries, old playground). */
+  onOpenTopic: (topicId: string) => void;
+  onNavigate: (r: Route) => void;
+  /** What to show on the tabs that host another screen (a worked example, the book notes, the old playground). */
   children?: React.ReactNode;
 }
 
-const TAB_ICONS: Record<keyof typeof LIBRARY_TABS, typeof Layers> = {
-  dsa: Code2,
-  lld: Boxes,
-  hld: Flag,
-  cs: Cpu,
-  designs: Layers,
+const INTRO: Record<keyof typeof LIBRARY_TABS, string> = {
+  course: "",
+  dsa: "Every pattern, in the order you meet it. Open one to read the lesson, or show its problems to log a result.",
+  lld: "Object-oriented basics first, then design patterns, then full problems worked the way a round goes.",
+  hld: "The basics first, then a request's path through the system, one layer at a time.",
+  designs: "Write your answer against the clock, then compare it with a reference and grade it.",
+  cs: "Operating systems, databases and networks as entry-level interviews ask about them, and the rounds where you talk about your own work.",
 };
 
-/** Browse everything once you know your way around. The path on Learn stays the way in for beginners. */
-const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+/** The path a request takes, which is the order the system design lessons follow. */
+const LAYERS: Record<number, string> = {
+  1: "Reaching the servers",
+  2: "Load balancers and the gateway",
+  3: "Services",
+  4: "Caches",
+  5: "Databases",
+  6: "Queues and events",
+  7: "Keeping it running",
+};
 
-/** The plan's HLD tasks grouped the way the plan teaches them: basics, layer by layer, patterns, then timed designs. */
-function hldGroups(tasks: PrepTask[]): Array<{ title: string; tasks: PrepTask[] }> {
-  const groups = new Map<string, PrepTask[]>();
-  const add = (k: string, t: PrepTask) => groups.set(k, [...(groups.get(k) ?? []), t]);
-  for (const t of tasks) {
-    const layer = /^Layer (\d+):/.exec(t.title);
-    if (t.kind === "design") add("Timed designs", t);
-    else if (t.short) add("Basics", t);
-    else if (layer) add(`Layer ${layer[1]}`, t);
-    else if (t.week <= 1) add("Basics", t);
-    else add("Patterns and cheat sheets", t);
-  }
-  const order = (k: string) => (k === "Basics" ? 0 : k.startsWith("Layer") ? Number(k.slice(6)) : k === "Patterns and cheat sheets" ? 50 : 60);
-  return [...groups.entries()].sort((a, b) => order(a[0]) - order(b[0])).map(([title, list]) => ({ title, tasks: list }));
+const COLUMNS: Array<{ track: CourseItem["track"]; name: string }> = [
+  { track: "dsa", name: LIBRARY_TABS.dsa },
+  { track: "lld", name: LIBRARY_TABS.lld },
+  { track: "hld", name: LIBRARY_TABS.hld },
+  { track: "design", name: LIBRARY_TABS.designs },
+];
+
+const scrollTo = (el: HTMLElement | null) => el?.scrollIntoView({ block: "center" });
+
+/** On a phone the tabs scroll sideways: bring the current one into view. */
+const showTab = (el: HTMLElement | null) => {
+  const bar = el?.parentElement;
+  if (el && bar && el.offsetLeft + el.offsetWidth > bar.offsetLeft + bar.clientWidth) bar.scrollLeft = el.offsetLeft - bar.offsetLeft - 20;
+};
+
+type Open = (i: CourseItem) => void;
+
+/** How far along an item is, or how long it takes. */
+function amount(i: CourseItem): string {
+  if (i.kind === "pattern") return `${i.solved} of ${i.total}`;
+  return i.done ? "Done" : `${i.minutes} min`;
 }
 
-export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuide, caseStudies, onOpenChapter, onOpenDesign, onOpenPlanTopic, onOpenPlanDesign, children }) => {
-  const [path, setPath] = useState<StudyPathResponse | null>(null);
-  const [dsa, setDsa] = useState<PrepDsa | null>(null);
-  const [guides, setGuides] = useState<Array<Omit<PrepGuide, "body">> | null>(null);
-  const [hld, setHld] = useState<PrepTask[] | null>(null);
+/** Lessons in week order, the ones outside the plan last. */
+const byWeek = (items: CourseItem[]) => [...items].sort((a, b) => (a.week ?? 99) - (b.week ?? 99));
 
-  useEffect(() => {
-    if ((tab === "hld" || tab === "designs") && !hld) prepApi.tasks("hld").then((r) => setHld(r.tasks), () => setHld([]));
-  }, [tab, hld]);
+const canOpen = (i: CourseItem) => Boolean(i.guideId || i.topicId || i.designId || i.machineId);
 
-  useEffect(() => {
-    if (tab === "dsa" && !dsa) prepApi.dsa().then(setDsa, () => setDsa(null));
-    if ((tab === "lld" || tab === "dsa" || tab === "cs") && !guides) prepApi.guides().then((g) => setGuides(g.guides), () => setGuides([]));
-  }, [tab, dsa, guides]);
-
-  useEffect(() => {
-    if (tab !== "hld" || path) return;
-    api.getPath("start-here").then(setPath).catch(() => setPath(null));
-  }, [tab, path]);
-
-  /** Chapters on the HLD path that no plan task opens (consistent hashing, locks, sagas): optional, so listed apart. */
-  const extraChapters = useMemo(() => {
-    if (!path || !hld) return [];
-    const study = hld.filter((t) => t.kind !== "design");
-    const inPlan = new Set(study.map((t) => t.topicId).filter(Boolean));
-    const guidesInPlan = new Set(study.map((t) => t.guideId).filter(Boolean));
-    return path.stages
-      .flatMap((s) => s.chapters)
-      .filter((c) =>
-        c.format === "guide"
-          ? !!c.linkId && !guidesInPlan.has(c.linkId)
-          : c.format === "v2" && c.available && !inPlan.has(c.topicId),
-      );
-  }, [path, hld]);
-
-  // A worked example whose design is also a timed write-up in the plan is the same design twice: keep the write-up.
-  const timedTopics = new Set((hld ?? []).filter((t) => t.kind === "design").map((t) => t.topicId).filter(Boolean));
-  const designs = hld ? caseStudies.filter((c) => c.status === "ready" && !timedTopics.has(c.id)) : [];
-
+function CourseTable({ course, onOpen }: { course: PrepCourse; onOpen: Open }) {
+  const weeks: Array<number | null> = Array.from({ length: course.weeks }, (_, k) => k + 1);
+  const shown = course.items.filter((i) => COLUMNS.some((c) => c.track === i.track));
+  const rows = [...weeks, null].map((week) => ({ week, items: shown.filter((i) => i.week === week) }));
   return (
-    <div className="library-shell">
-      <div className="library-tabs" role="tablist" aria-label="Library sections">
-        {(Object.keys(LIBRARY_TABS) as Array<keyof typeof LIBRARY_TABS>).map((t) => {
-          const Icon = TAB_ICONS[t];
-          return (
-            <button key={t} role="tab" aria-selected={tab === t} className="chip-btn" data-active={tab === t} onClick={() => onTab(t)}>
-              <Icon size={12} /> {LIBRARY_TABS[t]}
-            </button>
-          );
-        })}
-      </div>
-
-      {tab === "dsa" ? (
-        <div className="library-body">
-          <p className="library-intro">Every pattern in the plan, in the order you meet it. Open a primer to read the templates and the problems that use them.</p>
-          {(() => {
-            const basics = (guides ?? []).filter((g) => g.track === "dsa" && !g.patternId);
-            if (basics.length === 0) return null;
+    <table className="course-table">
+      <colgroup>
+        <col />
+        {COLUMNS.map((c) => (
+          <col key={c.track} />
+        ))}
+      </colgroup>
+      <thead>
+        <tr>
+          <th scope="col">Week</th>
+          {COLUMNS.map((c) => (
+            <th key={c.track} scope="col">
+              {c.name}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows
+          .filter((r) => r.items.length > 0)
+          .map((r) => {
+            const now = r.week !== null && r.week === course.currentWeek;
             return (
-              <div className="library-group">
-                <h2 className="library-group-title">Foundations</h2>
-                <div className="library-grid">
-                  {basics.map((g) => (
-                    <button key={g.id} className="library-card" onClick={() => onOpenGuide(g.id)}>
-                      <span className="library-card-title">{g.title}</span>
-                      <span className="library-card-sig">{g.summary}</span>
-                      <span className="library-card-meta">{g.minutes} min · Python</span>
-                    </button>
-                  ))}
-                </div>
-                <h2 className="library-group-title">Patterns</h2>
-              </div>
-            );
-          })()}
-          <div className="library-grid">
-            {(dsa?.patterns ?? []).map((p) => {
-              const solved = p.problems.filter((x) => x.attempts).length;
-              const primer = p.primerId ?? guides?.find((g) => g.patternId === p.id)?.id ?? null;
-              return (
-                <button key={p.id} className="library-card" onClick={() => primer && onOpenGuide(primer)} disabled={!primer}>
-                  <span className="library-card-title">{p.title}</span>
-                  <span className="library-card-sig">{p.signal}</span>
-                  <span className="library-card-meta">
-                    Week {p.week} · {solved} of {p.problems.length} solved
-                    {!primer && <span className="pill-preview">Primer coming</span>}
-                  </span>
-                </button>
-              );
-            })}
-            {!dsa && <div className="library-empty">Loading patterns…</div>}
-          </div>
-        </div>
-      ) : tab === "lld" ? (
-        <div className="library-body">
-          <p className="library-intro">Object-oriented basics first, then design patterns, then full problems worked with the seven-step template.</p>
-          {(["chapter", "template", "problem"] as const).map((kind) => {
-            const list = (guides ?? []).filter((g) => g.track === "lld" && g.kind === kind);
-            if (list.length === 0) return null;
-            return (
-              <div key={kind} className="library-group">
-                <h2 className="library-group-title">{kind === "chapter" ? "Chapters" : kind === "template" ? "Template" : "Problems"}</h2>
-                <div className="library-grid">
-                  {list.map((g) => (
-                    <button key={g.id} className="library-card" onClick={() => onOpenGuide(g.id)}>
-                      <span className="library-card-title">{g.title}</span>
-                      <span className="library-card-sig">{g.summary}</span>
-                      <span className="library-card-meta">
-                        {g.minutes} min · {g.language === "java" ? "Java" : "Python"}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-          {!guides && <div className="library-empty">Loading…</div>}
-        </div>
-      ) : tab === "cs" ? (
-        <div className="library-body">
-          <p className="library-intro">Operating systems, databases and networks, as entry-level interviews and online assessments ask about them. SDE-1 plans include all three.</p>
-          <div className="library-grid">
-            {(guides ?? []).filter((g) => g.track === "cs").map((g) => (
-              <button key={g.id} className="library-card" onClick={() => onOpenGuide(g.id)}>
-                <span className="library-card-title">{g.title}</span>
-                <span className="library-card-sig">{g.summary}</span>
-                <span className="library-card-meta">{g.minutes} min</span>
-              </button>
-            ))}
-          </div>
-          {!guides && <div className="library-empty">Loading…</div>}
-        </div>
-      ) : tab === "hld" ? (
-        <div className="library-body">
-          <p className="library-intro">The HLD part of the syllabus: the basics, then the system one layer at a time, then timed designs.</p>
-          {hldGroups(hld ?? []).map((g) => (
-            <div key={g.title} className="library-group">
-              <h2 className="library-group-title">{g.title}</h2>
-              <div className="library-grid">
-                {g.tasks.map((t) => {
-                  const open = t.designId
-                    ? () => onOpenPlanDesign(t.designId!)
-                    : t.guideId
-                    ? () => onOpenGuide(t.guideId!)
-                    : t.topicId
-                    ? () => onOpenPlanTopic(t.topicId!)
-                    : null;
+              <tr key={r.week ?? "rest"} data-now={now || undefined}>
+                <th scope="row">
+                  {r.week === null ? (course.hasPlan ? "Not in your plan" : "Extra") : `Week ${r.week}`}
+                  {now && <span>This week</span>}
+                  {r.week === null && <span>For when you have time</span>}
+                </th>
+                {COLUMNS.map((c) => {
+                  const list = r.items.filter((i) => i.track === c.track).sort((a, b) => Number(a.kind === "pattern") - Number(b.kind === "pattern"));
                   return (
-                    <button key={t.id} className="library-card" onClick={() => open?.()} disabled={!open}>
-                      <span className="library-card-title">{cap(t.title.replace(/^Layer \d+: /, "").replace(/^Timed design: /, ""))}</span>
-                      <span className="library-card-meta">
-                        Week {t.week} · {t.minutes} min{t.done ? " · Done" : ""}
-                        {!open && <span className="pill-preview">Coming soon</span>}
-                      </span>
-                    </button>
+                    <td key={c.track} data-empty={list.length === 0 || undefined}>
+                      {list.length > 0 && (
+                        <>
+                          <h2>{c.name}</h2>
+                          <ul>
+                            {list.map((i) => (
+                              <li key={i.id}>
+                                <button className="course-link" onClick={() => onOpen(i)}>
+                                  <span>{i.title}</span>
+                                  <span>
+                                    {amount(i)}
+                                    {i.kind === "pattern" && <span className="visually-hidden"> problems solved</span>}
+                                  </span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+                    </td>
                   );
                 })}
-              </div>
-            </div>
-          ))}
-          {extraChapters.length > 0 && (
-            <div className="library-group">
-              <h2 className="library-group-title">Optional chapters</h2>
-              <p className="library-intro">On the HLD path but not in your plan's weeks. Read them when a design needs them.</p>
-              <div className="library-grid">
-                {extraChapters.map((c) => (
-                  <button
-                    key={c.topicId}
-                    className="library-card"
-                    onClick={() => (c.format === "guide" && c.linkId ? onOpenGuide(c.linkId) : onOpenChapter(c.topicId))}
-                  >
-                    <span className="library-card-title">{c.title.replace(/^Layer \d+ · /, "")}</span>
-                    <span className="library-card-meta">
-                      Chapter {c.number}
-                      {c.minutes ? ` · ${c.minutes} min` : ""}
-                      {c.legacy && <span className="pill-preview">Preview</span>}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <div className="library-group">
-            <h2 className="library-group-title">Book notes</h2>
-            <div className="library-grid">
-              <button className="library-card" onClick={() => onTab("ddia")}>
-                <span className="library-card-title">Designing Data-Intensive Applications, six chapter summaries</span>
-                <span className="library-card-sig">
-                  Our notes on storage, replication, partitioning, transactions and streams. Also shown at the end of the matching chapters.
-                </span>
-              </button>
-            </div>
-          </div>
-          {!hld && <div className="library-empty">Loading…</div>}
-        </div>
-      ) : tab === "designs" && !children ? (
-        <div className="library-body">
-          <p className="library-intro">The plan's timed designs: write your answer against the clock, then compare with a reference and grade it.</p>
-          <div className="library-group">
-            <h2 className="library-group-title">Timed designs</h2>
-            <div className="library-grid">
-              {(hld ?? [])
-                .filter((t) => t.kind === "design")
-                .map((t) => (
-                  <button key={t.id} className="library-card" onClick={() => t.designId && onOpenPlanDesign(t.designId)} disabled={!t.designId}>
-                    <span className="library-card-title">{cap(t.title.replace(/^Timed design: /, "").replace(/, 45 minutes?$/, ""))}</span>
-                    <span className="library-card-meta">
-                      Week {t.week} · {t.minutes} min{t.done ? " · Done" : ""}
-                      {!t.designId && <span className="pill-preview">Coming soon</span>}
-                    </span>
-                  </button>
-                ))}
-              {!hld && <div className="library-empty">Loading…</div>}
-            </div>
-          </div>
-          {designs.length > 0 && <h2 className="library-group-title">Advanced worked examples</h2>}
-          {designs.length > 0 && <p className="library-intro">Older walkthroughs of designs the plan doesn't time: larger systems for after the plan, or for a senior or staff loop.</p>}
-          <div className="library-grid">
-            {designs.map((c) => (
-              <button key={c.id} className="library-card" onClick={() => onOpenDesign(c.id)}>
-                <span className="library-card-title">{c.title.replace(/^Design (a |an )?/i, "")}</span>
-                <span className="library-card-meta">
-                  Worked example · {levelLabel(c.levelTag)} <span className="pill-preview">Preview</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : (
+              </tr>
+            );
+          })}
+      </tbody>
+    </table>
+  );
+}
+
+function LessonRow({ item, hasPlan, onOpen }: { item: CourseItem; hasPlan: boolean; onOpen: Open }) {
+  return (
+    <button className="lesson-row" onClick={() => onOpen(item)}>
+      <span>
+        <span className="lesson-name">{item.title}</span>
+        {item.summary && <span className="lesson-about">{item.summary}</span>}
+      </span>
+      <span className="lesson-fact">{item.week ? `Week ${item.week}` : hasPlan ? "Not in plan" : "Extra"}</span>
+      <span className="lesson-fact">
+        {amount(item)}
+        {item.kind === "pattern" && " solved"}
+      </span>
+    </button>
+  );
+}
+
+function Group({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+  return (
+    <section className="lesson-group">
+      <h2 className="day-h2">{title}</h2>
+      {note && <p className="day-note">{note}</p>}
+      <ul className="lesson-rows">{children}</ul>
+    </section>
+  );
+}
+
+/** Everything there is to learn: the whole course by week, or one track at a time. */
+export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, patternId, caseStudies, onOpenDesign, onOpenTopic, onNavigate, children }) => {
+  const [course, setCourse] = useState<PrepCourse | null>(null);
+  const [dsa, setDsa] = useState<PrepDsa | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [openPatterns, setOpenPatterns] = useState<string[]>(patternId ? [patternId] : []);
+  const hosted = Boolean(children);
+
+  const load = useCallback(() => {
+    setFailed(false);
+    prepApi.course().then(setCourse, () => setFailed(true));
+    if (tab === "dsa") prepApi.dsa().then(setDsa, () => setFailed(true));
+  }, [tab]);
+  useEffect(() => {
+    if (!hosted) load();
+  }, [hosted, load]);
+
+  /** The tab a hosted screen was opened from. */
+  const current: LibraryShelf = tab === "ddia" ? "hld" : tab;
+  const nav = (
+    <nav className="library-nav" aria-label="Library">
+      {(Object.keys(LIBRARY_TABS) as Array<keyof typeof LIBRARY_TABS>).map((t) => (
+        <button key={t} ref={current === t ? showTab : undefined} aria-current={current === t ? "page" : undefined} onClick={() => onTab(t)}>
+          {LIBRARY_TABS[t]}
+        </button>
+      ))}
+    </nav>
+  );
+
+  if (hosted || tab === "ddia" || tab === "playground") {
+    return (
+      <div className="library-shell library-host-shell">
+        {nav}
         <div className="library-host">{children}</div>
+      </div>
+    );
+  }
+
+  const togglePattern = (id: string) => setOpenPatterns((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+
+  const open: Open = (i) => {
+    if (i.machineId) onNavigate({ name: "machine", id: i.machineId });
+    else if (i.designId) onNavigate({ name: "design", id: i.designId });
+    else if (i.guideId) onNavigate({ name: "guide", id: i.guideId });
+    else if (i.topicId) onOpenTopic(i.topicId);
+    // A pattern with no lesson yet: its problems are what there is to open.
+    else onNavigate({ name: "library", tab: "dsa", id: i.id });
+  };
+
+  const items = byWeek(course?.items ?? []);
+  const of = (track: CourseItem["track"], kind?: CourseItem["kind"]) => items.filter((i) => i.track === track && (!kind || i.kind === kind));
+  const rows = (list: CourseItem[]) =>
+    list.map((i) => (
+      <li key={i.id}>
+        <LessonRow item={i} hasPlan={Boolean(course?.hasPlan)} onOpen={open} />
+      </li>
+    ));
+
+  const courseIntro = course
+    ? `${course.hasPlan ? `Your ${course.weeks}-week plan` : `The full ${course.weeks}-week course`}, and what each week covers. DSA patterns count the problems you have solved, and the rest show minutes.`
+    : "";
+
+  const body = () => {
+    if (!course) return null;
+    if (tab === "course") {
+      return (
+        <>
+          <CourseTable course={course} onOpen={open} />
+          <Group title={LIBRARY_TABS.cs}>{rows([...of("cs"), ...of("behavioral")])}</Group>
+        </>
+      );
+    }
+    if (tab === "dsa") {
+      return (
+        <>
+          <Group title="Foundations">
+            {of("dsa", "lesson").map((i) => (
+              <li key={i.id} className="pattern-row">
+                <LessonRow item={i} hasPlan={course.hasPlan} onOpen={open} />
+              </li>
+            ))}
+          </Group>
+          <Group title="Patterns">
+            {of("dsa", "pattern").map((i) => {
+              const shown = openPatterns.includes(i.id);
+              const problems = dsa?.patterns.find((p) => p.id === i.id)?.problems ?? [];
+              return (
+                <li key={i.id} ref={i.id === patternId ? scrollTo : undefined}>
+                  <div className="pattern-row">
+                    <LessonRow item={i} hasPlan={course.hasPlan} onOpen={canOpen(i) ? open : () => togglePattern(i.id)} />
+                    <button className="link-btn" aria-expanded={shown} aria-label={`${shown ? "Hide" : "Show"} the problems for ${i.title}`} onClick={() => togglePattern(i.id)}>
+                      {shown ? "Hide problems" : "Show problems"}
+                    </button>
+                  </div>
+                  {shown && (
+                    <ul className="work-list">
+                      {problems.map((p) => (
+                        <ProblemRow key={p.id} p={p} tags={dsa?.mistakeTags ?? []} onLogged={load} />
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+          </Group>
+        </>
+      );
+    }
+    if (tab === "lld") {
+      return (
+        <>
+          <Group title="Lessons">{rows(of("lld", "lesson"))}</Group>
+          <Group title="Problems">{rows(of("lld", "problem"))}</Group>
+        </>
+      );
+    }
+    if (tab === "hld") {
+      const lessons = of("hld");
+      // The basics come before the first layer; lessons without a layer after that draw on all of them.
+      const firstLayer = Math.min(...course.items.filter((i) => i.track === "hld" && i.layer).map((i) => course.items.indexOf(i)));
+      const loose = lessons.filter((i) => !i.layer);
+      const basics = loose.filter((i) => course.items.indexOf(i) < firstLayer || i.guideId === "hld-request-path-tour");
+      return (
+        <>
+          <Group title="Basics">{rows(basics)}</Group>
+          {Object.entries(LAYERS).map(([n, title]) => {
+            const list = lessons.filter((i) => i.layer === Number(n));
+            return list.length > 0 && <Group key={n} title={title}>{rows(list)}</Group>;
+          })}
+          <Group title="Patterns and revision">{rows(loose.filter((i) => !basics.includes(i)))}</Group>
+          <Group title="Book notes">
+            <li>
+              <button className="lesson-row" onClick={() => onTab("ddia")}>
+                <span>
+                  <span className="lesson-name">Designing Data-Intensive Applications</span>
+                  <span className="lesson-about">Our summaries of six chapters: storage, replication, partitioning, transactions and streams.</span>
+                </span>
+              </button>
+            </li>
+          </Group>
+        </>
+      );
+    }
+    if (tab === "designs") {
+      // An older example of a design that is also timed is the same design twice: list the timed one.
+      const timed = new Set(of("design").flatMap((i) => [i.topicId, i.designId]));
+      const older = caseStudies.filter((c) => c.status === "ready" && !timed.has(c.id));
+      return (
+        <>
+          <Group title="Against the clock">{rows(of("design"))}</Group>
+          {older.length > 0 && (
+            <Group title="Older worked examples" note="Larger systems to read through, for after the plan or for a senior loop. They still use the first version of our lesson page.">
+              {older.map((c) => (
+                <li key={c.id}>
+                  <button className="lesson-row" onClick={() => onOpenDesign(c.id)}>
+                    <span className="lesson-name">{c.title.replace(/^Design (a |an )?/i, "")}</span>
+                    <span className="lesson-fact">{levelLabel(c.levelTag)}</span>
+                  </button>
+                </li>
+              ))}
+            </Group>
+          )}
+        </>
+      );
+    }
+    return (
+      <>
+        <Group title="Computer science">{rows(of("cs"))}</Group>
+        <Group title="Talking about your work">{rows(of("behavioral"))}</Group>
+      </>
+    );
+  };
+
+  return (
+    <div className="learn-home plan-page library-page">
+      <header>
+        <h1 className="page-title">{tab === "course" ? "The whole course" : LIBRARY_TABS[tab]}</h1>
+        <p className="page-sub">{tab === "course" ? courseIntro : INTRO[tab]}</p>
+        {nav}
+      </header>
+      {failed && !course ? (
+        <p className="day-note library-wait" role="alert">
+          The course didn't load.{" "}
+          <button className="link-btn" onClick={load}>
+            Try again
+          </button>
+        </p>
+      ) : (
+        body() ?? <p className="day-note library-wait">Loading the course…</p>
       )}
     </div>
   );

@@ -364,6 +364,36 @@ export interface PrepDsa {
   mistakes: Array<MistakeTag & { count: number }>;
 }
 
+/** One line of the Library: a pattern, lesson, problem or timed design, with its week in the learner's plan. */
+export interface CourseItem {
+  id: string;
+  track: "dsa" | "lld" | "hld" | "design" | "cs" | "behavioral";
+  kind: "pattern" | "lesson" | "problem" | "design";
+  title: string;
+  summary: string;
+  /** Null when the learner's plan leaves it out. */
+  week: number | null;
+  /** Patterns count problems; everything else has minutes. */
+  solved?: number;
+  total?: number;
+  minutes?: number;
+  done?: boolean;
+  /** System design: how far along the request's path the lesson sits. */
+  layer?: number | null;
+  guideId?: string | null;
+  topicId?: string | null;
+  designId?: string | null;
+  machineId?: string | null;
+}
+
+export interface PrepCourse {
+  hasPlan: boolean;
+  weeks: number;
+  /** 0 before the plan starts, one past the last week after it ends, null without a plan. */
+  currentWeek: number | null;
+  items: CourseItem[];
+}
+
 export interface AttemptLogged {
   /** The problem's pattern, to show once the attempt is in. */
   patternTitle: string | null;
@@ -901,6 +931,7 @@ export const prepApi = {
   undoPlanChange: () => fetchJson<{ plan: PrepPlan }>("/api/prep/plan/undo", { method: "POST" }),
   week: (n?: number) => fetchJson<PrepWeek>(`/api/prep/week${n ? `?n=${n}` : ""}`),
   dsa: () => fetchJson<PrepDsa>("/api/prep/dsa"),
+  course: () => fetchJson<PrepCourse>("/api/prep/course"),
   tasks: (track?: PrepTrack) => fetchJson<{ tasks: PrepTask[] }>(`/api/prep/tasks${track ? `?track=${track}` : ""}`),
   logAttempt: (problemId: string, body: { minutes: number; result: PrepResult; mistake?: string | null; note?: string | null }) =>
     fetchJson<AttemptLogged>(`/api/prep/problems/${encodeURIComponent(problemId)}/attempts`, {
