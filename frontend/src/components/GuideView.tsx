@@ -315,7 +315,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
         <p className="guide-summary">
           Our brief on this reading is no longer in the app. Your notes, highlights and cards from it are still in Notes and Review.
         </p>
-        <a href={retired.url} target="_blank" rel="noreferrer">
+        <a className="link-btn" href={retired.url} target="_blank" rel="noreferrer">
           Read the original <ExternalLink size={13} aria-hidden />
         </a>
       </div>

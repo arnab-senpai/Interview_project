@@ -701,7 +701,7 @@ function WorkStep({
           </button>
           <h3>If you want more</h3>
           <p className="build-p">
-            <a href={module.next.reading.url} target="_blank" rel="noreferrer">
+            <a className="link-btn" href={module.next.reading.url} target="_blank" rel="noreferrer">
               Read a real case: {module.next.reading.title} <ExternalLink size={12} aria-hidden />
             </a>{" "}
             {module.next.reading.why}
