@@ -653,12 +653,11 @@ export function App() {
                   onTab={(all) => navigate({ name: "review", topicId: route.topicId, all })}
                   onClearTopic={() => navigate({ name: "review", all: route.all })}
                   onContinueLearning={() => navigate({ name: "practice" })}
-                >
-                  {route.all && (
+                  bank={(section) => (
                     <PracticeAndDdiaView
                       key={`${currentUser?.id ?? "guest"}:${route.topicId ?? ""}`}
+                      section={section}
                       topicFilter={route.topicId ?? null}
-                      onClearTopicFilter={() => navigate({ name: "review", all: true })}
                       patterns={patterns}
                       foundations={foundations}
                       topicMetaById={topicMeta}
@@ -666,7 +665,7 @@ export function App() {
                       onOpenTopic={openReadyTopic}
                     />
                   )}
-                </ReviewView>
+                />
               ) : null}
             </motion.main>
           </AnimatePresence>

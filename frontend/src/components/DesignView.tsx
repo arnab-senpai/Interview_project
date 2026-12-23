@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, Clock, Timer } from "lucide-react";
+import { Check, Timer } from "lucide-react";
 import {
   prepApi,
   type PrepDesign,
@@ -11,7 +11,7 @@ import {
 import { PartsPad } from "./AnswerPad";
 import { FollowUps } from "./FollowUps";
 import { clock } from "./MockParts";
-import { day } from "./PrepParts";
+import { PageHead, day } from "./PrepParts";
 import { renderMarkdown } from "../utils/markdown";
 
 interface DesignViewProps {
@@ -64,8 +64,8 @@ export const DesignView: React.FC<DesignViewProps> = ({ designId, onBack, onOpen
     void load();
   }, [load]);
 
-  if (error) return <div className="learn-home"><p className="prep-error">{error}</p></div>;
-  if (!design) return <div className="learn-home"><div className="learn-loading">Loading…</div></div>;
+  if (error) return <div className="learn-home plan-page"><p className="prep-error">{error}</p></div>;
+  if (!design) return <div className="learn-home plan-page"><div className="learn-loading">Loading…</div></div>;
 
   const start = () => {
     const draft: Draft = { startedAt: Date.now(), answers: {} };
@@ -83,18 +83,9 @@ export const DesignView: React.FC<DesignViewProps> = ({ designId, onBack, onOpen
   };
 
   return (
-    <div className="learn-home guide">
+    <div className="learn-home plan-page task-page">
       <article className="guide-article writeup">
-        <button className="link-btn guide-back" onClick={onBack}>
-          <ArrowLeft size={14} aria-hidden /> Back
-        </button>
-        <div className="learn-kicker">
-          HLD · Timed design
-          <span className="prep-dates">
-            <Clock size={12} aria-hidden /> {design.minutes} min · six parts · 12-point rubric
-          </span>
-        </div>
-        <h1 className="guide-title">{design.title}</h1>
+        <PageHead title={design.title} facts={`A timed design: ${design.minutes} minutes, six parts, then 12 points to grade yourself on.`} onBack={onBack} />
         {phase.kind === "intro" && <Intro design={design} onStart={start} onOpenPast={openPast} />}
         {phase.kind === "writing" && (
           <Writing
@@ -131,7 +122,7 @@ export const DesignView: React.FC<DesignViewProps> = ({ designId, onBack, onOpen
           />
         )}
         <footer className="guide-sources">
-          <div className="guide-sources-head">Sources · checked {design.lastVerified}</div>
+          <div className="guide-sources-head">Sources, checked {design.lastVerified}</div>
           <ul>
             {design.sources.map((s) => (
               <li key={s.title}>
@@ -155,7 +146,7 @@ function Intro({ design, onStart, onOpenPast }: { design: Loaded; onStart: () =>
   return (
     <>
       <div className="guide-body">{renderMarkdown(design.prompt)}</div>
-      <section className="writeup-rules">
+      <section className="next-up writeup-rules">
         <h2>How this works</h2>
         <ul>
           <li>The clock runs for {design.minutes} minutes once you start. It keeps counting past zero, so you see how far over you went.</li>
@@ -182,10 +173,10 @@ function Intro({ design, onStart, onOpenPast }: { design: Loaded; onStart: () =>
             {design.writeups.map((w) => (
               <li key={w.id}>
                 <button className="link-btn" onClick={() => onOpenPast(w.id)}>
-                  {w.writtenOn}
+                  {day(w.writtenOn)}
                 </button>
                 <span>{clock(w.seconds)} used</span>
-                <span>{w.score === null ? "not graded yet" : `${w.score}/12 · ${CONFIDENCE_TEXT[w.confidence!]}`}</span>
+                <span>{w.score === null ? "not graded yet" : `${w.score} of 12, ${CONFIDENCE_TEXT[w.confidence!]}`}</span>
               </li>
             ))}
           </ul>
@@ -327,7 +318,7 @@ function Review({ design, writeup, onGraded, onAgain }: {
         </section>
       ))}
       <div className="writeup-grade">
-        <span className="writeup-score">{ticks.size}/12</span>
+        <span className="writeup-score">{ticks.size} of 12</span>
         <button className="btn-primary" onClick={() => void save()} disabled={busy}>
           {busy ? "Saving…" : writeup.score === null ? "Save my score" : "Update my score"}
         </button>

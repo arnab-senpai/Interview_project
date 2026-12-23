@@ -563,6 +563,21 @@ def test_course_lists_every_lesson_once_in_the_learners_weeks(client: TestClient
     assert (row["solved"], row["total"]) == (1, len(pattern.problems))
 
 
+def test_practice_lists_use_the_weeks_of_the_learners_plan(client: TestClient) -> None:
+    h, uid = _signup(client, "practiser")
+    content = load_prep()
+    assert all(m["planWeek"] is None for m in client.get("/api/prep/mocks", headers=h).json()["mocks"])
+    prep.save_plan(uid, _this_monday(), 8, None, None)
+    sched = schedule.for_plan(prep.get_plan(uid))
+    days = {d.mock: w.week for w in reversed(sched.weeks) for d in reversed(w.days) if d.mock}
+    for path, key, tasks in (("mocks", "mocks", content.mock_tasks), ("checks", "checks", content.check_tasks),
+                             ("machine", "builds", content.machine_tasks), ("repair", "projects", content.repair_tasks)):
+        for i in client.get(f"/api/prep/{path}", headers=h).json()[key]:
+            task = tasks.get(i["id"])
+            assert i["planWeek"] == sched.item_week.get(task, days.get(task)), i["id"]
+    assert days  # the plan has at least one long mock, so the lookup above was used
+
+
 def test_lesson_names_are_short_and_keep_joined_subjects() -> None:
     assert prep.lesson_name("Layer 1: HTTP, long polling, SSE and WebSockets") == "HTTP, long polling, SSE and WebSockets"
     assert prep.lesson_name("Timed design: file sync (Dropbox)") == "File sync"

@@ -662,6 +662,8 @@ export interface MockGuide {
 
 export interface CheckRunSummary { id: string; startedOn: string; finished: boolean; seconds: number | null; confidence: PrepConfidence | null }
 export interface CheckOverview {
+  /** In the Practice lists: the week of the learner's plan that holds it, null when the plan leaves it out. */
+  planWeek?: number | null;
   id: string;
   title: string;
   summary: string;
@@ -719,6 +721,8 @@ export interface RepairRunSummary {
 }
 /** A broken project to download and repair in your own editor. */
 export interface RepairOverview {
+  /** In the Practice lists: the week of the learner's plan that holds it, null when the plan leaves it out. */
+  planWeek?: number | null;
   id: string;
   title: string;
   summary: string;
@@ -767,6 +771,8 @@ export interface MachineRunSummary {
   confidence: PrepConfidence | null;
 }
 export interface MachineOverview {
+  /** In the Practice lists: the week of the learner's plan that holds it, null when the plan leaves it out. */
+  planWeek?: number | null;
   id: string;
   title: string;
   summary: string;
@@ -823,6 +829,8 @@ export interface MockOverview {
 }
 
 export interface MockSummary {
+  /** In the Practice lists: the week of the learner's plan that holds it, null when the plan leaves it out. */
+  planWeek?: number | null;
   id: string;
   title: string;
   summary: string;

@@ -1,8 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, BookOpen, CheckCircle2, Eye, Layers, X, XCircle } from "lucide-react";
+import { CheckCircle2, XCircle } from "lucide-react";
 import { api, type ReviewItem, type ReviewRating } from "../api/client";
 import { renderMarkdown } from "../utils/markdown";
 import { renderInlineCode } from "../utils/format";
+
+/** What the full bank can show. */
+export const BANK_SECTIONS = [
+  { id: "cards", label: "All cards" },
+  { id: "checks", label: "Quick checks" },
+  { id: "reading", label: "Reading notes" },
+  { id: "patterns", label: "System patterns" },
+] as const;
+export type BankSection = (typeof BANK_SECTIONS)[number]["id"];
 
 interface ReviewViewProps {
   /** "due" shows today's queue; "all" hosts the full card bank (children). */
@@ -14,10 +23,11 @@ interface ReviewViewProps {
   onContinueLearning: () => void;
   /** Called after each answer, so the header streak and Learn stay in step. */
   onReviewed?: () => void;
-  children?: React.ReactNode;
+  /** Draws one section of the full bank. */
+  bank?: (section: BankSection) => React.ReactNode;
 }
 
-const RATINGS: Array<{ id: ReviewRating; label: string; hint: string }> = [
+export const RATINGS: Array<{ id: ReviewRating; label: string; hint: string }> = [
   { id: "again", label: "Forgot", hint: "Back tomorrow" },
   { id: "hard", label: "Hard", hint: "Back soon" },
   { id: "good", label: "Got it", hint: "Back in a few days" },
@@ -37,9 +47,10 @@ function whenNext(iso: string): string {
 }
 
 /** Review: only cards from chapters the learner finished, a few at a time. The full bank stays under "All cards". */
-export const ReviewView: React.FC<ReviewViewProps> = ({ all, topicFilter, topicTitle, onTab, onClearTopic, onContinueLearning, onReviewed, children }) => {
+export const ReviewView: React.FC<ReviewViewProps> = ({ all, topicFilter, topicTitle, onTab, onClearTopic, onContinueLearning, onReviewed, bank }) => {
   const [queue, setQueue] = useState<ReviewItem[] | null>(null);
   const [due, setDue] = useState(0);
+  const [section, setSection] = useState<BankSection>(topicFilter ? "checks" : "cards");
   const [error, setError] = useState<string | null>(null);
   const [idx, setIdx] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -154,60 +165,66 @@ export const ReviewView: React.FC<ReviewViewProps> = ({ all, topicFilter, topicT
   const right = useMemo(() => outcomes.filter((o) => o.ok).length, [outcomes]);
 
   return (
-    <div className="review-shell">
-      <div className="review-head">
-        <div>
-          <h1 className="review-title">Review</h1>
-          <p className="review-sub">A few minutes a day keeps what you learned. Cards come from chapters you have finished and from lines and questions you turned into cards.</p>
-        </div>
-        <div className="review-tabs" role="tablist" aria-label="Review sections">
-          <button role="tab" aria-selected={!all} className="chip-btn" data-active={!all} onClick={() => onTab(false)}>
-            <BookOpen size={12} /> Due now{!all && queue ? ` · ${Math.max(0, (topicFilter ? queue.length : due) - outcomes.length)}` : ""}
+    <div className="learn-home plan-page review-page">
+      <header>
+        <h1 className="page-title">Review</h1>
+        <p className="page-sub">
+          A few minutes a day keeps what you learned. Cards come from lessons you have finished, and from lines and questions you turned into cards.
+          {topicFilter && (
+            <>
+              {" "}
+              This shows only {topicTitle ?? topicFilter}.{" "}
+              <button className="link-btn" onClick={onClearTopic}>
+                Show every lesson
+              </button>
+            </>
+          )}
+        </p>
+        <nav className="library-nav" aria-label="Review">
+          <button aria-current={!all ? "page" : undefined} onClick={() => onTab(false)}>
+            Due now{!all && queue ? ` (${Math.max(0, (topicFilter ? queue.length : due) - outcomes.length)})` : ""}
           </button>
-          <button role="tab" aria-selected={all} className="chip-btn" data-active={all} onClick={() => onTab(true)}>
-            <Layers size={12} /> All cards
-          </button>
-        </div>
-      </div>
-
-      {topicFilter && (
-        <div className="review-filter">
-          <span>
-            Only <b>{topicTitle ?? topicFilter}</b>
-          </span>
-          <button className="icon-btn" onClick={onClearTopic} aria-label="Show every chapter">
-            <X size={12} /> Every chapter
-          </button>
-        </div>
-      )}
+          {BANK_SECTIONS.map((b) => (
+            <button
+              key={b.id}
+              aria-current={all && section === b.id ? "page" : undefined}
+              onClick={() => {
+                setSection(b.id);
+                if (!all) onTab(true);
+              }}
+            >
+              {b.label}
+            </button>
+          ))}
+        </nav>
+      </header>
 
       {all ? (
-        <div className="review-all">{children}</div>
+        <div className="review-bank">{bank?.(section)}</div>
       ) : error ? (
-        <div className="card review-empty" role="alert">
+        <div className="review-empty" role="alert">
           Could not load your review: {error}
         </div>
       ) : !queue ? (
         <div className="review-loading">Loading your cards…</div>
       ) : queue.length === 0 ? (
-        <div className="card review-empty">
-          <CheckCircle2 size={20} style={{ color: "var(--success)" }} aria-hidden />
-          <b>{due > 0 && topicFilter ? "Nothing due from this chapter" : due > 0 ? "Done for today" : "Nothing to review right now"}</b>
+        <div className="review-empty">
+          <h2 className="day-h2">{due > 0 && topicFilter ? "Nothing due from this lesson" : due > 0 ? "Done for today" : "Nothing to review right now"}</h2>
           <p>
             {due > 0 && topicFilter
-              ? `There ${due === 1 ? "is 1 card" : `are ${due} cards`} due from other chapters.`
+              ? `There ${due === 1 ? "is 1 card" : `are ${due} cards`} due from other lessons.`
               : due > 0
               ? "That's today's share of cards. The rest come back over the next days, a few at a time, so no day gets heavy."
-              : "When you finish a chapter, its key points come back here as a few cards over the next days. Nothing to do until then."}
+              : "When you finish a lesson, its key points come back here as a few cards over the next days. Nothing to do until then."}
           </p>
           <div className="review-empty-actions">
             {due > 0 && topicFilter ? (
               <button className="btn-primary" onClick={onClearTopic}>
-                Review every chapter <ArrowRight size={13} />
+                Review every lesson
               </button>
             ) : (
               <button className="btn-primary" onClick={onContinueLearning}>
-                Back to practice <ArrowRight size={13} />
+                Back to practice
               </button>
             )}
             <button className="btn-secondary" onClick={() => onTab(true)}>
@@ -216,38 +233,37 @@ export const ReviewView: React.FC<ReviewViewProps> = ({ all, topicFilter, topicT
           </div>
         </div>
       ) : finished ? (
-        <div className="card review-empty">
-          <CheckCircle2 size={20} style={{ color: "var(--success)" }} aria-hidden />
-          <b>Done for now</b>
+        <div className="review-empty">
+          <h2 className="day-h2">Done for now</h2>
           <p>
             {outcomes.length} card{outcomes.length === 1 ? "" : "s"}, {right} remembered.
             {lastNext ? ` The next ones come back ${whenNext(lastNext)}.` : ""}
-            {due > queue.length ? ` ${due - queue.length} more are due; they are spread over the next sessions so no day gets heavy.` : ""}
+            {due > queue.length ? ` ${due - queue.length} more are due. They are spread over the next sessions, so no day gets heavy.` : ""}
           </p>
           <div className="review-empty-actions">
             <button className="btn-primary" onClick={onContinueLearning}>
-              Back to practice <ArrowRight size={13} />
+              Back to practice
             </button>
           </div>
         </div>
       ) : item ? (
         <div className="review-session">
-          <div className="review-progress" aria-label={`Card ${idx + 1} of ${queue.length}`}>
+          <div className="review-progress">
             <span className="review-progress-text">
               Card {idx + 1} of {queue.length}
             </span>
-            <span className="review-progress-bar">
+            <span className="review-progress-bar" aria-hidden>
               <span style={{ width: `${(idx / queue.length) * 100}%` }} />
             </span>
           </div>
 
-          <div className="card review-card" ref={cardRef} tabIndex={-1} aria-live="polite">
+          <div className="next-up review-card" ref={cardRef} tabIndex={-1} aria-live="polite">
             <div className="review-card-meta">
               <span className="review-card-chapter">{item.chapterTitle}</span>
-              {item.isNew && <span className="badge">First review</span>}
-              {item.changedSinceLastSeen && <span className="badge">Updated since you saw it</span>}
+              {item.isNew && <span>First review</span>}
+              {item.changedSinceLastSeen && <span>Updated since you saw it</span>}
             </div>
-            <div className="review-prompt">{renderInlineCode(item.prompt)}</div>
+            <h2 className="review-prompt">{renderInlineCode(item.prompt)}</h2>
 
             {item.kind === "choice" && item.options ? (
               <>
@@ -270,7 +286,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({ all, topicFilter, topicT
                     <div className="review-feedback-foot">
                       <span>Back {whenNext(answer.nextDueAt)}</span>
                       <button className="btn-primary" onClick={() => setIdx((n) => n + 1)}>
-                        Next <ArrowRight size={13} />
+                        Next
                       </button>
                     </div>
                   </div>
@@ -280,7 +296,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({ all, topicFilter, topicT
               <div className="review-recall">
                 <p className="review-recall-hint">Say the answer out loud or in your head first, then check.</p>
                 <button className="btn-primary" onClick={() => setRevealed(true)}>
-                  <Eye size={13} /> Show answer
+                  Show the answer
                 </button>
               </div>
             ) : (

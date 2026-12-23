@@ -489,13 +489,20 @@ class PeerScoreIn(RoundScoreIn):
     reviewer: str = Field(min_length=1, max_length=80)
 
 
+def _with_plan_week(user_id: str, items: list[dict], task_ids: dict[str, str]) -> list[dict]:
+    """Practice items with the week the learner's own plan gives them (None when it leaves them out)."""
+    weeks = prep.practice_weeks(user_id)
+    return [{**i, "planWeek": weeks.get(task_ids.get(i["id"], ""))} for i in items]
+
+
 @router.get("/mocks")
 def list_mocks(user: dict = Depends(require_user)) -> dict:
     """Every mock in plan order, with this learner's runs, for the Practice tab."""
     content = get_prep()
-    return {"mocks": [{"id": m.id, "title": m.title, "summary": m.summary, "week": m.week,
-                       "minutes": sum(r.minutes for r in m.rounds), "runs": prep.mock_runs(user["id"], m.id)}
-                      for m in sorted(content.mocks.values(), key=lambda m: m.week)]}
+    mocks = [{"id": m.id, "title": m.title, "summary": m.summary, "week": m.week,
+              "minutes": sum(r.minutes for r in m.rounds), "runs": prep.mock_runs(user["id"], m.id)}
+             for m in sorted(content.mocks.values(), key=lambda m: m.week)]
+    return {"mocks": _with_plan_week(user["id"], mocks, content.mock_tasks)}
 
 
 @router.get("/mocks/{mock_id}")
@@ -570,7 +577,9 @@ def _check(check_id: str) -> Check:
 @router.get("/checks")
 def list_checks(user: dict = Depends(require_user)) -> dict:
     """Every baseline and checkpoint, with this learner's runs, for the Practice tab."""
-    return {"checks": [checks.overview(user["id"], c) for c in get_prep().checks.values()]}
+    content = get_prep()
+    found = [checks.overview(user["id"], c) for c in content.checks.values()]
+    return {"checks": _with_plan_week(user["id"], found, content.check_tasks)}
 
 
 @router.get("/checks/{check_id}")
@@ -651,7 +660,9 @@ class MachineFinishIn(BaseModel):
 @router.get("/machine")
 def list_machine(user: dict = Depends(require_user)) -> dict:
     """The 90-minute builds, with this learner's runs."""
-    return {"builds": [machine.overview(user["id"], b) for b in get_prep().machine.values()]}
+    content = get_prep()
+    builds = [machine.overview(user["id"], b) for b in content.machine.values()]
+    return {"builds": _with_plan_week(user["id"], builds, content.machine_tasks)}
 
 
 @router.get("/machine/{build_id}")
@@ -722,7 +733,9 @@ class RepairFinishIn(BaseModel):
 @router.get("/repair")
 def list_repair(user: dict = Depends(require_user)) -> dict:
     """The broken projects, with this learner's runs."""
-    return {"projects": [repair.overview(user["id"], p) for p in get_prep().repair.values()]}
+    content = get_prep()
+    projects = [repair.overview(user["id"], p) for p in content.repair.values()]
+    return {"projects": _with_plan_week(user["id"], projects, content.repair_tasks)}
 
 
 @router.get("/repair/{project_id}")

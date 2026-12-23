@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { ArrowLeft, ExternalLink } from "lucide-react";
 import { prepApi, type MistakeJournal, type PrepResult } from "../api/prep";
+import { PageHead, day, lowerFirst } from "./PrepParts";
 
 interface MistakesViewProps {
   onBack: () => void;
@@ -23,77 +23,58 @@ export const MistakesView: React.FC<MistakesViewProps> = ({ onBack, onOpenGuide 
     prepApi.mistakes().then(setJ, (e) => setError((e as Error).message));
   }, []);
 
-  if (error) return <div className="learn-home"><p className="prep-error">{error}</p></div>;
-  if (!j) return <div className="learn-home"><div className="learn-loading">Loading…</div></div>;
+  if (error) return <div className="learn-home plan-page"><p className="prep-error">{error}</p></div>;
+  if (!j) return <div className="learn-home plan-page"><div className="learn-loading">Loading…</div></div>;
 
   return (
-    <div className="learn-home guide">
+    <div className="learn-home plan-page task-page">
       <article className="guide-article journal">
-        <button className="link-btn guide-back" onClick={onBack}>
-          <ArrowLeft size={14} aria-hidden /> Back
-        </button>
-        <div className="learn-kicker">DSA · Mistake journal</div>
-        <h1 className="guide-title">What went wrong, and when it comes back</h1>
-        <p className="guide-summary">
-          Every attempt you logged with a hint, the solution, a miss or a mistake tag. Read the biggest group before a
-          mock: it is the habit most likely to cost you in the room.
-        </p>
+        <PageHead title="What keeps going wrong" onBack={onBack}>
+          Every attempt you logged with a hint, the solution, a miss or a mistake tag. Read the biggest group before a mock, because it is the habit most likely to
+          cost you in the room.
+        </PageHead>
         {j.total === 0 && j.drillMisses.length === 0 && (
-          <p className="guide-tip">Nothing here yet. When you log an attempt, pick its main mistake and add a one-line note.</p>
+          <p className="day-note">Nothing here yet. When you log an attempt, pick its main mistake and add a one-line note.</p>
         )}
-        {j.byPattern.length > 0 && (
-          <div className="journal-patterns">
-            {j.byPattern.map((p) => (
-              <span key={p.pattern} className="prep-chip">
-                {p.pattern} · {p.count}
-              </span>
-            ))}
-          </div>
-        )}
+        {j.byPattern.length > 0 && <p className="day-note">Most often in {j.byPattern.map((p) => `${lowerFirst(p.pattern)} (${p.count})`).join(", ")}.</p>}
         {j.groups.map((g) => (
-          <section key={g.id} className="journal-group">
-            <h2>
-              {g.label} <span className="prep-task-min">{g.count}</span>
-            </h2>
-            <ul>
+          <section key={g.id} className="lesson-group">
+            <h2 className="day-h2">{g.label}</h2>
+            <ul className="lesson-rows">
               {g.entries.map((e, n) => (
                 <li key={`${e.problem.id}-${n}`} className="journal-entry">
-                  <div className="journal-line">
-                    <a href={e.problem.url} target="_blank" rel="noreferrer">
-                      {e.problem.title} <ExternalLink size={12} aria-hidden />
+                  <div>
+                    <a className="work-title" href={e.problem.url} target="_blank" rel="noreferrer" aria-label={`Open ${e.problem.title} on LeetCode in a new tab`}>
+                      {e.problem.title}
                     </a>
-                    <span className="prep-task-min">
-                      {e.problem.patternTitle} · {e.attemptedOn} · {RESULT_TEXT[e.result]} · {e.minutes} min
-                    </span>
-                    <span className="journal-due">
-                      {e.retired ? "retired" : e.nextDueOn ? `re-solve ${e.nextDueOn}` : ""}
-                    </span>
+                    <div className="work-sub">
+                      {e.problem.patternTitle}, {RESULT_TEXT[e.result]} on {day(e.attemptedOn)} in {e.minutes} min
+                    </div>
+                    {e.note && <p className="journal-note">{e.note}</p>}
                   </div>
-                  {e.note && <p className="journal-note">{e.note}</p>}
+                  <span className="lesson-fact">{e.retired ? "Retired" : e.nextDueOn ? `Back on ${day(e.nextDueOn)}` : ""}</span>
                 </li>
               ))}
             </ul>
           </section>
         ))}
         {j.drillMisses.length > 0 && (
-          <section className="journal-group">
-            <h2>
-              Patterns you mistook in drills <span className="prep-task-min">{j.drillMisses.length}</span>
-            </h2>
-            <ul>
+          <section className="lesson-group">
+            <h2 className="day-h2">Patterns you mistook in drills</h2>
+            <ul className="lesson-rows">
               {j.drillMisses.map((m, n) => (
                 <li key={`${m.itemId}-${n}`} className="journal-entry">
-                  <div className="journal-line">
-                    <span>{m.prompt}</span>
+                  <div>
+                    <div className="work-title">{m.prompt}</div>
+                    <p className="journal-note">
+                      You picked {m.chose}. It is {m.pattern}. {m.why}
+                    </p>
                   </div>
-                  <p className="journal-note">
-                    You picked {m.chose}; it is {m.pattern}. {m.why}{" "}
-                    {m.primerId && (
-                      <button className="link-btn" onClick={() => onOpenGuide(m.primerId!)}>
-                        Read the lesson
-                      </button>
-                    )}
-                  </p>
+                  {m.primerId && (
+                    <button className="link-btn" onClick={() => onOpenGuide(m.primerId!)}>
+                      Read the lesson
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

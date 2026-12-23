@@ -36,7 +36,7 @@ export function RoundBrief({ r }: { r: MockRound }) {
       )}
       {r.problem && (
         <a className="mock-problem" href={r.problem.url} target="_blank" rel="noreferrer">
-          {r.problem.title} <span className="prep-task-min">· {r.problem.patternTitle ? `${r.problem.patternTitle} · ` : ""}medium</span> <ExternalLink size={13} aria-hidden />
+          {r.problem.title} <span className="prep-task-min">{r.problem.patternTitle ? `${r.problem.patternTitle}, ` : ""}medium</span> <ExternalLink size={13} aria-hidden />
         </a>
       )}
     </>
@@ -130,7 +130,7 @@ export function RubricScorer({ r, initial, saveLabel, onSave }: {
                   setState("idle");
                 }}
               >
-                {l.v} · {l.label}
+                {l.v}. {l.label}
               </button>
             ))}
           </div>

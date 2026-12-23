@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check } from "lucide-react";
 import { prepApi, type StoryBank } from "../api/prep";
 import { SaveNote, useAutosave } from "./AnswerPad";
+import { PageHead } from "./PrepParts";
 
 const COMPANY = { amazon: "Amazon", atlassian: "Atlassian" } as const;
 
@@ -21,7 +21,7 @@ export const StoriesView: React.FC<{ onBack: () => void; onOpenGuide: (id: strin
     );
   }, []);
 
-  if (!bank) return <div className="learn-home">{error ? <p className="prep-error">{error}</p> : <div className="learn-loading">Loading…</div>}</div>;
+  if (!bank) return <div className="learn-home plan-page">{error ? <p className="prep-error">{error}</p> : <div className="learn-loading">Loading…</div>}</div>;
 
   const story = bank.stories.find((s) => s.id === open)!;
   const written = (id: string, answers: Record<string, string>) => {
@@ -34,34 +34,27 @@ export const StoriesView: React.FC<{ onBack: () => void; onOpenGuide: (id: strin
   };
 
   return (
-    <div className="learn-home guide">
+    <div className="learn-home plan-page task-page">
       <article className="guide-article mock stories">
-        <button className="link-btn guide-back" onClick={onBack}>
-          <ArrowLeft size={14} aria-hidden /> Back
-        </button>
-        <div className="learn-kicker">
-          Behavioural rounds
-          <span className="prep-dates">
-            {bank.ready} of {bank.target} stories ready
-          </span>
-        </div>
-        <h1 className="guide-title">Your story bank</h1>
-        <p className="guide-summary">
+        <PageHead title="Your story bank" facts={`${bank.ready} of ${bank.target} stories ready.`} onBack={onBack}>
           Six good stories answer most questions about how you work. Write each one in short notes, not sentences to learn by heart, then say it out loud in two
           minutes. New to this?{" "}
           <button className="link-btn" onClick={() => onOpenGuide("behavioral-stories")}>
             Read the lesson first
           </button>
           .
-        </p>
-        <div className="check-tabs" role="tablist" aria-label="Stories">
+        </PageHead>
+        <div className="story-split">
+        <div className="check-tabs story-list" role="tablist" aria-label="Stories">
           {bank.stories.map((s) => (
-            <button key={s.id} role="tab" aria-selected={s.id === open} className="prep-chip" data-on={s.id === open} onClick={() => setOpen(s.id)}>
-              {s.ready && <Check size={12} aria-label="Ready" />} {s.title}
+            <button key={s.id} role="tab" aria-selected={s.id === open} onClick={() => setOpen(s.id)}>
+              {s.title}
+              <small>{s.ready ? "Ready" : s.started ? "Started" : ""}</small>
             </button>
           ))}
         </div>
         <StoryForm key={story.id} story={story} prompts={bank.prompts} onChange={(a) => written(story.id, a)} />
+        </div>
         {bank.ready >= bank.target && (
           <p className="guide-tip">
             You have {bank.ready} stories ready. Try them on a person:{" "}
