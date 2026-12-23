@@ -79,7 +79,7 @@ export function StoryScene({ spec }: { spec: StorySpec }) {
                 {a.sub && <span>{a.sub}</span>}
               </div>
               {moves && (
-                <div className="ss-tray" data-quiet={a.kind === "phone" && !orders.length} aria-label={`${a.name} has: ${wiped || !orders.length ? "nothing" : orders.join(", ")}`}>
+                <div role="group" className="ss-tray" data-quiet={a.kind === "phone" && !orders.length} aria-label={`${a.name} has: ${wiped || !orders.length ? "nothing" : orders.join(", ")}`}>
                   <AnimatePresence initial={false} mode="popLayout">
                     {orders.map((o) => (
                       <motion.span

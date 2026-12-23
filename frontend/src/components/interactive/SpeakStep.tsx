@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Mic, Square } from "lucide-react";
+import { Square } from "lucide-react";
 import { SideBySide, type Side } from "../build/LessonParts";
 import { SampleAnswer } from "./CodeStep";
 import type { StepProps } from "./InteractiveLesson";
@@ -31,9 +31,7 @@ export function SpeakStep({ lesson, scenes, step, data, done, save, finale }: St
       right={
         <>
           <section className="build-card il-question">
-            <span className="build-kicker">
-              <Mic size={13} aria-hidden /> The interviewer asks
-            </span>
+            <h3>The interviewer asks</h3>
             <p>{s.question}</p>
             <div className="il-toy-buttons">
               {running ? (

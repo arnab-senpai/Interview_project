@@ -446,11 +446,7 @@ export function App() {
               <button className="top-tool is-account hide-narrow" onClick={openAccount} title={currentUser?.isGuest ? "Save your progress to an account" : "Account"}>
                 <span>{accountLabel}</span>
               </button>
-            ) : (
-              <button className="top-tool" onClick={() => openAuth("login")}>
-                Sign in
-              </button>
-            )}
+            ) : null}
           </div>
         </header>
 
@@ -462,7 +458,6 @@ export function App() {
 
         {!signedIn ? (
           <LandingView
-            onOpenAuth={openAuth}
             onAuthenticated={(session) => {
               navigate({ name: "today" }, { replace: true });
               handleAuthenticatedSession(session);
@@ -584,34 +579,36 @@ export function App() {
                       onOpenTopic={openReadyTopic}
                     />
                   ) : route.tab === "playground" ? (
-                    <ExplorerWorkspace
-                      lessonsIndex={overview!.lessons}
-                      selectedLayer={selectedLayer}
-                      activeLessonId={activeLessonId}
-                      activeLesson={activeLesson}
-                      linkedModule={modules.find((m) => m.linkedLessonIds.includes(activeLessonId)) ?? null}
-                      loadingLesson={loadingLesson}
-                      progressByTopic={overview!.progressByTopic}
-                      theme={theme}
-                      showLeftPane={showLeftPane && !diagramOnly}
-                      showRightPane={!diagramOnly}
-                      showBottomPane={!diagramOnly}
-                      onToggleLeftPane={() => {
-                        setDiagramOnly(false);
-                        setShowLeftPane((p) => !p);
-                      }}
-                      onSelectLayer={handleLayerSelect}
-                      onSelectLesson={setActiveLessonId}
-                      onUpdateProgress={handleUpdateProgress}
-                      onNoteSaved={refreshSummary}
-                      onJumpToPractice={(topicId) => navigate({ name: "review", topicId })}
-                    />
+                    <>
+                      <h1 className="visually-hidden">Playground</h1>
+                      <ExplorerWorkspace
+                        lessonsIndex={overview!.lessons}
+                        selectedLayer={selectedLayer}
+                        activeLessonId={activeLessonId}
+                        activeLesson={activeLesson}
+                        linkedModule={modules.find((m) => m.linkedLessonIds.includes(activeLessonId)) ?? null}
+                        loadingLesson={loadingLesson}
+                        progressByTopic={overview!.progressByTopic}
+                        theme={theme}
+                        showLeftPane={showLeftPane && !diagramOnly}
+                        showRightPane={!diagramOnly}
+                        showBottomPane={!diagramOnly}
+                        onToggleLeftPane={() => {
+                          setDiagramOnly(false);
+                          setShowLeftPane((p) => !p);
+                        }}
+                        onSelectLayer={handleLayerSelect}
+                        onSelectLesson={setActiveLessonId}
+                        onUpdateProgress={handleUpdateProgress}
+                        onNoteSaved={refreshSummary}
+                        onJumpToPractice={(topicId) => navigate({ name: "review", topicId })}
+                      />
+                    </>
                   ) : route.tab === "designs" && route.id ? (
                     <CaseStudiesView
                       key={currentUser?.id ?? "guest"}
-                      caseStudiesIndex={overview!.caseStudies}
                       activeCaseId={activeCaseId}
-                      onSelectCaseId={setActiveCaseId}
+                      onBack={() => goLibrary("designs")}
                       onLoadPresetInEstimator={handleLoadCasePreset}
                       progressByTopic={overview!.progressByTopic}
                       theme={theme}
@@ -725,7 +722,6 @@ export function App() {
 
         <AuthPortalModal
           open={authModalOpen}
-          canDismiss
           initialMode={authMode}
           onClose={() => setAuthModalOpen(false)}
           onAuthenticated={handleAuthenticatedSession}

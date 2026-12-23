@@ -116,7 +116,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
   const [cacheHitRate, setCacheHitRate] = useState<number>(0.9);
 
   const [internalLeftOpen, setInternalLeftOpen] = useState<boolean>(false);
-  const [rightCardCollapsed, setRightCardCollapsed] = useState<boolean>(false);
+  const [rightCardCollapsed, setRightCardCollapsed] = useState<boolean>(() => window.innerWidth <= 760);
   const [traceDrawerOpen, setTraceDrawerOpen] = useState<boolean>(false);
   const [chaosMenuOpen, setChaosMenuOpen] = useState<boolean>(false);
   const [telemetryOpen, setTelemetryOpen] = useState<boolean>(false);
@@ -789,7 +789,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                     Illustrative: you set the ingress and the cache hit rate. Caches and CDNs pass on only their misses.
                   </div>
                   <label className="mono" style={{ fontSize: 9.5, color: "var(--ink-muted)", display: "block" }}>
-                    CACHE / CDN HIT RATE · {Math.round(cacheHitRate * 100)}%
+                    Cache or CDN hit rate, {Math.round(cacheHitRate * 100)}%
                   </label>
                   <input
                     type="range"
@@ -1185,8 +1185,8 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                   : playbackState === "completed"
                     ? "SIMULATION COMPLETE"
                     : playbackState !== "idle" && currentStep
-                      ? `ACTIVE HOP #${activeStepIdx + 1} · ${truncateText(currentStep.phaseTitle, 20)}`
-                      : `${levelLabel(activeLesson.difficulty)} · OVERVIEW`}
+                      ? `Step ${activeStepIdx + 1}: ${truncateText(currentStep.phaseTitle, 20)}`
+                      : `${levelLabel(activeLesson.difficulty)}, overview`}
               </span>
               <button
                 onClick={() => setRightCardCollapsed(true)}
@@ -1210,7 +1210,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                   >
                     <ChevronLeft size={12} /> Back to Overview
                   </button>
-                  <h3 className="mono" style={{ margin: 0, fontSize: 16 }}>{selectedNode.label}</h3>
+                  <h2 className="mono" style={{ margin: 0, fontSize: 16 }}>{selectedNode.label}</h2>
                   <div className="mono" style={{ fontSize: 10.5, color: "var(--ink-muted)", marginTop: 2 }}>
                     {selectedNode.sublabel}
                   </div>
@@ -1273,7 +1273,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
               ) : playbackState === "completed" ? (
                 <div>
                   <div className="badge badge-success" style={{ marginBottom: 8 }}>FLOW COMPLETE</div>
-                  <h3 className="mono" style={{ margin: 0, fontSize: 16 }}>{activeLesson.title}</h3>
+                  <h2 className="mono" style={{ margin: 0, fontSize: 16 }}>{activeLesson.title}</h2>
                   <p style={{ fontSize: 12.5, color: "var(--ink-secondary)", lineHeight: 1.55, marginTop: 8 }}>
                     {activeChaos ? activeChaos.mitigationSummary : activeLesson.keyTakeaways[0]}
                   </p>
@@ -1314,7 +1314,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                         padding: "4px 0",
                       }}
                     >
-                      Open Deep Dive →
+                      Read more
                     </button>
                   </div>
                 </div>
@@ -1382,12 +1382,12 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                       padding: 0,
                     }}
                   >
-                    Open Deep Dive →
+                    Read more
                   </button>
                 </div>
               ) : (
                 <div>
-                  <h3 className="mono" style={{ margin: 0, fontSize: 17 }}>{activeLesson.title}</h3>
+                  <h2 className="mono" style={{ margin: 0, fontSize: 17 }}>{activeLesson.title}</h2>
                   <div style={{ fontSize: 12, color: "var(--ink-muted)", marginTop: 3 }}>{activeLesson.subtitle}</div>
                   <p style={{ fontSize: 12.5, lineHeight: 1.58, color: "var(--ink-secondary)", marginTop: 10 }}>
                     {renderInlineCode(activeLesson.overview)}
@@ -1439,7 +1439,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                         padding: 0,
                       }}
                     >
-                      <BookOpen size={13} /> Open Deep Dive →
+                      <BookOpen size={13} /> Read more
                     </button>
                     {standaloneMode && (
                       <button

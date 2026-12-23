@@ -240,7 +240,7 @@ layers:
   cheatSheet:
     level: Junior
     minutes: 5
-    goal: Reference tables that used to live in the Capacity Lab.
+    goal: Reference tables to come back to.
     blocks:
       - id: ref-latency
         type: structuredTable

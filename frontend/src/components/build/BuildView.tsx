@@ -1,5 +1,4 @@
 import { Suspense, lazy, useEffect, useState } from "react";
-import { ArrowRight, CircleCheck } from "lucide-react";
 import { buildApi, type BuildCourse, type StepId } from "../../api/build";
 
 // The editor and Python judge come with a module, not with the course map.
@@ -16,7 +15,7 @@ interface Props {
 export function BuildView({ moduleId, step, onOpen, onOpenGuide }: Props) {
   if (moduleId) {
     return (
-      <Suspense fallback={<div className="library-body library-empty">Loading…</div>}>
+      <Suspense fallback={<div className="learn-home plan-page learn-loading">Loading…</div>}>
         <ModuleView key={moduleId} moduleId={moduleId} step={step} onStep={(s) => onOpen(moduleId, s)} onBack={() => onOpen()} onOpenGuide={onOpenGuide} />
       </Suspense>
     );
@@ -30,8 +29,8 @@ function CourseMap({ onOpen }: Pick<Props, "onOpen">) {
   useEffect(() => {
     buildApi.course().then(setCourse, (e) => setError(String(e?.message ?? e)));
   }, []);
-  if (error) return <div className="library-body library-empty">Couldn't load the course: {error}</div>;
-  if (!course) return <div className="library-body library-empty">Loading…</div>;
+  if (error) return <div className="learn-home plan-page learn-loading">Couldn't load the course: {error}</div>;
+  if (!course) return <div className="learn-home plan-page learn-loading">Loading…</div>;
   const all = course.parts.flatMap((p) => p.modules);
   // The one thing to do now: the first open module that isn't finished, else the first open one.
   const open = all.filter((m) => m.open);
@@ -39,73 +38,73 @@ function CourseMap({ onOpen }: Pick<Props, "onOpen">) {
   const nextStep: StepId | undefined = now?.steps?.find((s) => !now.done?.includes(s));
   const total = now?.steps?.length ?? 0;
   const done = now?.done?.length ?? 0;
+  const finishedNow = done === total && total > 0;
   let number = 0;
   return (
-    <div className="library-body build-map">
-      <h1 className="build-title">{course.title}</h1>
-      <p className="build-lede">{course.summary}</p>
+    <div className="learn-home plan-page build-map">
+      <header>
+        <h1 className="page-title">{course.title}</h1>
+        <p className="page-sub">{course.summary}</p>
+      </header>
       {now && (
-        <section className="build-now">
-          <div>
-            <span className="build-kicker">{done === total && total ? "Finished" : now.started ? "Continue here" : "Start here"}</span>
-            <h2>
-              Module {all.indexOf(now) + 1}: {now.title}
-            </h2>
-            <p>
-              <strong>The ticket:</strong> {now.ticket}.
-            </p>
-            <p>
-              <strong>At the end:</strong> {now.outcome}
-            </p>
-            <p className="build-meta">
-              About {Math.round((now.minutes ?? 60) / 30) / 2} hours, in {total} steps. You write Python in the browser, and your work is saved as you go.
-            </p>
-          </div>
-          <div className="build-now-side">
-            <button className="btn-primary" onClick={() => onOpen(now.id, nextStep ?? now.steps?.[0])}>
-              {done === total && total ? "Look back at your work" : now.started ? "Continue" : "Open the ticket"} <ArrowRight size={15} aria-hidden />
-            </button>
+        <section className="next-up">
+          <p className="next-up-line">
+            <span>
+              Module {all.indexOf(now) + 1}, about {Math.round((now.minutes ?? 60) / 30) / 2} hours in {total} steps
+            </span>
             {now.started && (
-              <span className="build-meta">
-                {done} of {total} steps done
+              <span>
+                {done} of {total} done
               </span>
             )}
+          </p>
+          <h2>{now.title}</h2>
+          <p>
+            {now.ticket}. {now.outcome}
+          </p>
+          <div className="next-up-actions">
+            <button className="btn-primary" onClick={() => onOpen(now.id, nextStep ?? now.steps?.[0])}>
+              {finishedNow ? "Look back at your work" : now.started ? "Continue" : "Open the ticket"}
+            </button>
           </div>
         </section>
       )}
-      <h2 className="build-sub">The whole course</h2>
-      <p className="build-meta">
-        {open.length === all.length ? "Take the modules in order. Each one builds on the ones before." : `The first ${open.length === 1 ? "module is" : `${open.length} modules are`} open. The others are being written, in this order.`}
-      </p>
-      <ol className="build-parts">
-        {course.parts.map((p, i) => (
-          <li key={p.title}>
-            <h3>
-              Part {i + 1}: {p.title}
-            </h3>
-            <ol>
-              {p.modules.map((m) => {
-                number += 1;
-                const finished = m.open && (m.done?.length ?? 0) === (m.steps?.length ?? -1);
-                const body = (
-                  <>
-                    <span className="build-n">{finished ? <CircleCheck size={15} aria-label="finished" /> : number}</span>
-                    <span>
-                      <strong>{m.title}</strong>
-                      <span className="build-ticket">{m.ticket}</span>
+      {open.length < all.length && <p className="day-note">The first {open.length} modules are open. The others are being written, in this order.</p>}
+      {course.parts.map((p) => (
+        <section key={p.title} className="lesson-group">
+          <h2 className="day-h2">{p.title}</h2>
+          <ul className="lesson-rows">
+            {p.modules.map((m) => {
+              number += 1;
+              const steps = m.steps?.length ?? 0;
+              const made = m.done?.length ?? 0;
+              const row = (
+                <>
+                  <span>
+                    <span className="lesson-name">
+                      {number}. {m.title}
                     </span>
-                  </>
-                );
-                return (
-                  <li key={m.id} data-open={m.open}>
-                    {m.open ? <button onClick={() => onOpen(m.id)}>{body}</button> : <div>{body}</div>}
-                  </li>
-                );
-              })}
-            </ol>
-          </li>
-        ))}
-      </ol>
+                    <small>{m.ticket}</small>
+                  </span>
+                  <span className="lesson-fact">{m.minutes ? `${Math.round(m.minutes / 30) / 2} h` : ""}</span>
+                  <span className="lesson-fact">{!m.open ? "Not open yet" : steps && made === steps ? "Finished" : made ? `${made} of ${steps}` : ""}</span>
+                </>
+              );
+              return (
+                <li key={m.id}>
+                  {m.open ? (
+                    <button className="lesson-row" onClick={() => onOpen(m.id)}>
+                      {row}
+                    </button>
+                  ) : (
+                    <div className="lesson-row">{row}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

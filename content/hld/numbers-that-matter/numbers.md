@@ -8,4 +8,4 @@ The chain is short:
 4. storage = writes a day × bytes per write × 365 × years kept × copies
 5. cache memory = distinct items read in a day × hot fraction × bytes per item
 
-The presets above the figures are the old Capacity Lab examples. Pick one and the whole chapter recomputes.
+The buttons beside the figures load the numbers of a known system, such as a news feed. Pick one and every figure recomputes.

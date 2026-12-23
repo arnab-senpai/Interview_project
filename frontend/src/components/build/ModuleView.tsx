@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, CircleCheck, CircleX, Copy, ExternalLink, LoaderCircle, Play, RotateCcw, ShieldAlert, Ticket, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, CircleCheck, CircleX, Copy, ExternalLink, LoaderCircle, Play, RotateCcw, ShieldAlert, Zap } from "lucide-react";
 import { toast } from "sonner";
 import {
   buildApi,
@@ -146,7 +146,7 @@ export default function ModuleView({
 
   if (error) {
     return (
-      <div className="library-body library-empty">
+      <div className="learn-home plan-page learn-loading">
         Couldn't load this module: {error}{" "}
         <button className="link-btn" onClick={onBack}>
           Back to the course
@@ -154,7 +154,7 @@ export default function ModuleView({
       </div>
     );
   }
-  if (!module) return <div className="library-body library-empty">Loading…</div>;
+  if (!module) return <div className="learn-home plan-page learn-loading">Loading…</div>;
 
   const firstOpen = module.steps.find((s) => !progress[s]?.doneAt);
   const step: StepId = module.steps.find((s) => s === wanted) ?? firstOpen ?? "ticket";
@@ -242,10 +242,8 @@ function TicketStep({ module, data, done, save, onNext }: StepProps) {
   const t = module.ticket;
   return (
     <div className="build-read">
-      <article className="build-card build-mail">
-        <span className="build-kicker">
-          <Ticket size={13} aria-hidden /> Ticket · {t.from}
-        </span>
+      <article className="next-up build-mail">
+        <p>Ticket: {t.from}</p>
         <h2>{t.title}</h2>
         <div className="build-prose">{md(t.body)}</div>
       </article>
@@ -304,9 +302,6 @@ function LearnStep({ module, data, done, save, onNext }: StepProps) {
       }
       left={
         <>
-      <span className="build-kicker">
-        <BookOpen size={13} aria-hidden /> Lesson
-      </span>
       <h2>{l.title}</h2>
       <p className="build-goal">{l.goal}</p>
       <Lesson module={module} text={l.body} />
@@ -436,7 +431,6 @@ function SprintStep({ module, progress, data, done, save, onNext, sprint }: Step
   const shared = useMemo(() => ({ tasks: sprint.tasks, state, onBuild: () => setView("work") }), [sprint, state]);
   const left = (
     <>
-      <span className="build-kicker">Sprint {sprint.id.slice(-1)} of 3</span>
       <h2>{sprint.title}</h2>
       <p className="build-goal">{sprint.goal}</p>
       <Tasks.Provider value={shared}>
@@ -551,7 +545,6 @@ function DecideStep({ module, progress, data, done, save, onNext }: StepProps) {
   const complete = filled(d.fields, text);
   return (
     <div className="build-read">
-      <span className="build-kicker">Decide</span>
       <h2>Write down the decision</h2>
       <div className="build-prose">{md(d.intro)}</div>
       {!mine && <p className="build-warn">You haven't finished sprint 3 yet, so these numbers come from our example answer.</p>}
@@ -635,7 +628,6 @@ function WorkStep({
     );
   return (
     <div className="build-read">
-      <span className="build-kicker">At your job</span>
       <h2>Three questions about a real system</h2>
       <div className="build-prose">{md(w.intro)}</div>
       <p className="build-warn">
@@ -682,10 +674,7 @@ function WorkStep({
         </section>
       )}
       {allDone && (
-        <section className="build-card build-finish" ref={finish}>
-          <span className="build-kicker">
-            <CircleCheck size={14} aria-hidden /> Module finished
-          </span>
+        <section className="next-up build-finish" ref={finish}>
           <h2>You closed the ticket</h2>
           <p className="build-p">You can now:</p>
           <ul className="build-list">
