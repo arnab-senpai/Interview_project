@@ -13,6 +13,8 @@ export interface NoteRequest {
   nonce: number;
   quote?: string;
   anchor?: string;
+  /** Open this note instead of starting one. */
+  open?: string;
 }
 
 interface Props {
@@ -134,18 +136,23 @@ export const SourceNotes: React.FC<Props> = ({ kind, sourceId, sourceTitle, sect
     [finish, autosave],
   );
 
+  const open = useCallback(
+    async (n: StudyNote) => {
+      await finish();
+      setEditing({ key: n.topicId, quote: n.quote, anchor: n.anchor, contentMd: n.contentMd, doc: n.topicId });
+    },
+    [finish],
+  );
+
   const lastNonce = useRef<number | null>(null);
   useEffect(() => {
     if (!request || request.nonce === lastNonce.current || notes === null) return;
     lastNonce.current = request.nonce;
-    void start(request.quote, request.anchor);
+    const asked = request.open ? notes.find((n) => n.topicId === request.open) : undefined;
+    if (asked) void open(asked);
+    else void start(request.quote, request.anchor);
     onRequestHandled?.();
-  }, [request, notes, start, onRequestHandled]);
-
-  const open = async (n: StudyNote) => {
-    await finish();
-    setEditing({ key: n.topicId, quote: n.quote, anchor: n.anchor, contentMd: n.contentMd, doc: n.topicId });
-  };
+  }, [request, notes, start, open, onRequestHandled]);
 
   const remove = async (n: StudyNote) => {
     const cur = editingRef.current;

@@ -208,8 +208,24 @@
 .il-score { margin: 8px 0 12px; font-weight: 600; }
 .il-sample h3 { margin-top: 0; }
 
+.il-steps-btn { display: none; }
 @media (max-width: 1100px) {
-  .il-shell .build-rail .il-skip { margin: 8px 4px 0; }
+  /* The Lesson / Your code switch sits along the bottom edge, in reach of a thumb. */
+  .il-shell .build-split { grid-template-rows: minmax(0, 1fr) auto; }
+  .il-shell .build-switch { order: 2; gap: 0; margin: 0; padding: 0 0 env(safe-area-inset-bottom); border-top: 1px solid var(--border); border-radius: 0; background: var(--bg-canvas); }
+  .il-shell .build-switch button { min-height: 52px; margin-top: -1px; border-top: 2px solid transparent; border-radius: 0; font-size: var(--text-md); font-weight: 400; }
+  .il-shell .build-switch button[aria-pressed="true"] { border-top-color: var(--accent); background: none; box-shadow: none; font-weight: 600; }
+}
+@media (max-width: 760px) {
+  .il-shell .build-rail { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; max-height: 70dvh; padding: 0 16px; background: var(--bg-canvas); }
+  .il-shell .build-back { min-height: 44px; }
+  .il-steps-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink-primary); font: 400 var(--text-md)/1 var(--font-sans); cursor: pointer; }
+  .il-steps-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .il-steps { display: none; width: 100%; padding-bottom: 16px; }
+  .il-steps[data-open="true"] { display: block; }
+  .il-shell .build-rail ol { display: grid; }
+  .il-shell .build-rail li button { min-height: 44px; white-space: normal; }
+  .il-shell .build-rail li button > span:last-child { position: static !important; width: auto !important; height: auto !important; overflow: visible !important; clip-path: none !important; }
 }
 @media (max-width: 720px) {
   .il-replay { padding: 12px; }

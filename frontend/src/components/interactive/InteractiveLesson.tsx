@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, BookOpen, CircleCheck } from "lucide-react";
+import { ArrowLeft, ChevronDown, CircleCheck } from "lucide-react";
 import { interactiveApi, type InteractiveLessonData, type LessonProgress, type LessonStep, type LessonStepData } from "../../api/interactive";
 import type { SceneSpec } from "../../api/prep";
 import { BucketStep } from "./BucketStep";
@@ -33,6 +33,8 @@ export default function InteractiveLesson({ guideId, title, onBack, onText, fina
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unsaved, setUnsaved] = useState(false);
+  // On phones the list of steps stays folded behind one line.
+  const [stepsOpen, setStepsOpen] = useState(false);
   const timers = useRef<Record<string, number>>({});
   const pending = useRef<Record<string, { data: LessonStepData; done: boolean }>>({});
 
@@ -76,7 +78,7 @@ export default function InteractiveLesson({ guideId, title, onBack, onText, fina
   const text = (
     <div className="il-layers">
       <button className="link-btn" onClick={() => onText("learn")}>
-        <BookOpen size={13} aria-hidden /> Read it as text
+        Read it as text
       </button>
       <button className="link-btn" onClick={() => onText("notes")}>
         Interview notes
@@ -105,12 +107,20 @@ export default function InteractiveLesson({ guideId, title, onBack, onText, fina
     else timers.current[step] = window.setTimeout(() => send(step), 800);
   };
   const View = VIEW[now.kind];
+  const goTo = (id: string) => {
+    setStep(id);
+    setStepsOpen(false);
+  };
   return (
     <div className="build-shell il-shell">
       <nav className="build-rail" aria-label="Steps in this lesson">
         <button className="link-btn build-back" onClick={onBack}>
           <ArrowLeft size={13} aria-hidden /> Back
         </button>
+        <button className="il-steps-btn" aria-expanded={stepsOpen} aria-controls="il-steps" onClick={() => setStepsOpen(!stepsOpen)}>
+          Step {index + 1} of {lesson.steps.length} <ChevronDown size={16} aria-hidden />
+        </button>
+        <div className="il-steps" id="il-steps" data-open={stepsOpen}>
         <h1>{title}</h1>
         <div className="build-progress" role="progressbar" aria-valuemin={0} aria-valuemax={lesson.steps.length} aria-valuenow={doneCount} aria-label="Steps done">
           <span style={{ width: `${(doneCount / lesson.steps.length) * 100}%` }} />
@@ -118,7 +128,7 @@ export default function InteractiveLesson({ guideId, title, onBack, onText, fina
         <ol>
           {lesson.steps.map((s, i) => (
             <li key={s.id}>
-              <button aria-current={s.id === step ? "step" : undefined} onClick={() => setStep(s.id)} data-done={!!progress[s.id]?.doneAt}>
+              <button aria-current={s.id === step ? "step" : undefined} onClick={() => goTo(s.id)} data-done={!!progress[s.id]?.doneAt}>
                 <span className="build-n">{progress[s.id]?.doneAt ? <CircleCheck size={15} aria-label="done" /> : i + 1}</span>
                 <span>{s.title}</span>
               </button>
@@ -128,12 +138,13 @@ export default function InteractiveLesson({ guideId, title, onBack, onText, fina
         {doneCount === 0 && index === 0 && (
           <p className="il-skip">
             {lesson.skip}{" "}
-            <button className="link-btn" onClick={() => setStep(last.id)}>
+            <button className="link-btn" onClick={() => goTo(last.id)}>
               Go there
             </button>
           </p>
         )}
         {text}
+        </div>
         {unsaved && <p className="build-unsaved">Not saved yet. Your next change tries again.</p>}
       </nav>
       <div className="build-pane" key={step}>

@@ -386,7 +386,7 @@ export function App() {
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
-      <div className="app-shell">
+      <div className="app-shell" data-reading={signedIn && route.name === "guide" ? true : undefined}>
         <header className="top-bar">
           <button className="brand" onClick={() => navigate({ name: "today" })} aria-label="SystemCraft, back to today">
             SystemCraft

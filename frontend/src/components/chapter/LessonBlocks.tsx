@@ -1,5 +1,4 @@
 import React, { Suspense, lazy, useEffect, useState } from "react";
-import { Lightbulb, MessageCircleQuestion, PencilLine } from "lucide-react";
 import { renderInline, renderMarkdown, type LessonBlock, type MarkdownOptions } from "../../utils/markdown";
 import { useExercise } from "../exercise/ExerciseContext";
 
@@ -40,14 +39,12 @@ function ThinkFirst({ block, guideId, code }: { block: LessonBlock; guideId: str
   };
   return (
     <aside className="lesson-block lesson-think" aria-label="Think first">
-      <div className="lesson-block-head">
-        <Lightbulb size={15} aria-hidden /> Think first
-      </div>
+      <h4>Think first</h4>
       <div className="lesson-block-body">{renderMarkdown(block.body, { code })}</div>
       <textarea
         className="lesson-think-input"
-        rows={2}
-        placeholder="Write your answer before you read on. It stays in this browser."
+        rows={3}
+        placeholder="Write your answer first. It stays in this browser."
         value={text}
         onChange={(e) => save(e.target.value)}
         aria-label="Your answer"
@@ -70,9 +67,7 @@ function NoDumbQuestions({ block, code }: { block: LessonBlock; code: Code }) {
   const items = parseQa(block.body);
   return (
     <aside className="lesson-block lesson-qa" aria-label="No dumb questions">
-      <div className="lesson-block-head">
-        <MessageCircleQuestion size={15} aria-hidden /> {block.title || "No dumb questions"}
-      </div>
+      <h4>{block.title || "No dumb questions"}</h4>
       {items.map((it) => (
         <details key={it.q} className="lesson-qa-item">
           <summary>{renderInline(it.q)}</summary>
@@ -111,9 +106,7 @@ function Exercise({ block, code }: { block: LessonBlock; code: Code }) {
   const judged = useExercise(block.title);
   return (
     <aside className="lesson-block lesson-exercise" aria-label={`Exercise: ${block.title}`}>
-      <div className="lesson-block-head">
-        <PencilLine size={15} aria-hidden /> Your turn{block.title ? `: ${block.title}` : ""}
-      </div>
+      <h4>Your turn{block.title ? `: ${block.title}` : ""}</h4>
       <div className="lesson-block-body">{renderMarkdown(task, { code })}</div>
       {judged && (
         <Suspense fallback={<div className="ex-loading">Opening the editor...</div>}>

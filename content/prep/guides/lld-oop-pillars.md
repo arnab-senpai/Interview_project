@@ -20,7 +20,7 @@ This lesson is for you if you can write Python functions, lists and dicts, but c
 
 The LLD lessons in weeks 1 to 4 share one running example: **CityPark**, the parking lot of a shopping mall. You will meet it again in SOLID, in Strategy and Observer, and in the week 3 parking lot problem. Learning one small world well is easier than learning a new one in every lesson.
 
-How to read it: in order, once, with a Python file open. When a box says **Think first**, stop and write your answer before reading on. Guessing wrong is fine; it is how the idea sticks. The **Interview notes** switch at the top shows the short version for revision.
+How to read it: in order, once, with a Python file open. When you see **Think first**, stop and write your answer before reading on. Guessing wrong is fine; it is how the idea sticks. The **Interview notes** switch at the top shows the short version for revision.
 
 ## The situation: CityPark's first script
 
