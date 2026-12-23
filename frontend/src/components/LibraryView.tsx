@@ -19,7 +19,7 @@ interface LibraryViewProps {
   /** A plan task's chapter (opens in the reader) and timed design write-up. */
   onOpenPlanTopic: (topicId: string) => void;
   onOpenPlanDesign: (designId: string) => void;
-  /** What to show on the tabs that host another screen (guided designs; without a tab: readings, DDIA summaries, drills, old playground). */
+  /** What to show on the tabs that host another screen (guided designs; without a tab: DDIA summaries, old playground). */
   children?: React.ReactNode;
 }
 
@@ -231,6 +231,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ tab, onTab, onOpenGuid
               </div>
             </div>
           )}
+          <div className="library-group">
+            <h2 className="library-group-title">Book notes</h2>
+            <div className="library-grid">
+              <button className="library-card" onClick={() => onTab("ddia")}>
+                <span className="library-card-title">Designing Data-Intensive Applications, six chapter summaries</span>
+                <span className="library-card-sig">
+                  Our notes on storage, replication, partitioning, transactions and streams. Also shown at the end of the matching chapters.
+                </span>
+              </button>
+            </div>
+          </div>
           {!hld && <div className="library-empty">Loading…</div>}
         </div>
       ) : tab === "designs" && !children ? (

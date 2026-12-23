@@ -224,5 +224,5 @@ next:
     - Say which orders are lost when a leader dies, and why.
     - Choose how many machines to wait for, and name the price in milliseconds and in refused orders.
     - Explain why an old leader that wakes up is more dangerous than a dead one.
-  reading: { guide: shelf-github-2018-incident, why: "GitHub had two leaders for a while after 43 seconds without a connection. Look for the writes that only one side had, and what it took to repair them." }
+  reading: { title: "October 21 post-incident analysis", url: "https://github.blog/news-insights/company-news/oct21-post-incident-analysis/", why: "GitHub had two leaders for a while after 43 seconds without a connection. Look for the writes that only one side had, and what it took to repair them." }
   lesson: { guide: hld-replication, why: "The interview view, with reading from followers, a second region, and databases without a leader." }

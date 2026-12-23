@@ -21,16 +21,14 @@ import { useCallback, useEffect, useState } from "react";
  *   /welcome, /check/*, /drill/*   the retired guided flow: they open Plan or Practice
  *   /review[/all]                  due cards, or every card and quiz (?topic= filters to one chapter)
  *   /library[/:tab]                dsa | lld | cs | designs (hld and the old topics shelf go to /learn)
- *   /library/shelf                 every outside reading with our briefs (no tab; Build modules and chapters link to single ones)
- *   /library/ddia                  the six DDIA chapter summaries that used to be the Reading list (/library/reading opens the shelf)
+ *   /library/ddia                  the six DDIA chapter summaries (also at /library/reading; opened from the HLD tab)
  *   /library/designs/:id           one guided design (case study)
- *   /library/lab/:drillId          one incident drill (no tab; Build modules link to them)
  *   /library/playground/:lessonId  the old scene viewer on one lesson (still opened from Preview chapters; no tab)
  *   /build                         the Build course: one system, built, broken and improved module by module
  *   /build/:moduleId[/:step]       one module, at its ticket, a sprint, the decision or the work questions
  *   /notes, /feedback
  */
-export type LibraryTab = "dsa" | "lld" | "cs" | "designs" | "shelf" | "ddia" | "lab" | "playground";
+export type LibraryTab = "dsa" | "lld" | "cs" | "designs" | "ddia" | "playground";
 
 export type Route =
   | { name: "today" }
@@ -53,7 +51,7 @@ export type Route =
   | { name: "notes" }
   | { name: "feedback" };
 
-const LIBRARY_TABS: LibraryTab[] = ["dsa", "lld", "cs", "designs", "shelf", "ddia", "lab", "playground"];
+const LIBRARY_TABS: LibraryTab[] = ["dsa", "lld", "cs", "designs", "ddia", "playground"];
 
 export function parseRoute(pathname: string, search = ""): Route {
   const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
@@ -84,7 +82,9 @@ export function parseRoute(pathname: string, search = ""): Route {
     }
     case "library": {
       if (a === "hld" || a === "topics") return { name: "learn" };
-      if (a === "reading") return { name: "library", tab: "shelf" };
+      if (a === "reading") return { name: "library", tab: "ddia" };
+      // The outside readings and incident drills are gone; the Build course took their place.
+      if (a === "shelf" || a === "lab") return { name: "build" };
       const tab = (LIBRARY_TABS as string[]).includes(a ?? "") ? (a as LibraryTab) : "dsa";
       return { name: "library", tab, id: b };
     }

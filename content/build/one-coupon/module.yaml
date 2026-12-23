@@ -223,5 +223,5 @@ next:
     - Find the places where a program looks, decides and writes, and say what can go wrong there.
     - Explain how locks and versions each prevent it, and who pays for it.
     - Choose between waiting in line, starting again, and one update with a condition.
-  reading: { guide: shelf-shopify-flash-sales, why: "In a flash sale, every checkout step wrote to the same record. Look for what they did when neither waiting nor trying again was good enough." }
+  reading: { title: "Surviving Flashes of High-Write Traffic Using Scriptable Load Balancers (Part I)", url: "https://shopify.engineering/surviving-flashes-of-high-write-traffic-using-scriptable-load-balancers-part-i", why: "In a flash sale, every checkout step wrote to the same record. Look for what they did when neither waiting nor trying again was good enough." }
   lesson: { guide: hld-sql-transactions, why: "The interview view, with a coupon for the first 1,000 orders in a real SQL database, and the names of the isolation levels." }

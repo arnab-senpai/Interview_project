@@ -13,13 +13,10 @@ import { FollowUps } from "./FollowUps";
 import { clock } from "./MockParts";
 import { day } from "./PrepParts";
 import { renderMarkdown } from "../utils/markdown";
-import { ShelfLinks } from "./ShelfView";
 
 interface DesignViewProps {
   designId: string;
   onBack: () => void;
-  /** Opens an Engineer's shelf entry (a guide) that goes with this design. */
-  onOpenGuide?: (id: string) => void;
   /** Opens the baseline where this design was answered cold. */
   onOpenCheck?: (id: string) => void;
 }
@@ -47,7 +44,7 @@ function toTop() {
 const CONFIDENCE_TEXT = { solid: "solid", ok: "ok", shaky: "shaky" } as const;
 
 /** A timed HLD write-up: 45 minutes, six parts, then the reference answer and a 12-point self-graded rubric. */
-export const DesignView: React.FC<DesignViewProps> = ({ designId, onBack, onOpenGuide, onOpenCheck }) => {
+export const DesignView: React.FC<DesignViewProps> = ({ designId, onBack, onOpenCheck }) => {
   const [design, setDesign] = useState<Loaded | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "intro" });
   const [error, setError] = useState<string | null>(null);
@@ -149,10 +146,6 @@ export const DesignView: React.FC<DesignViewProps> = ({ designId, onBack, onOpen
             ))}
           </ul>
         </footer>
-        {/* Not while the clock runs: the shelf is for before and after the attempt. */}
-        {onOpenGuide && phase.kind !== "writing" && (
-          <ShelfLinks forRef={designId} onOpen={onOpenGuide} title="Real systems behind this design" />
-        )}
       </article>
     </div>
   );

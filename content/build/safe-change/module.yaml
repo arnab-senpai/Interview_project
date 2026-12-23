@@ -208,7 +208,5 @@ next:
     - Say how far a mistake in a change can get, and make that smaller.
     - Build a rollout that watches the new servers and puts the old version back.
     - Tell a bad change from a bad moment, and say honestly when you don't know yet.
-  reading: { guide: shelf-cloudflare-2019-outage, why: "The real story behind this ticket. Look for the difference between how they released software and how they released rules." }
+  reading: { title: "Details of the Cloudflare outage on July 2, 2019", url: "https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/", why: "The real story behind this ticket. Look for the difference between how they released software and how they released rules." }
   lesson: { guide: hld-reliability-observability, why: "The interview view: what to measure, when to alert, and how reliable a system has to be." }
-  drills:
-    - { drill: waf-rule-cpu, title: "The rule update that ate every CPU", why: "You're on call when such a rule goes out to every server. Find it, and stop it quickly." }

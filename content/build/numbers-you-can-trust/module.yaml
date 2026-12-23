@@ -208,5 +208,5 @@ next:
     - Say which time a number is based on, and find the reports that use the wrong one.
     - Choose how long to wait for late data, and explain what it costs.
     - Repair a report for the past, without a gap and without a silent change.
-  reading: { guide: shelf-the-log, why: "The idea behind your log: keep the events in order, and make everything else from them. Look for the part about counting again from the beginning." }
+  reading: { title: "The Log: What every software engineer should know about real-time data's unifying abstraction", url: "https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying", why: "The idea behind your log: keep the events in order, and make everything else from them. Look for the part about counting again from the beginning." }
   lesson: { guide: hld-queues-streams, why: "The interview view of streams: who reads them, how far each reader has come, and what happens if an event is read twice." }

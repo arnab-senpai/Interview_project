@@ -34,14 +34,12 @@ import {
 import { AccountModal } from "./components/AccountModal";
 import { AdminFeedbackView } from "./components/AdminFeedbackView";
 import { AuthPortalModal } from "./components/AuthPortalModal";
-import { BuildNotice, BuildView } from "./components/build/BuildView";
+import { BuildView } from "./components/build/BuildView";
 import { CaseStudiesView } from "./components/CaseStudiesView";
 import { ChapterView } from "./components/chapter/ChapterView";
 import { ExplorerWorkspace } from "./components/ExplorerWorkspace";
-import { LabView } from "./components/lab/LabView";
 import { LibraryView, type LibraryShelf } from "./components/LibraryView";
 import { ModulesView } from "./components/ModulesView";
-import { ShelfView } from "./components/ShelfView";
 import { NotesVaultView } from "./components/NotesVaultView";
 import { PracticeAndDdiaView } from "./components/PracticeAndDdiaView";
 import { SearchModal } from "./components/SearchModal";
@@ -574,7 +572,7 @@ export function App() {
                   onOpenDesign={(id) => navigate({ name: "design", id })}
                 />
               ) : route.name === "design" ? (
-                <DesignView key={route.id} designId={route.id} onBack={() => goBack({ name: "today" })} onOpenCheck={(id) => navigate({ name: "check", id })} onOpenGuide={(id) => navigate({ name: "guide", id })} />
+                <DesignView key={route.id} designId={route.id} onBack={() => goBack({ name: "today" })} onOpenCheck={(id) => navigate({ name: "check", id })} />
               ) : route.name === "guide" ? (
                 <GuideView
                   key={route.id}
@@ -621,27 +619,13 @@ export function App() {
                   onOpenPlanTopic={openPlanTopic}
                   onOpenPlanDesign={(id) => navigate({ name: "design", id })}
                 >
-                  {route.tab === "shelf" ? (
-                    <div className="build-noticed">
-                      <BuildNotice what="shelf" onOpen={() => navigate({ name: "build" })} />
-                      <ShelfView
-                        key={currentUser?.id ?? "guest"}
-                        onOpen={(id) => navigate({ name: "guide", id })}
-                        onOpenDdia={() => navigate({ name: "library", tab: "ddia" })}
-                      />
-                    </div>
-                  ) : route.tab === "ddia" ? (
+                  {route.tab === "ddia" ? (
                     <ModulesView
                       modules={modules}
                       topicMetaById={topicMeta}
                       onNoteSaved={refreshSummary}
                       onOpenTopic={openReadyTopic}
                     />
-                  ) : route.tab === "lab" ? (
-                    <div className="build-noticed">
-                      {!route.id && <BuildNotice what="lab" onOpen={() => navigate({ name: "build" })} />}
-                      <LabView drillId={route.id} onOpen={(id) => navigate({ name: "library", tab: "lab", id: id ?? undefined })} />
-                    </div>
                   ) : route.tab === "playground" ? (
                     <ExplorerWorkspace
                       lessonsIndex={overview!.lessons}
@@ -686,7 +670,6 @@ export function App() {
                   step={route.step}
                   onOpen={(moduleId, step) => navigate({ name: "build", moduleId, step })}
                   onOpenGuide={(id) => navigate({ name: "guide", id })}
-                  onOpenDrill={(id) => navigate({ name: "library", tab: "lab", id })}
                 />
               ) : route.name === "notes" ? (
                 <NotesVaultView

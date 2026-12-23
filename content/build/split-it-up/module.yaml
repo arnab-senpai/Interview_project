@@ -223,5 +223,5 @@ next:
     - Choose what to split data by, and say which machine would get too much work with another choice.
     - Explain why dividing by the number of machines goes wrong when you add one, and what to do instead.
     - Move data to another machine while it's in use, and name the short moment that has to be closed.
-  reading: { guide: shelf-figma-sharding, why: "Figma split its busiest tables when no bigger machine was left. Look for how they chose what to split by, and how they could go back at every step." }
+  reading: { title: "How Figma's databases team lived to tell the scale", url: "https://www.figma.com/blog/how-figmas-databases-team-lived-to-tell-the-scale/", why: "Figma split its busiest tables when no bigger machine was left. Look for how they chose what to split by, and how they could go back at every step." }
   lesson: { guide: hld-sharding, why: "The interview view, with the same Thali orders, a number inside the order ID that names the shard, and what to say about hot keys." }

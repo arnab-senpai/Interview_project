@@ -217,5 +217,5 @@ next:
     - Explain why silence doesn't prove that a machine is dead, and what follows from that.
     - Say what a vote, a lease and a fencing token each protect against, and what they don't.
     - Choose the length of a lease, and name the price of a short one and of a long one.
-  reading: { guide: shelf-kleppmann-distributed-locking, why: "The article that made fencing tokens famous. Look for the picture of the client that pauses: it's the frozen worker from your sprint 3." }
+  reading: { title: "How to do distributed locking", url: "https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html", why: "The article that made fencing tokens famous. Look for the picture of the client that pauses: it's the frozen worker from your sprint 3." }
   lesson: { guide: hld-distributed-locks, why: "The interview view of the same payouts, with a lock in Redis, and with the simpler answers you should try first." }
