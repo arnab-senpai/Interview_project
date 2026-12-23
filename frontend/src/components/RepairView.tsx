@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Clock, Download, Timer } from "lucide-react";
+import { Download, Timer } from "lucide-react";
 import { prepApi, type RepairBug, type RepairOverview, type RepairRun } from "../api/prep";
 import { renderMarkdown } from "../utils/markdown";
 import { clock } from "./MockParts";
-import { day } from "./PrepParts";
+import { PageHead, day } from "./PrepParts";
 
 function saveFile(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
@@ -34,7 +34,7 @@ export const RepairView: React.FC<{ projectId: string; onBack: () => void; onOpe
     void load();
   }, [load]);
 
-  if (!project) return <div className="learn-home">{error ? <p className="prep-error">{error}</p> : <div className="learn-loading">Loading…</div>}</div>;
+  if (!project) return <div className="learn-home plan-page">{error ? <p className="prep-error">{error}</p> : <div className="learn-loading">Loading…</div>}</div>;
 
   const attempt = async (action: () => Promise<void>) => {
     setError(null);
@@ -53,22 +53,14 @@ export const RepairView: React.FC<{ projectId: string; onBack: () => void; onOpe
     });
 
   return (
-    <div className="learn-home guide">
+    <div className="learn-home plan-page task-page">
       <article className="guide-article mock">
-        <button className="link-btn guide-back" onClick={onBack}>
-          <ArrowLeft size={14} aria-hidden /> Back
-        </button>
-        <div className="learn-kicker">
-          Repair a project
-          <span className="prep-dates">
-            <Clock size={12} aria-hidden /> {project.minutes} min, then a walkthrough
-          </span>
-        </div>
-        <h1 className="guide-title">{project.title}</h1>
-        <p className="guide-summary">{project.summary}</p>
+        <PageHead title={project.title} facts={`${project.minutes} minutes, then a walkthrough.`} onBack={onBack}>
+          {project.summary}
+        </PageHead>
         {error && <p className="prep-error">{error}</p>}
         {!run ? (
-          <section className="writeup-rules">
+          <section className="next-up writeup-rules">
             <h2>How this works</h2>
             <ol>
               <li>You download a small Python project. {project.failingCount} of its tests fail, and one feature is unfinished.</li>

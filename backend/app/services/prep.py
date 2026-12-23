@@ -709,6 +709,20 @@ def course_view(user_id: str, plan: dict[str, Any] | None, now: datetime | None 
 
 
 
+def practice_weeks(user_id: str) -> dict[str, int]:
+    """The week of the learner's plan that holds each task, long mocks (which have days of their own) included."""
+    plan = get_plan(user_id)
+    if not plan:
+        return {}
+    sched = schedule.for_plan(plan)
+    mocks: dict[str, int] = {}
+    for w in sched.weeks:
+        for d in w.days:
+            if d.mock:
+                mocks.setdefault(d.mock, w.week)
+    return {**mocks, **sched.item_week}
+
+
 WAITING_SHOWN = 5
 RESOLVES_PER_DAY = 2  # a backlog of re-solves is spread over the next days, most at risk first
 SHORT_DAY_MINUTES = 20

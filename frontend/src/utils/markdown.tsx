@@ -169,6 +169,7 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
           )}
           <pre
             className="mono"
+            tabIndex={0}
             style={{
               margin: 0,
               padding: "9px 11px",

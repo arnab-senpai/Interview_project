@@ -259,18 +259,18 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
     void load();
   };
 
-  if (error) return <div className="learn-home"><p className="prep-error">{error}</p></div>;
-  if (!plan) return <div className="learn-home"><div className="learn-loading">Loading your plan…</div></div>;
+  if (error) return <div className="learn-home plan-page"><p className="prep-error">{error}</p></div>;
+  if (!plan) return <div className="learn-home plan-page"><div className="learn-loading">Loading your plan…</div></div>;
   if (!plan.plan)
     return (
-      <div className="learn-home prep">
+      <div className="learn-home plan-page">
         <PlanSetup defaults={plan.defaults} timelines={plan.timelines} targetLevels={plan.levels} onSaved={() => refresh()} />
       </div>
     );
 
   if (editing)
     return (
-      <div className="learn-home prep">
+      <div className="learn-home plan-page">
         <PlanSetup
           defaults={plan.defaults}
           timelines={plan.timelines} targetLevels={plan.levels}

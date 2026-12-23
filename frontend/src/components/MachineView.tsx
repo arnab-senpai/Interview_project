@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, CircleCheck, CircleX, Clock, LoaderCircle, Lock, Megaphone, Play, Timer } from "lucide-react";
+import { ArrowLeft, CircleCheck, CircleX, LoaderCircle, Lock, Megaphone, Play, Timer } from "lucide-react";
 import { prepApi, type MachineOverview, type MachineRun, type MachineStage } from "../api/prep";
 import { renderMarkdown } from "../utils/markdown";
 import { SaveNote, useAutosave } from "./AnswerPad";
@@ -7,7 +7,7 @@ import CodeBlock from "./CodeBlock";
 import { Output, TestRow } from "./exercise/ExerciseJudge";
 import { judge, pythonLoaded, type JudgeOutcome, type JudgeTest } from "./exercise/judgeClient";
 import { clock } from "./MockParts";
-import { day } from "./PrepParts";
+import { PageHead, day } from "./PrepParts";
 
 const CodeEditor = lazy(() => import("./exercise/CodeEditor"));
 
@@ -36,7 +36,7 @@ export const MachineView: React.FC<{ buildId: string; onBack: () => void }> = ({
     void load();
   }, [load]);
 
-  if (!build) return <div className="learn-home">{error ? <p className="prep-error">{error}</p> : <div className="learn-loading">Loading…</div>}</div>;
+  if (!build) return <div className="learn-home plan-page">{error ? <p className="prep-error">{error}</p> : <div className="learn-loading">Loading…</div>}</div>;
 
   const start = async () => {
     setError(null);
@@ -51,20 +51,12 @@ export const MachineView: React.FC<{ buildId: string; onBack: () => void }> = ({
   if (run) return <Review key={run.id} run={run} runs={build.runs} onBack={onBack} onAgain={() => void start()} onOpen={(id) => void prepApi.machineRun(id).then(setRun)} />;
 
   return (
-    <div className="learn-home guide">
+    <div className="learn-home plan-page task-page">
       <article className="guide-article mock">
-        <button className="link-btn guide-back" onClick={onBack}>
-          <ArrowLeft size={14} aria-hidden /> Back
-        </button>
-        <div className="learn-kicker">
-          Machine coding
-          <span className="prep-dates">
-            <Clock size={12} aria-hidden /> {build.minutes} min, then a review
-          </span>
-        </div>
-        <h1 className="guide-title">{build.title}</h1>
-        <p className="guide-summary">{build.summary}</p>
-        <section className="writeup-rules">
+        <PageHead title={build.title} facts={`${build.minutes} minutes, then questions about your own code.`} onBack={onBack}>
+          {build.summary}
+        </PageHead>
+        <section className="next-up writeup-rules">
           <h2>How this works</h2>
           <ol>
             <li>You get a brief and an empty file. The {build.minutes}-minute clock starts when you press the button, and it does not stop if you leave.</li>
@@ -100,7 +92,7 @@ function Tabs<T extends string>({ tabs, open, onOpen, label }: { tabs: Array<{ i
   return (
     <div className="check-tabs mc-tabs" role="tablist" aria-label={label}>
       {tabs.map((t) => (
-        <button key={t.id} role="tab" aria-selected={t.id === open} className="prep-chip" data-on={t.id === open} onClick={() => onOpen(t.id)}>
+        <button key={t.id} role="tab" aria-selected={t.id === open} onClick={() => onOpen(t.id)}>
           {t.name}
         </button>
       ))}

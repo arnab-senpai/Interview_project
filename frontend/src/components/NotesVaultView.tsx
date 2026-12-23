@@ -25,7 +25,7 @@ const FROM: { id: From; label: string }[] = [
   { id: "all", label: "All notes" },
   { id: "pinned", label: "Pinned" },
   { id: "highlight", label: "Highlights" },
-  { id: "guide", label: "Guides" },
+  { id: "guide", label: "Lessons" },
   { id: "problem", label: "Problems" },
   { id: "day", label: "Plan days" },
   { id: "attempt", label: "Attempt notes" },
@@ -39,7 +39,7 @@ const TRACKS: { id: Track; label: string }[] = [
   { id: "lld", label: "LLD" },
   { id: "hld", label: "HLD" },
 ];
-const KIND_WORD: Record<NoteSourceKind, string> = { guide: "Guide", problem: "Problem", day: "Plan day", topic: "Lesson", loose: "Loose note" };
+const KIND_WORD: Record<NoteSourceKind, string> = { guide: "Lesson", problem: "Problem", day: "Plan day", topic: "Lesson", loose: "Loose note" };
 /** A story from the story bank. It is saved under its own key, like the notes of the older lessons. */
 const isStory = (i: NotebookItem) => i.sourceKind === "topic" && !!i.sourceId?.startsWith("story-");
 const kindWord = (i: NotebookItem) => (isStory(i) ? "Story" : KIND_WORD[i.sourceKind]);
@@ -274,7 +274,7 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
   const origin = (i: NotebookItem): { label: string; open?: () => void; openLabel?: string } | null => {
     switch (i.sourceKind) {
       case "guide":
-        return { label: i.sourceLabel ?? "Guide", open: () => i.sourceId && onNavigate({ name: "guide", id: i.sourceId }), openLabel: "Open guide" };
+        return { label: i.sourceLabel ?? "Lesson", open: () => i.sourceId && onNavigate({ name: "guide", id: i.sourceId }), openLabel: "Open lesson" };
       case "problem":
         return { label: i.sourceLabel ?? "Problem", open: () => onNavigate({ name: "mistakes" }), openLabel: "Mistake journal" };
       case "day":
@@ -319,8 +319,8 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
   const detail = !current ? (
     <div className="notes-empty">
       <h2>Your notes</h2>
-      <p>Notes you take in a guide, on a problem or at the end of a day gather here. You can also write one of your own.</p>
-      <button type="button" className="btn-primary" onClick={() => void createNote()}>
+      <p>Notes you take in a lesson, on a problem or at the end of a day gather here. You can also write one of your own.</p>
+      <button type="button" className="btn-secondary" onClick={() => void createNote()}>
         <Plus size={14} aria-hidden /> Write a note
       </button>
     </div>
@@ -332,8 +332,8 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
         </h2>
       </div>
       <p className="nb-origin">
-        {current.sourceLabel ?? "Guide"} · {noteWhen(current.createdAt)}
-        {current.cloze ? " · in Review as a card" : ""}
+        {current.sourceLabel ?? "Lesson"}. {noteWhen(current.createdAt)}
+        {current.cloze ? ", in Review as a card" : ""}
       </p>
       <blockquote className="hl-item-quote nb-hl-quote">{current.quote}</blockquote>
       {current.text && <p className="nb-attempt-text">{current.text}</p>}
@@ -344,12 +344,12 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
       <div className="nb-attempt-actions">
         {current.sourceId && (
           <button type="button" className="btn-secondary" onClick={() => onNavigate({ name: "guide", id: current.sourceId as string })}>
-            <ArrowUpRight size={14} aria-hidden /> Open guide
+            <ArrowUpRight size={14} aria-hidden /> Open lesson
           </button>
         )}
         {!current.cloze && (
           <span className="nb-origin">
-            <Layers size={12} aria-hidden /> Make it a card from the guide's Highlights list.
+            <Layers size={12} aria-hidden /> Make it a card from the lesson's Highlights list.
           </span>
         )}
       </div>
@@ -360,8 +360,7 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
         <h2 className="notes-title as-text">{current.title}</h2>
       </div>
       <p className="nb-origin">
-        Logged with an attempt · {noteWhen(current.createdAt)}
-        {current.mistakeLabel ? ` · ${current.mistakeLabel}` : ""}
+        {noteWhen(current.createdAt)}, logged with an attempt{current.mistakeLabel ? `. ${current.mistakeLabel}` : ""}
       </p>
       {current.text ? <p className="nb-attempt-text">{current.text}</p> : <p className="nb-origin">No note with this attempt, only the mistake tag.</p>}
       <div className="nb-attempt-actions">
@@ -399,7 +398,7 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
       </div>
       {o && (
         <p className="nb-origin">
-          {kindWord(current)} · {o.label}
+          {kindWord(current)}: {o.label}
           {o.open && (
             <button type="button" className="link-btn nb-open" onClick={o.open}>
               <Compass size={13} aria-hidden /> {o.openLabel}
@@ -417,19 +416,20 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
 
   return (
     <div className="notes-page">
-      <div className="notes-shell nb-shell card">
+      <div className="notes-shell nb-shell">
         <aside className="nb-side">
+          <h1 className="page-title">Notes</h1>
           <div className="notes-list-head">
             <label className="notes-search">
               <Search size={14} aria-hidden />
-              <input id="notes-vault-search" aria-label="Search notes" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search notes and mistakes" />
+              <input id="notes-vault-search" aria-label="Search notes" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search notes" />
             </label>
           </div>
           {filters}
         </aside>
         <div className="notes-list nb-list" aria-label="Notes">
           <div className="notes-list-head">
-            <span className="notes-count">{FROM.find((f) => f.id === from)?.label}</span>
+            <h2 className="notes-count">{FROM.find((f) => f.id === from)?.label}</h2>
             <button type="button" className="btn-primary" onClick={() => void createNote()}>
               <Plus size={14} aria-hidden /> New note
             </button>
@@ -440,7 +440,7 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
                 {searched
                   ? `Nothing matches "${query.trim()}".`
                   : items.length === 0
-                    ? "No notes yet. Select text in a guide and press Note this, or write one here."
+                    ? "No notes yet. Select text in a lesson and press Note this, or write one here."
                     : "Nothing here with these filters."}
               </p>
             )}
@@ -462,11 +462,11 @@ export const NotesVaultView: React.FC<NotesVaultViewProps> = ({ topicMetaById, o
                         <span className="notes-item-preview empty">{i.type === "attempt" ? i.mistakeLabel ?? "Attempt" : "Empty"}</span>
                       ) : null}
                       <span className="notes-item-meta">
-                        {noteWhen(i.updatedAt)} · {i.type === "attempt"
-                          ? `Attempt${i.mistakeLabel ? ` · ${i.mistakeLabel}` : ""}`
+                        {noteWhen(i.updatedAt)}, {i.type === "attempt"
+                          ? `attempt${i.mistakeLabel ? `: ${i.mistakeLabel}` : ""}`
                           : i.type === "highlight"
-                            ? `Highlight${i.cloze ? " · in Review" : ""}`
-                            : kindWord(i)}
+                            ? `highlight${i.cloze ? ", in Review" : ""}`
+                            : kindWord(i).toLowerCase()}
                       </span>
                     </button>
                   );

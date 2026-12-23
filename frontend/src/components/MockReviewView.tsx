@@ -21,15 +21,15 @@ export const MockReviewView: React.FC<{ token: string }> = ({ token }) => {
       <header className="mock-review-bar">
         <strong>SystemCraft</strong> <span>Mock interview scoring</span>
       </header>
-      <div className="learn-home guide">
+      <main className="learn-home plan-page task-page">
         <article className="guide-article mock">
           {error && <p className="prep-error">{error}</p>}
           {!run && !error && <div className="learn-loading">Loading…</div>}
           {run && (
             <>
-              <div className="learn-kicker">You are interviewing {run.learner}</div>
-              <h1 className="guide-title">{run.title}</h1>
-              <p className="guide-summary">
+              <h1 className="page-title">{run.title}</h1>
+              <p className="guide-facts">You are interviewing {run.learner}.</p>
+              <p className="page-sub">
                 Thank you for running this. Give each round its time, ask follow-ups as you would in a real loop, then score
                 each dimension from 1 (strong no) to 4 (strong yes). Your scores count over their own.
               </p>
@@ -74,7 +74,7 @@ export const MockReviewView: React.FC<{ token: string }> = ({ token }) => {
             </>
           )}
         </article>
-      </div>
+      </main>
     </div>
   );
 };

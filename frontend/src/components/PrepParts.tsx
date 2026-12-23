@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { motion } from "framer-motion";
-import { Check, X } from "lucide-react";
+import { ArrowLeft, Check, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Route } from "../router";
 import { NotesSheetButton } from "./notes/NotesSheetButton";
@@ -156,6 +156,22 @@ function AttemptForm({ problem, tags, onSaved }: { problem: PrepProblem; tags: M
   );
 }
 
+/** The top of a practice page: the way back, its name, and what it takes in one plain sentence. */
+export function PageHead({ title, facts, onBack, children }: { title: string; facts?: React.ReactNode; onBack?: () => void; children?: React.ReactNode }) {
+  return (
+    <header className="task-head">
+      {onBack && (
+        <button className="link-btn guide-back" onClick={onBack}>
+          <ArrowLeft size={14} aria-hidden /> Back
+        </button>
+      )}
+      <h1 className="page-title">{title}</h1>
+      {facts && <p className="guide-facts">{facts}</p>}
+      {children && <p className="page-sub">{children}</p>}
+    </header>
+  );
+}
+
 /** Tried, and not back for a re-solve yet. */
 const solved = (p: PrepProblem) => Boolean(p.lastResult) && !p.due;
 
@@ -179,7 +195,7 @@ export function LogAttemptButton({ p, tags, onLogged, label = "Log result", clas
             <div>
               <Dialog.Title className="sc-dialog-title">Log {p.title}</Dialog.Title>
               <Dialog.Description className="sc-dialog-sub">
-                {p.patternTitle ? `${p.patternTitle} · ` : ""}{p.difficulty}. {p.patternTitle ? "" : "Name the pattern to yourself first; it shows after you save. "}Be honest: the re-solve date depends on it.
+                {problemKind(p)}. {p.patternTitle ? "" : "You see it after you save. "}Be honest: the re-solve date depends on it.
               </Dialog.Description>
             </div>
             <Dialog.Close className="icon-btn" aria-label="Close">

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, ExternalLink, X } from "lucide-react";
+import { Check, ExternalLink, X } from "lucide-react";
 import { prepApi, type DrillAnswer, type DrillSession, type DrillStats } from "../api/prep";
+import { PageHead } from "./PrepParts";
 
 interface PatternDrillViewProps {
   taskId?: string;
@@ -46,8 +47,8 @@ export const PatternDrillView: React.FC<PatternDrillViewProps> = ({ taskId, onBa
     return () => window.clearInterval(t);
   }, [answer, i]);
 
-  if (error) return <div className="learn-home"><p className="prep-error">{error}</p></div>;
-  if (!session) return <div className="learn-home"><div className="learn-loading">Loading…</div></div>;
+  if (error) return <div className="learn-home plan-page"><p className="prep-error">{error}</p></div>;
+  if (!session) return <div className="learn-home plan-page"><div className="learn-loading">Loading…</div></div>;
 
   const item = session.items[i];
   const summary = results.length === session.items.length ? results[results.length - 1].summary : undefined;
@@ -74,31 +75,24 @@ export const PatternDrillView: React.FC<PatternDrillViewProps> = ({ taskId, onBa
   };
 
   return (
-    <div className="learn-home guide">
+    <div className="learn-home plan-page task-page">
       <article className="guide-article drill">
-        <button className="link-btn guide-back" onClick={onBack}>
-          <ArrowLeft size={14} aria-hidden /> Back
-        </button>
-        <div className="learn-kicker">
-          DSA · Recognition drill
-          <span className="prep-dates">{session.patterns ? `The ${session.patterns} patterns your plan has reached` : `Patterns from weeks 1 to ${session.upToWeek}`}</span>
-        </div>
-        <h1 className="guide-title">Name the pattern</h1>
+        <PageHead title="Name the pattern" facts={session.patterns ? `Problems from the ${session.patterns} patterns your plan has reached.` : `Patterns from weeks 1 to ${session.upToWeek}.`} onBack={onBack} />
         {!summary && (
           <>
-            <p className="guide-summary">
+            <p className="day-note">
               Read the problem and pick the pattern you would reach for first, before you think about code. Aim for under{" "}
               {SOFT_LIMIT_S} seconds.
             </p>
-            <div className="drill-progress" aria-label={`Question ${i + 1} of ${session.items.length}`}>
+            <div className="drill-progress" role="img" aria-label={`Question ${i + 1} of ${session.items.length}, ${results.filter((r) => r.correct).length} right so far`}>
               {session.items.map((x, n) => (
                 <span key={x.itemId} data-state={n < results.length ? (results[n].correct ? "right" : "wrong") : n === i ? "now" : "todo"} />
               ))}
             </div>
-            <section className="drill-card">
+            <section className="next-up">
               <div className="drill-meta">
                 <span>Question {i + 1} of {session.items.length}</span>
-                {!answer && <span data-over={elapsed > SOFT_LIMIT_S}>{elapsed}s</span>}
+                {!answer && <span data-over={elapsed > SOFT_LIMIT_S}>{elapsed === 1 ? "1 second" : `${elapsed} seconds`}</span>}
               </div>
               <p className="drill-prompt">{item.prompt}</p>
               <div className="drill-options">
@@ -137,11 +131,11 @@ export const PatternDrillView: React.FC<PatternDrillViewProps> = ({ taskId, onBa
           </>
         )}
         {summary && (
-          <section className="drill-card">
+          <section className="next-up">
             <div className="writeup-score">
-              {summary.right}/{summary.total}
+              {summary.right} of {summary.total}
             </div>
-            <p className="guide-summary">
+            <p className="day-note">
               {summary.seconds} seconds in all, about {Math.round(summary.seconds / summary.total)} a question. Counts as {summary.confidence}
               {session.taskId ? " on this week's drill task" : ""}. Missed questions come back first next time.
             </p>
@@ -166,8 +160,8 @@ export const PatternDrillView: React.FC<PatternDrillViewProps> = ({ taskId, onBa
                     {stats.patterns.filter((p) => p.answered > 0).map((p) => (
                       <tr key={p.patternId}>
                         <td>{p.title}</td>
-                        <td>{p.right}/{p.answered}</td>
-                        <td>{p.avgSeconds}s avg</td>
+                        <td>{p.right} of {p.answered}</td>
+                        <td>about {p.avgSeconds} seconds</td>
                       </tr>
                     ))}
                   </tbody>

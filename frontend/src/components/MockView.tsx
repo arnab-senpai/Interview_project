@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Clock, Copy, Users } from "lucide-react";
+import { Copy } from "lucide-react";
 import { prepApi, type MockOverview, type MockRound, type MockRun, type WrittenAnswer } from "../api/prep";
 import { AnswerPad, SaveNote, useAutosave } from "./AnswerPad";
 import { FollowUps, SampleAnswer } from "./FollowUps";
 import { KIND_LABEL, RoundBrief, RoundClock, RubricScorer, levelText } from "./MockParts";
+import { PageHead, day } from "./PrepParts";
 
 interface MockViewProps {
   mockId: string;
@@ -32,8 +33,8 @@ export const MockView: React.FC<MockViewProps> = ({ mockId, onBack }) => {
     void load();
   }, [load]);
 
-  if (error) return <div className="learn-home"><p className="prep-error">{error}</p></div>;
-  if (!overview) return <div className="learn-home"><div className="learn-loading">Loading…</div></div>;
+  if (error) return <div className="learn-home plan-page"><p className="prep-error">{error}</p></div>;
+  if (!overview) return <div className="learn-home plan-page"><div className="learn-loading">Loading…</div></div>;
 
   const start = async () => {
     try {
@@ -47,22 +48,14 @@ export const MockView: React.FC<MockViewProps> = ({ mockId, onBack }) => {
   const total = overview.rounds.reduce((a, r) => a + r.minutes, 0);
 
   return (
-    <div className="learn-home guide">
+    <div className="learn-home plan-page task-page">
       <article className="guide-article mock">
-        <button className="link-btn guide-back" onClick={onBack}>
-          <ArrowLeft size={14} aria-hidden /> Back
-        </button>
-        <div className="learn-kicker">
-          Week {overview.week} · Mock interview
-          <span className="prep-dates">
-            <Clock size={12} aria-hidden /> {total} min · {overview.rounds.map((r) => KIND_LABEL[r.kind].replace(" round", "")).join(", ")}
-          </span>
-        </div>
-        <h1 className="guide-title">{overview.title}</h1>
-        <p className="guide-summary">{overview.summary}</p>
+        <PageHead title={overview.title} facts={`${total} minutes in ${overview.rounds.length === 1 ? "one round" : `${overview.rounds.length} rounds`}: ${overview.rounds.map((r) => KIND_LABEL[r.kind].replace(" round", "")).join(", ")}.`} onBack={onBack}>
+          {overview.summary}
+        </PageHead>
 
         {!run ? (
-          <section className="writeup-rules">
+          <section className="next-up writeup-rules">
             <h2>How this works</h2>
             <ul>
               <li>Starting picks a medium LeetCode problem you have not attempted for each DSA round, without naming its pattern, and makes a share link.</li>
@@ -75,9 +68,7 @@ export const MockView: React.FC<MockViewProps> = ({ mockId, onBack }) => {
         ) : (
           <>
             <section className="mock-share">
-              <div className="mock-share-head">
-                <Users size={15} aria-hidden /> Interviewer link
-              </div>
+              <h2>Interviewer link</h2>
               <p>Send this to the colleague running your mock. Anyone with the link can see the questions and what you wrote, and add scores, so share it only with them.</p>
               <div className="mock-share-row">
                 <input readOnly value={shareUrl} onFocus={(e) => e.currentTarget.select()} aria-label="Interviewer link" />
@@ -93,7 +84,7 @@ export const MockView: React.FC<MockViewProps> = ({ mockId, onBack }) => {
               <div className="mock-scoreline">
                 <span>You: {levelText(run.score?.self)}</span>
                 <span>{run.reviewer ?? "Interviewer"}: {levelText(run.score?.peer)}</span>
-                {run.score?.confidence && <span className="prep-chip" data-on="true">Counts as {run.score.confidence}</span>}
+                {run.score?.confidence && <span>Counts as {run.score.confidence}</span>}
               </div>
             </section>
             {run.rounds.map((r) => (
@@ -147,10 +138,10 @@ export const MockView: React.FC<MockViewProps> = ({ mockId, onBack }) => {
                   {overview.runs.map((x) => (
                     <li key={x.id}>
                       <button className="link-btn" onClick={() => void prepApi.mockRun(x.id).then(setRun)}>
-                        {x.startedOn}
+                        {day(x.startedOn)}
                       </button>
                       <span>{x.finished ? "finished" : "in progress"}</span>
-                      <span>You {levelText(x.score.self)} · interviewer {levelText(x.score.peer)}</span>
+                      <span>You {levelText(x.score.self)}, interviewer {levelText(x.score.peer)}</span>
                     </li>
                   ))}
                 </ul>

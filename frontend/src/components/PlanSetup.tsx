@@ -32,7 +32,7 @@ function nextMondayIso(): string {
 const TIMELINES: Array<{ weeks: number; label: string; line: string }> = [
   { weeks: 4, label: "1 month", line: "The essentials for your level: the patterns, lessons and designs asked most" },
   { weeks: 8, label: "2 months", line: "Essentials plus the next layer in every track" },
-  { weeks: 12, label: "3 months", line: "Almost everything for your level, with a few extras left out" },
+  { weeks: 12, label: "3 months", line: "Almost everything for your level, with a few extras left out. Most people pick this" },
   { weeks: 16, label: "4 months", line: "The whole syllabus with lighter weeks" },
   { weeks: 26, label: "6 months", line: "The whole syllabus, a little each day" },
 ];
@@ -45,9 +45,11 @@ const LEVELS: Array<{ id: TrackLevel; label: string }> = [
 ];
 const TRACKS = [
   { id: "dsa", label: "DSA" },
-  { id: "lld", label: "LLD" },
-  { id: "hld", label: "HLD" },
+  { id: "lld", label: "Low-level design" },
+  { id: "hld", label: "System design" },
 ] as const;
+
+const TRACK_NAME: Record<string, string> = Object.fromEntries(TRACKS.map((t) => [t.id, t.label]));
 
 function minutes(m: number): string {
   if (m === 0) return "None";
@@ -60,12 +62,12 @@ function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** "40 problems across 12 patterns · 4 LLD lessons, 3 LLD problems · 10 HLD lessons, 4 designs · 2 mocks" */
+/** "40 problems across 12 patterns", "4 low-level design lessons, 3 low-level design problems", ... */
 function countsLine(c: PlanPreview["includes"]): string[] {
   const out = [];
   if (c.problems) out.push(`${plural(c.problems, "problem")} across ${plural(c.patterns, "pattern")}`);
-  if (c.lldLessons || c.lldProblems) out.push(`${plural(c.lldLessons, "LLD lesson")}, ${plural(c.lldProblems, "LLD problem")}`);
-  if (c.hldLessons || c.designs) out.push(`${plural(c.hldLessons, "HLD lesson")}, ${plural(c.designs, "timed design")}`);
+  if (c.lldLessons || c.lldProblems) out.push(`${plural(c.lldLessons, "low-level design lesson")}, ${plural(c.lldProblems, "low-level design problem")}`);
+  if (c.hldLessons || c.designs) out.push(`${plural(c.hldLessons, "system design lesson")}, ${plural(c.designs, "timed design")}`);
   if (c.mocks) out.push(plural(c.mocks, "mock interview"));
   return out;
 }
@@ -163,16 +165,18 @@ export const PlanSetup: React.FC<PlanSetupProps> = ({ defaults, timelines, targe
   const weekly = 5 * weekday + 2 * weekend;
 
   return (
-    <section className="card prep-setup plan-setup" aria-labelledby="prep-setup-title">
-      <div className="learn-kicker">{current ? "Your plan" : "Set up your plan"}</div>
-      <h1 id="prep-setup-title" className="learn-next-title">
-        {current ? "Change your plan" : "Let's fit the plan to you"}
-      </h1>
-      <p className="learn-next-reason">
-        Say what you are interviewing for and how much time you have. The plan picks what fits, most important first. Exercises and solutions are in Python.
-        You can change any answer later and keep everything you have done.
-      </p>
+    <section className="plan-setup" aria-labelledby="prep-setup-title">
+      <header>
+        <h1 id="prep-setup-title" className="page-title">
+          {current ? "Change your plan" : "Fit the plan to your time"}
+        </h1>
+        <p className="page-sub">
+          Say what you are interviewing for and how much time you have. The plan picks what fits, most important first. You can change any answer later and keep
+          everything you have done.
+        </p>
+      </header>
 
+      <div className="setup-form">
       <div className="setup-step">
         <h2 className="setup-q">Which level are you interviewing for?</h2>
         <div className="setup-timelines setup-levels" role="radiogroup" aria-label="Target level">
@@ -202,13 +206,12 @@ export const PlanSetup: React.FC<PlanSetupProps> = ({ defaults, timelines, targe
               }}
             >
               <strong>{t.label}</strong>
-              {t.weeks === 12 && <span className="setup-badge">Most people</span>}
               <span>{t.line}</span>
             </button>
           ))}
           <div className="setup-timeline" data-on={custom}>
             <button type="button" role="radio" aria-checked={custom} className="link-btn setup-custom-btn" onClick={() => setCustom(true)}>
-              <strong>Custom</strong>
+              <strong>Another length</strong>
             </button>
             {custom ? (
               <label className="setup-custom">
@@ -263,7 +266,7 @@ export const PlanSetup: React.FC<PlanSetupProps> = ({ defaults, timelines, targe
           <span className="setup-time-label">Study days a week</span>
           <Chips value={studyDays} options={[3, 4, 5, 6]} label="Study days a week" render={(v) => String(v)} onPick={setStudyDays} />
         </div>
-        <p className="prep-note">Your weekly goal. Weeks that meet it count toward your rhythm; there is no daily streak to break.</p>
+        <p className="prep-note">Your weekly goal. Weeks that meet it count toward your rhythm, and there is no daily streak to break.</p>
       </div>
 
       <div className="setup-step">
@@ -282,16 +285,16 @@ export const PlanSetup: React.FC<PlanSetupProps> = ({ defaults, timelines, targe
             />
           </div>
         ))}
-        <p className="prep-note">New to this puts lessons first, with no test before you have been taught. Comfortable skips that track's basics (they stay in the Library).</p>
+        <p className="prep-note">New to this puts lessons first, with no test before you have been taught. Comfortable skips that track's basics, which stay in the Library.</p>
       </div>
 
-      <div className="setup-preview" aria-live="polite">
+      </div>
+
+      <aside className="next-up setup-preview" aria-live="polite">
         {preview ? (
           <>
             <div className="setup-preview-head">
-              <strong>
-                Your {preview.timelineWeeks}-week plan
-              </strong>
+              <h2>Your {preview.timelineWeeks}-week plan</h2>
               <span>
                 {day(preview.startDate)} to {day(preview.endDate)}
               </span>
@@ -317,7 +320,7 @@ export const PlanSetup: React.FC<PlanSetupProps> = ({ defaults, timelines, targe
                 <ul>
                   {preview.leftOutItems.map((i) => (
                     <li key={`${i.kind}-${i.id}`}>
-                      <span className="setup-track">{i.track === "practice" ? "Practice" : i.track.toUpperCase()}</span> {leftOutLine(i)}
+                      <span className="setup-track">{TRACK_NAME[i.track] ?? "Practice"}</span> {leftOutLine(i)}
                     </li>
                   ))}
                 </ul>
@@ -329,19 +332,18 @@ export const PlanSetup: React.FC<PlanSetupProps> = ({ defaults, timelines, targe
         ) : (
           <p className="prep-note">Working out what fits…</p>
         )}
-      </div>
-
-      {error && <p className="prep-error">{error}</p>}
-      <div className="learn-next-actions">
-        <button className="btn-primary learn-next-btn" onClick={save} disabled={busy}>
-          {current ? "Save changes" : "Start the plan"}
-        </button>
-        {onCancel && (
-          <button className="btn-secondary" onClick={onCancel} disabled={busy}>
-            Cancel
+        {error && <p className="prep-error">{error}</p>}
+        <div className="next-up-actions">
+          <button className="btn-primary" onClick={save} disabled={busy}>
+            {current ? "Save changes" : "Start the plan"}
           </button>
-        )}
-      </div>
+          {onCancel && (
+            <button className="btn-secondary" onClick={onCancel} disabled={busy}>
+              Cancel
+            </button>
+          )}
+        </div>
+      </aside>
     </section>
   );
 };

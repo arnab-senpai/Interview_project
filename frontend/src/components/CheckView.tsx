@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Clock, ExternalLink, Timer } from "lucide-react";
+import { ExternalLink, Timer } from "lucide-react";
 import { prepApi, type CheckItem, type CheckOverview, type CheckRun, type PrepResult, type WrittenAnswer } from "../api/prep";
 import { AnswerPad, AnswerRead, SaveNote, useAutosave } from "./AnswerPad";
 import { clock } from "./MockParts";
-import { RESULT_LABEL, day } from "./PrepParts";
+import { PageHead, RESULT_LABEL, day } from "./PrepParts";
 
 interface CheckViewProps {
   checkId: string;
@@ -43,7 +43,7 @@ export const CheckView: React.FC<CheckViewProps> = ({ checkId, onBack, onOpenGui
     void load();
   }, [load]);
 
-  if (!check) return <div className="learn-home">{error ? <p className="prep-error">{error}</p> : <div className="learn-loading">Loading…</div>}</div>;
+  if (!check) return <div className="learn-home plan-page">{error ? <p className="prep-error">{error}</p> : <div className="learn-loading">Loading…</div>}</div>;
 
   const start = async () => {
     setError(null);
@@ -56,22 +56,14 @@ export const CheckView: React.FC<CheckViewProps> = ({ checkId, onBack, onOpenGui
   };
 
   return (
-    <div className="learn-home guide">
+    <div className="learn-home plan-page task-page">
       <article className="guide-article mock check">
-        <button className="link-btn guide-back" onClick={onBack}>
-          <ArrowLeft size={14} aria-hidden /> Back
-        </button>
-        <div className="learn-kicker">
-          {check.assessment ? "Online assessment" : "Timed check"}
-          <span className="prep-dates">
-            <Clock size={12} aria-hidden /> {check.minutes} min
-          </span>
-        </div>
-        <h1 className="guide-title">{check.title}</h1>
+        <PageHead title={check.title} facts={`${check.minutes} minutes on one clock.`} onBack={onBack}>
+          {run ? null : check.summary}
+        </PageHead>
         {!run && (
           <>
-            <p className="guide-summary">{check.summary}</p>
-            <section className="writeup-rules">
+            <section className="next-up writeup-rules">
               <h2>How this works</h2>
               <ul>
                 <li>One clock of {check.minutes} minutes covers everything. It starts when you press the button and keeps counting past zero.</li>
@@ -193,7 +185,7 @@ function Running({ run, onFinished }: { run: CheckRun; onFinished: (r: CheckRun)
       {run.items.length > 1 && (
         <div className="check-tabs" role="tablist" aria-label="Questions">
           {run.items.map((i, n) => (
-            <button key={i.id} role="tab" aria-selected={i.id === open} className="prep-chip" data-on={i.id === open} onClick={() => go(i.id)}>
+            <button key={i.id} role="tab" aria-selected={i.id === open} onClick={() => go(i.id)}>
               {n + 1}. {itemName(i, n)}
             </button>
           ))}
@@ -203,7 +195,7 @@ function Running({ run, onFinished }: { run: CheckRun; onFinished: (r: CheckRun)
         {item.problem ? (
           <>
             <a className="mock-problem" href={item.problem.url} target="_blank" rel="noreferrer">
-              {item.problem.title} <span className="prep-task-min">· {item.problem.difficulty} · about {item.minutes} min</span> <ExternalLink size={13} aria-hidden />
+              {item.problem.title} <span className="prep-task-min">{item.problem.difficulty}, about {item.minutes} min</span> <ExternalLink size={13} aria-hidden />
             </a>
             <p className="today-note">{run.assessment ? "" : "Say the pattern before you code. "}Submit it on LeetCode, and paste your code here to keep it with this check.</p>
           </>
