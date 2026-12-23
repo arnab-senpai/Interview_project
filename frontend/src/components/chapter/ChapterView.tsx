@@ -750,7 +750,7 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
       {showNumbers && (
         <aside className="chapter-numbers" id="chapter-numbers" aria-label="Numbers">
           <div className="chapter-numbers-head">
-            <span style={{ fontWeight: 700, fontSize: 13 }}>Numbers</span>
+            <span style={{ fontWeight: 600, fontSize: "var(--text-sm)" }}>Numbers</span>
             <span style={{ flex: 1 }} />
             <button className="icon-btn" title="Back to the chapter's numbers" aria-label="Reset the numbers" onClick={resetInputs}>
               <RotateCcw size={12} />
@@ -834,7 +834,7 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
                 ))}
               </tbody>
             </table>
-            <div style={{ fontSize: 10.5, color: "var(--ink-muted)", marginTop: 8 }}>Hover a value for its formula. Units are decimal: 1 GB = 10⁹ bytes.</div>
+            <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)", marginTop: 8 }}>Hover a value for its formula. Units are decimal: 1 GB = 10⁹ bytes.</div>
           </details>
         </aside>
       )}

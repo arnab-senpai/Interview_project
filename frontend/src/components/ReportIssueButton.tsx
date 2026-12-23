@@ -67,7 +67,7 @@ export const ReportIssueButton: React.FC<ReportIssueButtonProps> = ({ topicId, b
           background: "transparent",
           border: "none",
           color: "var(--ink-muted)",
-          fontSize: 11,
+          fontSize: "var(--text-sm)",
           cursor: "pointer",
           padding: "2px 4px",
         }}
@@ -97,18 +97,18 @@ export const ReportIssueButton: React.FC<ReportIssueButtonProps> = ({ topicId, b
             style={{ width: "min(440px, 100%)", padding: 18, display: "flex", flexDirection: "column", gap: 10 }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontWeight: 600, fontSize: 14 }}>Report an issue</span>
+              <span style={{ fontWeight: 600, fontSize: "var(--text-sm)" }}>Report an issue</span>
               <button type="button" className="icon-btn" onClick={close} aria-label="Close">
                 <X size={13} />
               </button>
             </div>
-            <div className="mono" style={{ fontSize: 11, color: "var(--ink-muted)" }}>
+            <div className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
               {topicId} · {blockLabel ?? blockId}
             </div>
 
             {state === "sent" ? (
               <>
-                <p style={{ margin: 0, fontSize: 13 }}>Thanks. Your report was saved and will be reviewed.</p>
+                <p style={{ margin: 0, fontSize: "var(--text-sm)" }}>Thanks. Your report was saved and will be reviewed.</p>
                 <button type="button" className="btn-primary" onClick={close}>
                   Done
                 </button>
@@ -138,16 +138,16 @@ export const ReportIssueButton: React.FC<ReportIssueButtonProps> = ({ topicId, b
                   style={{
                     width: "100%",
                     padding: "9px 11px",
-                    borderRadius: 7,
+                    borderRadius: 4,
                     border: "1px solid var(--border)",
                     background: "var(--bg-subtle)",
                     color: "var(--ink-primary)",
-                    fontSize: 13,
+                    fontSize: "var(--text-sm)",
                     fontFamily: "inherit",
                     resize: "vertical",
                   }}
                 />
-                {error && <div style={{ color: "var(--danger)", fontSize: 12 }}>{error}</div>}
+                {error && <div style={{ color: "var(--danger)", fontSize: "var(--text-sm)" }}>{error}</div>}
                 <button type="submit" className="btn-primary" disabled={state === "sending" || message.trim().length < 3}>
                   {state === "sending" ? "Sending…" : "Send report"}
                 </button>

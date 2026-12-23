@@ -553,7 +553,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                 border: "none",
                 color: "inherit",
                 fontSize: 11.5,
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: "pointer",
                 padding: 0,
               }}
@@ -610,7 +610,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                 className={`hud-glass-pill mono ${activeChaos ? "active" : ""}`}
                 style={{
                   fontSize: 11,
-                  fontWeight: 700,
+                  fontWeight: 600,
                   cursor: "pointer",
                   borderColor: activeChaos ? "color-mix(in srgb, var(--danger) 72%, transparent)" : undefined,
                   color: activeChaos ? "var(--danger)" : undefined,
@@ -782,7 +782,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                   }}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <div className="mono" style={{ fontSize: 10, fontWeight: 700, color: tierColor, marginBottom: 6 }}>
+                  <div className="mono" style={{ fontSize: 10, fontWeight: 600, color: tierColor, marginBottom: 6 }}>
                     SANDBOX LOAD ({telemetry.healthTier.toUpperCase()})
                   </div>
                   <div style={{ fontSize: 11, color: "var(--ink-muted)", marginBottom: 8, lineHeight: 1.45 }}>
@@ -804,12 +804,12 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 11.5, marginBottom: 10 }}>
                     <div style={{ padding: "6px 8px", borderRadius: 8, background: "var(--bg-subtle)" }}>
                       <div className="mono" style={{ fontSize: 9.5, color: "var(--ink-muted)" }}>TRACE LATENCY</div>
-                      <div className="mono" style={{ fontWeight: 700 }}>{telemetry.traceLatencyMs} ms</div>
+                      <div className="mono" style={{ fontWeight: 600 }}>{telemetry.traceLatencyMs} ms</div>
                       <div style={{ fontSize: 9.5, color: "var(--ink-muted)" }}>one request, this trace</div>
                     </div>
                     <div style={{ padding: "6px 8px", borderRadius: 8, background: "var(--bg-subtle)" }}>
                       <div className="mono" style={{ fontSize: 9.5, color: "var(--ink-muted)" }}>BUSIEST PART</div>
-                      <div className="mono" style={{ fontWeight: 700, color: tierColor }}>
+                      <div className="mono" style={{ fontWeight: 600, color: tierColor }}>
                         {Math.round(telemetry.bottleneckUtilization * 100)}%
                       </div>
                       <div style={{ fontSize: 9.5, color: "var(--ink-muted)" }}>of one instance; target {Math.round(TARGET_UTILIZATION * 100)}%</div>
@@ -920,7 +920,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                 </div>
                 {onSelectLayer && (
                   <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
-                    <span className="mono" style={{ fontSize: 9.5, color: "var(--ink-muted)", fontWeight: 700, marginRight: 3 }}>
+                    <span className="mono" style={{ fontSize: 9.5, color: "var(--ink-muted)", fontWeight: 600, marginRight: 3 }}>
                       LAYER
                     </span>
                     <button
@@ -985,7 +985,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                             }}
                           />
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <div className="mono" style={{ fontWeight: 700, fontSize: 12, color: "var(--ink-primary)" }}>
+                            <div className="mono" style={{ fontWeight: 600, fontSize: 12, color: "var(--ink-primary)" }}>
                               {item.title}
                             </div>
                             <div style={{ fontSize: 11, color: "var(--ink-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -1031,7 +1031,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                                       alignItems: "center",
                                       justifyContent: "center",
                                       fontSize: 10,
-                                      fontWeight: 700,
+                                      fontWeight: 600,
                                       flexShrink: 0,
                                       background: isCompleted
                                         ? "var(--success)"
@@ -1135,7 +1135,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                         marginBottom: 3,
                       }}
                     >
-                      <div className="mono" style={{ fontSize: 11, fontWeight: 700 }}>{st.phaseTitle}</div>
+                      <div className="mono" style={{ fontSize: 11, fontWeight: 600 }}>{st.phaseTitle}</div>
                       <div className="mono" style={{ fontSize: 10, color: "var(--ink-muted)" }}>{st.protocol} · +{st.latencyDeltaMs}ms</div>
                     </button>
                   ))}
@@ -1179,7 +1179,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                 flexShrink: 0,
               }}
             >
-              <span className="mono" style={{ fontSize: 10.5, fontWeight: 700, color: "var(--accent)", letterSpacing: "0.05em" }}>
+              <span className="mono" style={{ fontSize: 10.5, fontWeight: 600, color: "var(--accent)", letterSpacing: "0.05em" }}>
                 {rightInspectNode && selectedNode
                   ? "COMPONENT SPECS"
                   : playbackState === "completed"
@@ -1221,15 +1221,15 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginTop: 10 }}>
                     <div style={{ padding: "7px 9px", borderRadius: 8, background: "var(--bg-subtle)" }}>
                       <div className="mono" style={{ fontSize: 9, color: "var(--ink-muted)" }}>PROTOCOL</div>
-                      <div className="mono" style={{ fontSize: 11, fontWeight: 700 }}>{selectedNode.specs.protocol}</div>
+                      <div className="mono" style={{ fontSize: 11, fontWeight: 600 }}>{selectedNode.specs.protocol}</div>
                     </div>
                     <div style={{ padding: "7px 9px", borderRadius: 8, background: "var(--bg-subtle)" }}>
                       <div className="mono" style={{ fontSize: 9, color: "var(--ink-muted)" }}>BASE LATENCY</div>
-                      <div className="mono" style={{ fontSize: 11, fontWeight: 700 }}>{selectedNode.specs.baseLatencyMs} ms</div>
+                      <div className="mono" style={{ fontSize: 11, fontWeight: 600 }}>{selectedNode.specs.baseLatencyMs} ms</div>
                     </div>
                     <div style={{ padding: "7px 9px", borderRadius: 8, background: "var(--bg-subtle)" }}>
                       <div className="mono" style={{ fontSize: 9, color: "var(--ink-muted)" }}>CAP PROFILE</div>
-                      <div className="mono" style={{ fontSize: 11, fontWeight: 700 }}>{selectedNode.specs.capProfile}</div>
+                      <div className="mono" style={{ fontSize: 11, fontWeight: 600 }}>{selectedNode.specs.capProfile}</div>
                     </div>
                     <div style={{ padding: "7px 9px", borderRadius: 8, background: "var(--bg-subtle)" }}>
                       <div className="mono" style={{ fontSize: 9, color: "var(--ink-muted)" }}>LIVE LOAD</div>
@@ -1237,7 +1237,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                         className="mono"
                         style={{
                           fontSize: 11,
-                          fontWeight: 700,
+                          fontWeight: 600,
                           color:
                             activeNodeUtilPct === null
                               ? "var(--ink-muted)"
@@ -1256,13 +1256,13 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                   </div>
 
                   <div style={{ marginTop: 12, fontSize: 12 }}>
-                    <div className="mono" style={{ fontSize: 10, fontWeight: 700, color: "var(--success)", marginBottom: 4 }}>
+                    <div className="mono" style={{ fontSize: 10, fontWeight: 600, color: "var(--success)", marginBottom: 4 }}>
                       WHEN TO USE
                     </div>
                     <ul style={{ margin: "0 0 10px 15px", padding: 0, lineHeight: 1.5, color: "var(--ink-secondary)" }}>
                       {selectedNode.whenToUse.map((w, i) => <li key={i}>{w}</li>)}
                     </ul>
-                    <div className="mono" style={{ fontSize: 10, fontWeight: 700, color: "var(--danger)", marginBottom: 4 }}>
+                    <div className="mono" style={{ fontSize: 10, fontWeight: 600, color: "var(--danger)", marginBottom: 4 }}>
                       FAILURE MODES
                     </div>
                     <ul style={{ margin: "0 0 0 15px", padding: 0, lineHeight: 1.5, color: "var(--ink-secondary)" }}>
@@ -1281,11 +1281,11 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginTop: 10 }}>
                     <div style={{ padding: "7px 9px", borderRadius: 8, background: "var(--bg-subtle)" }}>
                       <div className="mono" style={{ fontSize: 9, color: "var(--ink-muted)" }}>TOTAL HOPS</div>
-                      <div className="mono" style={{ fontSize: 11.5, fontWeight: 700 }}>{steps.length}</div>
+                      <div className="mono" style={{ fontSize: 11.5, fontWeight: 600 }}>{steps.length}</div>
                     </div>
                     <div style={{ padding: "7px 9px", borderRadius: 8, background: "var(--bg-subtle)" }}>
                       <div className="mono" style={{ fontSize: 9, color: "var(--ink-muted)" }}>BASE SUM</div>
-                      <div className="mono" style={{ fontSize: 11.5, fontWeight: 700 }}>{totalLatencyMs.toFixed(1)} ms</div>
+                      <div className="mono" style={{ fontSize: 11.5, fontWeight: 600 }}>{totalLatencyMs.toFixed(1)} ms</div>
                     </div>
                   </div>
 
@@ -1308,7 +1308,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                         border: "none",
                         color: "var(--accent)",
                         fontSize: 11.5,
-                        fontWeight: 700,
+                        fontWeight: 600,
                         cursor: "pointer",
                         textAlign: "left",
                         padding: "4px 0",
@@ -1334,7 +1334,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                     </span>
                   </div>
 
-                  <div className="mono" style={{ fontSize: 11.5, fontWeight: 700, color: "var(--ink-primary)", marginBottom: 6 }}>
+                  <div className="mono" style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-primary)", marginBottom: 6 }}>
                     {nodeLabel(currentStep.sourceNodeId)} → {nodeLabel(currentStep.targetNodeId)}
                   </div>
 
@@ -1377,7 +1377,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                       border: "none",
                       color: "var(--accent)",
                       fontSize: 11.5,
-                      fontWeight: 700,
+                      fontWeight: 600,
                       cursor: "pointer",
                       padding: 0,
                     }}
@@ -1434,7 +1434,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
                         border: "none",
                         color: "var(--accent)",
                         fontSize: 11.5,
-                        fontWeight: 700,
+                        fontWeight: 600,
                         cursor: "pointer",
                         padding: 0,
                       }}
@@ -1611,7 +1611,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
             }}
             title="Requests a second entering at the client. Caches and CDNs pass on only their misses."
           >
-            <label htmlFor="hud-qps-range" className="mono" style={{ fontSize: 10.5, fontWeight: 700, color: "var(--ink-muted)" }}>
+            <label htmlFor="hud-qps-range" className="mono" style={{ fontSize: 10.5, fontWeight: 600, color: "var(--ink-muted)" }}>
               Ingress
             </label>
             <input
@@ -1625,7 +1625,7 @@ export const ExplorerWorkspace: React.FC<ExplorerWorkspaceProps> = ({
               className="hud-qps-slider"
               aria-label="Ingress requests per second"
             />
-            <span className="mono" style={{ fontSize: 10.5, fontWeight: 700, color: tierColor, minWidth: 54 }}>
+            <span className="mono" style={{ fontSize: 10.5, fontWeight: 600, color: tierColor, minWidth: 54 }}>
               {formatCompactRps(ingressRps)}/s
             </span>
           </div>
