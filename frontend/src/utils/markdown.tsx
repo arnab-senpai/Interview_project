@@ -137,7 +137,7 @@ export function headingId(text: string): string {
 export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.ReactNode {
   if (!md.trim()) {
     return (
-      <div className="mono" style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+      <div className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
         Nothing written yet. Start capturing trade-offs, latency math, or hop quotes...
       </div>
     );
@@ -189,7 +189,7 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
           key={`code-${i}`}
           style={{
             margin: "8px 0",
-            borderRadius: 7,
+            borderRadius: 4,
             border: "1px solid var(--border)",
             background: "var(--bg-subtle)",
             overflow: "hidden",
@@ -199,11 +199,10 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
             <div
               className="mono"
               style={{
-                fontSize: 9.5,
+                fontSize: "var(--text-sm)",
                 padding: "3px 10px",
                 borderBottom: "1px solid var(--border-soft)",
                 color: "var(--accent)",
-                textTransform: "uppercase",
               }}
             >
               {lang}
@@ -214,7 +213,7 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
             style={{
               margin: 0,
               padding: "9px 11px",
-              fontSize: 11.5,
+              fontSize: "var(--text-sm)",
               lineHeight: 1.5,
               overflowX: "auto",
               whiteSpace: "pre-wrap",
@@ -230,7 +229,7 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
     // Headings
     if (line.startsWith("### ")) {
       blocks.push(
-        <h4 key={`h3-${i}`} className="mono" style={{ margin: "12px 0 4px", fontSize: 13, color: "var(--accent)" }}>
+        <h4 key={`h3-${i}`} className="mono" style={{ margin: "12px 0 4px", fontSize: "var(--text-sm)", color: "var(--accent)" }}>
           {renderInlineFormatting(line.slice(4))}
         </h4>
       );
@@ -239,7 +238,7 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
     }
     if (line.startsWith("## ")) {
       blocks.push(
-        <h3 key={`h2-${i}`} id={opts.headingIds ? headingId(line.slice(3)) : undefined} className="mono" style={{ margin: "14px 0 6px", fontSize: 14.5, color: "var(--ink-primary)" }}>
+        <h3 key={`h2-${i}`} id={opts.headingIds ? headingId(line.slice(3)) : undefined} className="mono" style={{ margin: "14px 0 6px", fontSize: "var(--text-sm)", color: "var(--ink-primary)" }}>
           {renderInlineFormatting(line.slice(3))}
         </h3>
       );
@@ -253,7 +252,7 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
           className="mono"
           style={{
             margin: "6px 0 8px",
-            fontSize: 16.5,
+            fontSize: "var(--text-md)",
             paddingBottom: 6,
             borderBottom: "1px solid var(--border-soft)",
           }}
@@ -272,11 +271,9 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
           key={`bq-${i}`}
           style={{
             margin: "8px 0",
-            padding: "6px 12px",
-            borderLeft: "3px solid var(--accent)",
-            background: "var(--accent-soft)",
-            borderRadius: "0 6px 6px 0",
-            fontSize: 12.5,
+            padding: "2px 0 2px 14px",
+            borderLeft: "1px solid var(--border-strong)",
+            fontSize: "var(--text-sm)",
             lineHeight: 1.55,
             color: "var(--ink-primary)",
           }}
@@ -296,7 +293,7 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
         i++;
       }
       blocks.push(
-        <ul key={`ul-${i}`} style={{ margin: "6px 0 8px 18px", padding: 0, fontSize: 13, lineHeight: 1.6 }}>
+        <ul key={`ul-${i}`} style={{ margin: "6px 0 8px 18px", padding: 0, fontSize: "var(--text-sm)", lineHeight: 1.6 }}>
           {items.map((item, idx) => {
             // A checklist item from the note editor: "- [ ] text" or "- [x] text".
             const task = /^\[([ xX])\]\s+/.exec(item);
@@ -364,7 +361,7 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
     }
 
     blocks.push(
-      <p key={`p-${i}`} style={{ margin: "6px 0", fontSize: 13, lineHeight: 1.62, color: "var(--ink-secondary)" }}>
+      <p key={`p-${i}`} style={{ margin: "6px 0", fontSize: "var(--text-sm)", lineHeight: 1.62, color: "var(--ink-secondary)" }}>
         {renderInlineFormatting(line)}
       </p>
     );

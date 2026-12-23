@@ -172,10 +172,10 @@ export function IsometricNodeGlyph({
           {[-15, -9, -3, 3].map((yOff, i) => (
             <line key={i} x1="-17" y1={yOff} x2="-4" y2={yOff + 6} stroke={stroke} strokeWidth={1.15} />
           ))}
-          <circle cx={6} cy={-10} r={1.8} fill={kind === "gpu_cluster" ? "var(--purple)" : "var(--success)"} />
+          <circle cx={6} cy={-10} r={1.8} fill={kind === "gpu_cluster" ? "var(--ink-secondary)" : "var(--success)"} />
           <circle cx={12} cy={-13} r={1.8} fill={stroke} />
           {kind === "gpu_cluster" && (
-            <text x={11} y={4} textAnchor="middle" className="mono" fontSize="7.5" fontWeight="700" fill="var(--purple)">
+            <text x={11} y={4} textAnchor="middle" className="mono" fontSize="7.5" fontWeight="700" fill="var(--ink-secondary)">
               GPU
             </text>
           )}
@@ -208,7 +208,7 @@ export function IsometricNodeGlyph({
           <path d="M -21 -6 A 21 8.5 0 0 0 21 -6" fill="none" stroke={stroke} strokeWidth={1.1} opacity={0.75} />
           <path d="M -21 3 A 21 8.5 0 0 0 21 3" fill="none" stroke={stroke} strokeWidth={1.1} opacity={0.75} />
           {kind === "vector_db" && (
-            <text x={0} y={-13} textAnchor="middle" className="mono" fontSize="7" fontWeight="700" fill="var(--purple)">
+            <text x={0} y={-13} textAnchor="middle" className="mono" fontSize="7" fontWeight="700" fill="var(--ink-secondary)">
               HNSW
             </text>
           )}

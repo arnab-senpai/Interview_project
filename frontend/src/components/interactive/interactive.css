@@ -6,7 +6,7 @@
 /* A run, step by step */
 .il-replay { margin: 16px 0 24px; padding: 14px 16px; border: 1px solid var(--border-soft); border-radius: var(--radius-lg); background: var(--bg-surface); }
 .il-replay > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 12px; font-size: 15px; }
-.il-tag { padding: 2px 8px; border-radius: 99px; background: var(--bg-subtle); color: var(--ink-secondary); font-size: 12px; font-weight: 600; }
+.il-tag { padding: 2px 8px; border-radius: 6px; background: var(--bg-subtle); color: var(--ink-secondary); font-size: 12px; font-weight: 600; }
 .il-tag[data-mine] { background: var(--accent-soft); color: var(--accent); }
 .il-say { min-height: 78px; padding: 10px 0; }
 .il-say p { margin: 0 !important; font-size: 15px !important; line-height: 1.55 !important; color: var(--ink-primary) !important; }
@@ -26,17 +26,17 @@
 .il-row ol { position: relative; display: flex; list-style: none; margin: 0; padding: 0; }
 .il-row li { flex: 1 1 0; min-width: max(42px, min-content); margin: 0; }
 .il-slot { display: block; padding: 5px 2px; border: solid transparent; border-width: 2px 0; }
-.il-cell { display: grid; place-items: center; height: 40px; padding: 0 4px; border: 1.5px solid var(--border-soft); border-radius: 8px; background: var(--bg-surface-solid); color: var(--ink-muted); font-size: 12px; font-weight: 600; letter-spacing: -0.01em; }
+.il-cell { display: grid; place-items: center; height: 40px; padding: 0 4px; border: 1.5px solid var(--border-soft); border-radius: 4px; background: var(--bg-surface-solid); color: var(--ink-muted); font-size: 12px; font-weight: 600; letter-spacing: -0.01em; }
 .il-index { display: block; font-size: 11.5px; line-height: 1.2; text-align: center; color: var(--ink-muted); }
 .il-row li[data-empty] .il-cell { border-style: dashed; background: none; }
 .il-row li[data-in="true"] .il-slot { border-color: var(--accent); background: var(--accent-soft); }
-.il-row li[data-first="true"] .il-slot { border-left-width: 2px; padding-left: 1px; border-radius: 10px 0 0 10px; }
-.il-row li[data-last="true"] .il-slot { border-right-width: 2px; padding-right: 1px; border-radius: 0 10px 10px 0; }
-.il-row li[data-first="true"][data-last="true"] .il-slot { border-radius: 10px; }
+.il-row li[data-first="true"] .il-slot { border-left-width: 2px; padding-left: 1px; border-radius: 6px 0 0 6px; }
+.il-row li[data-last="true"] .il-slot { border-right-width: 2px; padding-right: 1px; border-radius: 0 6px 6px 0; }
+.il-row li[data-first="true"][data-last="true"] .il-slot { border-radius: 6px; }
 .il-row li[data-in="true"] .il-cell { border-color: var(--accent); color: var(--ink-primary); }
 .il-row li[data-at="true"] .il-cell { border-color: var(--accent); background: var(--accent-soft); color: var(--ink-primary); }
 .il-past .il-cell { border-style: dashed; background: none; font-weight: 400; }
-.il-chip[data-square] { border-radius: 6px; }
+.il-chip[data-square] { border-radius: 4px; }
 .il-ptr { display: flex; justify-content: center; gap: 4px; height: 22px; padding-top: 4px; font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-secondary); }
 .il-ptr b { font-weight: 600; }
 .il-ptr b[data-hot="true"] { color: var(--accent); }
@@ -46,11 +46,11 @@
 .il-counts[data-hot="true"], .il-number[data-hot="true"] { border-color: var(--accent); }
 .il-number b { font-size: 18px; font-variant-numeric: tabular-nums; }
 .il-name { font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-secondary); }
-.il-chip { padding: 2px 9px; border-radius: 99px; background: var(--bg-subtle); font-size: 13px; }
+.il-chip { padding: 2px 9px; border-radius: 6px; background: var(--bg-subtle); font-size: 13px; }
 .il-chip[data-zero="true"], .il-empty { color: var(--ink-muted); }
 .il-vars p { margin: 0 0 8px !important; font-size: 14px !important; }
 .il-vars dl { display: grid; gap: 4px; margin: 0; font-family: var(--font-mono); font-size: 13px; }
-.il-vars dl > div { display: grid; grid-template-columns: 120px 1fr; gap: 10px; padding: 3px 8px; border-radius: 6px; }
+.il-vars dl > div { display: grid; grid-template-columns: 120px 1fr; gap: 10px; padding: 3px 8px; border-radius: 4px; }
 .il-vars dl > div[data-hot="true"] { background: var(--accent-soft); }
 .il-vars dd { margin: 0; overflow-wrap: anywhere; }
 
@@ -95,7 +95,7 @@
 .il-bits td[data-hot="true"] { border-color: var(--accent); }
 .il-arrow[data-chosen="true"] { stroke: var(--success); stroke-width: 4; }
 .il-map td i { position: absolute; top: 1px; left: 5px; font-size: 11px; font-style: normal; opacity: 0.75; }
-.il-key [data-tone="gave"]::before { width: 20px; border-color: var(--success); border-radius: 7px; background: var(--success-bg); }
+.il-key [data-tone="gave"]::before { width: 20px; border-color: var(--success); border-radius: 4px; background: var(--success-bg); }
 .il-heaps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .il-heap { flex: 1 1 200px; padding: 8px 12px; border: 1.5px solid var(--border-soft); border-radius: var(--radius-md); }
 
@@ -105,7 +105,7 @@
 .il-track + .il-track { border-top: 1px dashed var(--border-soft); }
 .il-track > .il-name { padding-top: 5px; overflow-wrap: anywhere; }
 .il-track > div, .il-ticks > div { position: relative; }
-.il-bar { container-type: inline-size; position: absolute; height: 25px; border: 1.5px solid var(--border-strong, var(--ink-muted)); border-radius: 6px; background: var(--bg-surface-solid); font-size: 12px; line-height: 22px; text-align: center; white-space: nowrap; }
+.il-bar { container-type: inline-size; position: absolute; height: 25px; border: 1.5px solid var(--border-strong, var(--ink-muted)); border-radius: 4px; background: var(--bg-surface-solid); font-size: 12px; line-height: 22px; text-align: center; white-space: nowrap; }
 .il-bar[data-now="true"] { border-color: var(--accent); background: var(--accent-soft); }
 @container (max-width: 34px) { .il-bar b { display: none; } }
 .il-moment { position: absolute; inset: -4px auto -2px; border-left: 2px solid var(--accent); }
@@ -129,14 +129,14 @@
 .il-msg::after { content: ""; position: absolute; bottom: -5px; border: 4.5px solid transparent; }
 .il-log li[data-dir="right"] .il-msg::after { right: -1px; border-right-width: 0; border-left-color: currentColor; }
 .il-log li[data-dir="left"] .il-msg::after { left: -1px; border-left-width: 0; border-right-color: currentColor; }
-.il-log li[data-dir="self"] .il-msg { padding: 0 4px 0 6px; border: 1.5px solid currentColor; border-left: 0; border-radius: 0 8px 8px 0; }
-.il-log li[data-edge="true"] .il-msg { border-left: 1.5px solid currentColor; border-right: 0; border-radius: 8px 0 0 8px; }
+.il-log li[data-dir="self"] .il-msg { padding: 0 4px 0 6px; border: 1.5px solid currentColor; border-left: 0; border-radius: 0 4px 4px 0; }
+.il-log li[data-edge="true"] .il-msg { border-left: 1.5px solid currentColor; border-right: 0; border-radius: 4px 0 0 4px; }
 .il-log li[data-dir="self"] em { position: static; transform: none; }
 .il-log li[data-dir="self"] .il-msg::after { display: none; }
 .il-log li[data-kind="return"] .il-msg { border-bottom-style: dashed; }
 .il-log li[data-kind="raise"] { color: var(--danger); }
 .il-log li[data-now="true"] { color: var(--accent); }
-.il-log li[data-now="true"] em { font-weight: 700; }
+.il-log li[data-now="true"] em { font-weight: 600; }
 .il-log li[data-kind="raise"][data-now="true"] { color: var(--danger); }
 
 /* The learner's own run */
@@ -165,7 +165,7 @@
 
 /* The bucket */
 .il-toy h3, .il-set h3, .il-predict h3, .il-points h3 { margin: 0 0 12px; font-size: 16px; }
-.il-bucket { display: flex; flex-wrap: wrap-reverse; align-content: flex-start; justify-content: center; gap: 8px; width: 210px; min-height: 104px; margin: 0 auto; padding: 14px 14px 12px; border: 3px solid var(--ink-secondary); border-top: 0; border-radius: 6px 6px 22px 22px; }
+.il-bucket { display: flex; flex-wrap: wrap-reverse; align-content: flex-start; justify-content: center; gap: 8px; width: 210px; min-height: 104px; margin: 0 auto; padding: 14px 14px 12px; border: 3px solid var(--ink-secondary); border-top: 0; border-radius: 4px 4px 6px 6px; }
 .il-bucket > span { position: relative; width: 28px; height: 28px; overflow: hidden; border: 1.5px dashed var(--border-strong, var(--ink-muted)); border-radius: 50%; }
 .il-bucket > span[data-on="true"] { border: 1.5px solid var(--accent); background: var(--accent); }
 .il-bucket i { position: absolute; inset: auto 0 0; background: var(--accent-soft); }
@@ -173,7 +173,7 @@
 .il-toy-buttons { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
 .il-toy-buttons button { display: inline-flex; align-items: center; gap: 6px; }
 .il-answers { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; min-height: 26px; margin: 14px 0; font-size: 13.5px; color: var(--ink-muted); }
-.il-answers span { padding: 2px 8px; border-radius: 6px; background: var(--success-bg); color: var(--success); font-size: 12.5px; font-weight: 650; }
+.il-answers span { padding: 2px 8px; border-radius: 4px; background: var(--success-bg); color: var(--success); font-size: 12.5px; font-weight: 600; }
 .il-answers span[data-ok="false"] { background: var(--danger-bg); color: var(--danger); }
 .il-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; font-size: 14px; }
 .il-sliders input { display: block; width: 100%; margin-top: 6px; accent-color: var(--accent); }
@@ -205,7 +205,7 @@
 .il-question .build-field { margin: 14px 0 12px; }
 .il-points label { display: grid; grid-template-columns: 20px 1fr; gap: 8px; padding: 6px 0; font-size: 14.5px; line-height: 1.5; cursor: pointer; }
 .il-points input { width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--accent); }
-.il-score { margin: 8px 0 12px; font-weight: 650; }
+.il-score { margin: 8px 0 12px; font-weight: 600; }
 .il-sample h3 { margin-top: 0; }
 
 @media (max-width: 1100px) {
@@ -236,7 +236,7 @@
 .il-ring-hint { text-anchor: middle; }
 .il-ring-pointer { fill: var(--accent); font-size: 12px; font-family: var(--font-mono, monospace); }
 .il-ring-key { fill: var(--ink-primary); }
-.il-ring-start { fill: var(--ink-primary); font-size: 12.5px; font-weight: 700; text-anchor: middle; }
+.il-ring-start { fill: var(--ink-primary); font-size: 12.5px; font-weight: 600; text-anchor: middle; }
 
 /* A lift in its shaft */
 .il-shaft svg { display: block; width: 100%; max-width: 300px; margin: 0 auto; }
@@ -244,7 +244,7 @@
 .il-shaft-floor { stroke: var(--border-soft); stroke-width: 1; }
 .il-shaft-number { fill: var(--ink-muted); font-size: 12.5px; text-anchor: end; font-variant-numeric: tabular-nums; }
 .il-shaft-button { fill: none; stroke: var(--border-soft); stroke-width: 1.5; }
-.il-shaft [data-waiting="true"] .il-shaft-number { fill: var(--ink-primary); font-weight: 700; }
+.il-shaft [data-waiting="true"] .il-shaft-number { fill: var(--ink-primary); font-weight: 600; }
 .il-shaft [data-waiting="true"] .il-shaft-button { fill: var(--ink-primary); stroke: var(--ink-primary); }
 .il-shaft .il-key [data-tone="waits"]::before { border-color: var(--ink-primary); background: var(--ink-primary); border-radius: 50%; }
 .il-shaft-order { fill: var(--success); font-size: 12px; font-weight: 600; }
@@ -252,5 +252,5 @@
 .il-shaft-car rect { fill: var(--accent); }
 .il-shaft-car path { fill: none; stroke: var(--bg-surface-solid); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 @media (prefers-reduced-motion: reduce) { .il-shaft-car { transition: none; } }
-.il-key [data-tone="start"]::before { width: 10px; height: 10px; border-color: var(--ink-primary); border-radius: 1px; background: var(--ink-primary); transform: rotate(45deg); }
+.il-key [data-tone="start"]::before { width: 10px; height: 10px; border-color: var(--ink-primary); border-radius: 2px; background: var(--ink-primary); transform: rotate(45deg); }
 .il-key [data-tone="good"]::before { border-color: var(--success); background: var(--success-bg); }

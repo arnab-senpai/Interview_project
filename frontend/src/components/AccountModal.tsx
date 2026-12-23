@@ -152,7 +152,6 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             inset: 0,
             zIndex: 75,
             background: "rgba(3, 5, 14, 0.76)",
-            backdropFilter: "blur(8px)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -169,7 +168,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               width: "min(760px, 95vw)",
               maxHeight: "90vh",
               overflowY: "auto",
-              borderRadius: 14,
+              borderRadius: 6,
               background: "var(--bg-surface-solid)",
               border: "1px solid var(--border)",
               boxShadow: "0 24px 72px rgba(0, 0, 0, 0.55)",
@@ -186,11 +185,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <User size={18} />
                 </div>
                 <div>
-                  <div className="mono" style={{ fontSize: 15, fontWeight: 700 }}>
+                  <div className="mono" style={{ fontSize: "var(--text-md)", fontWeight: 600 }}>
                     {user?.displayName ?? "Local Guest"}
                   </div>
-                  <div className="mono" style={{ fontSize: 11, color: "var(--accent)" }}>
-                    @{user?.username ?? "guest"} · {user?.isGuest ? "GUEST WORKSPACE" : "JWT AUTHENTICATED"}
+                  <div className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--accent)" }}>
+                    @{user?.username ?? "guest"} · {user?.isGuest ? "Guest" : "Signed in"}
                   </div>
                 </div>
               </div>
@@ -225,7 +224,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             </div>
 
             {error && (
-              <div style={{ padding: "8px 11px", borderRadius: 7, background: "var(--danger-bg)", color: "var(--danger)", fontSize: 12 }}>
+              <div style={{ padding: "8px 11px", borderRadius: 4, background: "var(--danger-bg)", color: "var(--danger)", fontSize: "var(--text-sm)" }}>
                 {error}
               </div>
             )}
@@ -246,13 +245,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
             {/* Profile & Daily Goal Preferences */}
             <form onSubmit={handleSavePrefs} className="card" style={{ display: "grid", gap: 12 }}>
-              <div className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)" }}>
-                PERSONALIZATION & DAILY TARGET
+              <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)" }}>
+                Your name and daily target
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 130px 170px", gap: 10, alignItems: "end" }}>
                 <div>
-                  <label htmlFor="pref-display-name" className="mono" style={{ display: "block", fontSize: 10, color: "var(--ink-muted)", marginBottom: 4 }}>
-                    DISPLAY NAME
+                  <label htmlFor="pref-display-name" className="mono" style={{ display: "block", fontSize: "var(--text-sm)", color: "var(--ink-muted)", marginBottom: 4 }}>
+                    Display name
                   </label>
                   <input
                     id="pref-display-name"
@@ -262,17 +261,17 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     style={{
                       width: "100%",
                       padding: "7px 10px",
-                      borderRadius: 6,
+                      borderRadius: 4,
                       border: "1px solid var(--border)",
                       background: "var(--bg-subtle)",
                       color: "var(--ink-primary)",
-                      fontSize: 12.5,
+                      fontSize: "var(--text-sm)",
                     }}
                   />
                 </div>
                 <div>
-                  <label htmlFor="pref-daily-goal" className="mono" style={{ display: "block", fontSize: 10, color: "var(--ink-muted)", marginBottom: 4 }}>
-                    DAILY ACTIONS GOAL
+                  <label htmlFor="pref-daily-goal" className="mono" style={{ display: "block", fontSize: "var(--text-sm)", color: "var(--ink-muted)", marginBottom: 4 }}>
+                    Daily actions goal
                   </label>
                   <input
                     id="pref-daily-goal"
@@ -285,17 +284,17 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     style={{
                       width: "100%",
                       padding: "7px 10px",
-                      borderRadius: 6,
+                      borderRadius: 4,
                       border: "1px solid var(--border)",
                       background: "var(--bg-subtle)",
                       color: "var(--ink-primary)",
-                      fontSize: 12.5,
+                      fontSize: "var(--text-sm)",
                     }}
                   />
                 </div>
                 <div>
-                  <label htmlFor="pref-lens" className="mono" style={{ display: "block", fontSize: 10, color: "var(--ink-muted)", marginBottom: 4 }}>
-                    DEFAULT LENS
+                  <label htmlFor="pref-lens" className="mono" style={{ display: "block", fontSize: "var(--text-sm)", color: "var(--ink-muted)", marginBottom: 4 }}>
+                    Default lens
                   </label>
                   <select
                     id="pref-lens"
@@ -305,11 +304,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     style={{
                       width: "100%",
                       padding: "7px 10px",
-                      borderRadius: 6,
+                      borderRadius: 4,
                       border: "1px solid var(--border)",
                       background: "var(--bg-subtle)",
                       color: "var(--ink-primary)",
-                      fontSize: 12.5,
+                      fontSize: "var(--text-sm)",
                     }}
                   >
                     <option value="intuition">Analogy / Intuition</option>
@@ -320,7 +319,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               </div>
               <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 10 }}>
                 {prefsSaved && (
-                  <span className="mono" style={{ fontSize: 11, color: "var(--success)" }}>
+                  <span className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--success)" }}>
                     Saved ✓
                   </span>
                 )}
@@ -333,16 +332,16 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             {/* Personal Study API Token Generator */}
             <div className="card" style={{ display: "grid", gap: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--purple)", display: "flex", alignItems: "center", gap: 6 }}>
-                  <KeyRound size={13} /> PERSONAL STUDY API TOKENS (sc_live_*)
+                <span className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-secondary)", display: "flex", alignItems: "center", gap: 6 }}>
+                  <KeyRound size={13} /> Personal study API tokens (sc_live_*)
                 </span>
-                <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-muted)" }}>
+                <span className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
                   Use as Bearer or X-Study-Token
                 </span>
               </div>
 
               {user?.isGuest ? (
-                <div style={{ fontSize: 12.5, color: "var(--ink-secondary)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-secondary)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
                   <span>Create a free local account to generate revocable personal tokens for CLI sync or external clients.</span>
                   <button
                     className="btn-secondary"
@@ -369,11 +368,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                         flex: 1,
                         minWidth: 200,
                         padding: "7px 10px",
-                        borderRadius: 6,
+                        borderRadius: 4,
                         border: "1px solid var(--border)",
                         background: "var(--bg-subtle)",
                         color: "var(--ink-primary)",
-                        fontSize: 12.5,
+                        fontSize: "var(--text-sm)",
                       }}
                     />
                     <select
@@ -384,11 +383,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       onChange={(e) => setTokExpiry(Number(e.target.value))}
                       style={{
                         padding: "7px 10px",
-                        borderRadius: 6,
+                        borderRadius: 4,
                         border: "1px solid var(--border)",
                         background: "var(--bg-subtle)",
                         color: "var(--ink-primary)",
-                        fontSize: 12,
+                        fontSize: "var(--text-sm)",
                       }}
                     >
                       <option value={30}>30 days</option>
@@ -405,7 +404,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     <div
                       style={{
                         padding: "10px 12px",
-                        borderRadius: 8,
+                        borderRadius: 4,
                         background: "var(--success-bg)",
                         border: "1px solid var(--success)",
                         display: "flex",
@@ -415,10 +414,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       }}
                     >
                       <div style={{ minWidth: 0 }}>
-                        <div className="mono" style={{ fontSize: 10.5, fontWeight: 700, color: "var(--success)" }}>
-                          COPY TOKEN NOW — ONLY SHOWN ONCE
+                        <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--success)" }}>
+                          Copy the token now. It is shown only once.
                         </div>
-                        <div className="mono" style={{ fontSize: 12, marginTop: 2, wordBreak: "break-all" }}>
+                        <div className="mono" style={{ fontSize: "var(--text-sm)", marginTop: 2, wordBreak: "break-all" }}>
                           {newlyCreatedToken}
                         </div>
                       </div>
@@ -430,7 +429,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   )}
 
                   {tokens.length === 0 ? (
-                    <div className="mono" style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
                       No personal tokens created yet.
                     </div>
                   ) : (
@@ -443,20 +442,20 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                             justifyContent: "space-between",
                             alignItems: "center",
                             padding: "8px 10px",
-                            borderRadius: 7,
+                            borderRadius: 4,
                             border: "1px solid var(--border-soft)",
                             background: "var(--bg-subtle)",
                             opacity: t.revoked ? 0.55 : 1,
                           }}
                         >
                           <div>
-                            <div className="mono" style={{ fontSize: 12, fontWeight: 700 }}>
+                            <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600 }}>
                               {t.label}{" "}
                               <span className="badge" style={{ marginLeft: 6 }}>
                                 {t.tokenPrefix}••••
                               </span>
                             </div>
-                            <div className="mono" style={{ fontSize: 10, color: "var(--ink-muted)", marginTop: 2 }}>
+                            <div className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)", marginTop: 2 }}>
                               Created {t.createdAt.slice(0, 10)} · {t.lastUsedAt ? `Last used ${t.lastUsedAt.slice(0, 10)}` : "Never used"}
                             </div>
                           </div>

@@ -1,7 +1,7 @@
 import React, { useEffect } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Slider } from "@base-ui/react/slider";
-import { Headphones, Pause, Play, Volume1, Volume2, VolumeX } from "lucide-react";
+import { Pause, Play, Volume1, Volume2, VolumeX } from "lucide-react";
 import { applyFocusPrefs, toggleFocus, useFocusPlaying } from "../audio/focusPlayer";
 import { setFocusPrefs, useFocusPrefs } from "../utils/focusPrefs";
 
@@ -20,20 +20,18 @@ export const FocusControl: React.FC = () => {
   return (
     <Popover.Root>
       <Popover.Trigger
-        className={`icon-btn focus-trigger ${playing ? "active" : ""}`}
+        className="top-tool hide-narrow"
         aria-label={playing ? "Focus music is playing. Open focus music" : "Focus music"}
         title="Focus music (M plays or pauses)"
       >
-        {playing ? (
+        {playing && (
           <span className="eq-bars" aria-hidden="true">
             <i />
             <i />
             <i />
           </span>
-        ) : (
-          <Headphones size={13} />
         )}
-        <span className="hide-narrow">Focus</span>
+        Focus
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={8} className="focus-pos">

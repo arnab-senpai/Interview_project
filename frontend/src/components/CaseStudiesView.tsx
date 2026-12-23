@@ -171,17 +171,17 @@ export const CaseStudiesView: React.FC<CaseStudiesViewProps> = ({
                   }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                    <span className="mono" style={{ fontSize: 10, fontWeight: 700, color: "var(--accent)" }}>
+                    <span className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)" }}>
                       TIER {cs.tier} · {cs.levelTag}
                     </span>
                     {prog?.status === "completed" && <span className="badge badge-success">DONE</span>}
                   </div>
-                  <div className="mono" style={{ fontWeight: 700, fontSize: 12, marginTop: 3 }}>
+                  <div className="mono" style={{ fontWeight: 600, fontSize: "var(--text-sm)", marginTop: 3 }}>
                     {cs.title}
                   </div>
                   <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 5 }}>
                     {cs.tags.slice(0, 3).map((tag) => (
-                      <span key={tag} className="badge" style={{ fontSize: 9.5 }}>{tag}</span>
+                      <span key={tag} className="badge" style={{ fontSize: "var(--text-sm)" }}>{tag}</span>
                     ))}
                   </div>
                 </button>
@@ -199,11 +199,11 @@ export const CaseStudiesView: React.FC<CaseStudiesViewProps> = ({
                   justifyContent: "space-between",
                   alignItems: "center",
                   padding: "6px 8px",
-                  borderRadius: 5,
+                  borderRadius: 4,
                   border: "1px dashed var(--border)",
                   background: "transparent",
                   color: "var(--ink-muted)",
-                  fontSize: 11,
+                  fontSize: "var(--text-sm)",
                   cursor: "pointer",
                 }}
                 className="mono"
@@ -214,7 +214,7 @@ export const CaseStudiesView: React.FC<CaseStudiesViewProps> = ({
               {showPlannedCases && (
                 <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 4 }}>
                   {filteredPlanned.map((pl) => (
-                    <div key={pl.id} style={{ padding: "4px 8px", fontSize: 11, color: "var(--ink-muted)" }}>
+                    <div key={pl.id} style={{ padding: "4px 8px", fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
                       T{pl.tier} · {pl.title}
                     </div>
                   ))}
@@ -238,7 +238,7 @@ export const CaseStudiesView: React.FC<CaseStudiesViewProps> = ({
             className="btn-secondary"
             disabled={!prevCase}
             onClick={() => prevCase && onSelectCaseId(prevCase.id)}
-            style={{ flex: 1, fontSize: 10.5 }}
+            style={{ flex: 1, fontSize: "var(--text-sm)" }}
           >
             <ArrowLeft size={12} /> Prev
           </button>
@@ -246,7 +246,7 @@ export const CaseStudiesView: React.FC<CaseStudiesViewProps> = ({
             className="btn-secondary"
             disabled={!nextCase}
             onClick={() => nextCase && onSelectCaseId(nextCase.id)}
-            style={{ flex: 1, fontSize: 10.5 }}
+            style={{ flex: 1, fontSize: "var(--text-sm)" }}
           >
             Next <ArrowRight size={12} />
           </button>
@@ -262,11 +262,11 @@ export const CaseStudiesView: React.FC<CaseStudiesViewProps> = ({
             {/* Case Header & Section Tabs */}
             <div style={{ padding: "12px 18px", borderBottom: "1px solid var(--border)", background: "var(--bg-surface)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
               <div>
-                <div className="mono" style={{ fontSize: 11, color: "var(--accent)", fontWeight: 700 }}>
-                  TIER {caseStudy.tier} CASE STUDY · {caseStudy.levelTag} · ~{caseStudy.estimatedMinutes} MIN INTERVIEW
+                <div className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--accent)", fontWeight: 600 }}>
+                  Tier {caseStudy.tier} case study · {caseStudy.levelTag} · ~{caseStudy.estimatedMinutes} min interview
                 </div>
-                <h1 className="mono" style={{ margin: "2px 0", fontSize: 18 }}>{caseStudy.title}</h1>
-                <div style={{ fontSize: 12.5, color: "var(--ink-secondary)" }}>{caseStudy.subtitle}</div>
+                <h1 className="mono" style={{ margin: "2px 0", fontSize: "var(--text-lg)" }}>{caseStudy.title}</h1>
+                <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-secondary)" }}>{caseStudy.subtitle}</div>
                 <ReportIssueButton
                   topicId={caseStudy.id}
                   blockId={tab === "topology" ? "topology" : `section:${tab}`}
@@ -277,13 +277,13 @@ export const CaseStudiesView: React.FC<CaseStudiesViewProps> = ({
 
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 <button onClick={() => setTab("spec")} className={tab === "spec" ? "btn-primary" : "btn-secondary"}>
-                  <Server size={13} /> 1. REQ & APIs
+                  <Server size={13} /> 1. Requirements and APIs
                 </button>
                 <button onClick={() => setTab("topology")} className={tab === "topology" ? "btn-primary" : "btn-secondary"}>
-                  <Network size={13} /> 2. INTERACTIVE FLOW
+                  <Network size={13} /> 2. Interactive flow
                 </button>
                 <button onClick={() => setTab("deepdives")} className={tab === "deepdives" ? "btn-primary" : "btn-secondary"}>
-                  <ClipboardCheck size={13} /> 3. DEEP DIVES & RUBRIC ({computedScore}/100)
+                  <ClipboardCheck size={13} /> 3. Deep dives and rubric ({computedScore}/100)
                 </button>
                 <button onClick={() => setDrawerNotesOpen(true)} className="btn-secondary" title="Open Case Study Markdown Notebook">
                   <NotebookPen size={13} /> Notes
@@ -309,21 +309,21 @@ export const CaseStudiesView: React.FC<CaseStudiesViewProps> = ({
               <div style={{ flex: 1, overflow: "auto", padding: 20 }}>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, maxWidth: 1200 }}>
                   <div className="card">
-                    <div className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)", marginBottom: 8 }}>
-                      FUNCTIONAL REQUIREMENTS
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)", marginBottom: 8 }}>
+                      Functional requirements
                     </div>
-                    <ul style={{ margin: "0 0 0 18px", padding: 0, fontSize: 13, lineHeight: 1.6 }}>
+                    <ul style={{ margin: "0 0 0 18px", padding: 0, fontSize: "var(--text-sm)", lineHeight: 1.6 }}>
                       {caseStudy.functionalReqs.map((r, i) => <li key={i} style={{ marginBottom: 4 }}>{renderInlineCode(r)}</li>)}
                     </ul>
                   </div>
 
                   <div className="card">
-                    <div className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--purple)", marginBottom: 8 }}>
-                      NON-FUNCTIONAL TARGETS (NFRs)
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-secondary)", marginBottom: 8 }}>
+                      Non-functional targets
                     </div>
                     {caseStudy.nonFunctionalReqs.map((nfr, i) => (
-                      <div key={i} style={{ marginBottom: 8, paddingBottom: 8, borderBottom: "1px solid var(--border-soft)", fontSize: 12.5 }}>
-                        <div className="mono" style={{ fontWeight: 700 }}>{nfr.metric}: <span style={{ color: "var(--accent)" }}>{nfr.target}</span></div>
+                      <div key={i} style={{ marginBottom: 8, paddingBottom: 8, borderBottom: "1px solid var(--border-soft)", fontSize: "var(--text-sm)" }}>
+                        <div className="mono" style={{ fontWeight: 600 }}>{nfr.metric}: <span style={{ color: "var(--accent)" }}>{nfr.target}</span></div>
                         <div style={{ color: "var(--ink-secondary)", marginTop: 2 }}>{renderInlineCode(nfr.rationale)}</div>
                       </div>
                     ))}
@@ -331,51 +331,51 @@ export const CaseStudiesView: React.FC<CaseStudiesViewProps> = ({
 
                   <div className="card">
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                      <span className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--success)" }}>
-                        BACK-OF-THE-ENVELOPE WORKED ESTIMATE
+                      <span className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--success)" }}>
+                        Worked estimate
                       </span>
                       <button
                         className="btn-primary"
-                        style={{ fontSize: 10.5 }}
+                        style={{ fontSize: "var(--text-sm)" }}
                         onClick={() => onLoadPresetInEstimator(caseStudy.estimationPreset, caseStudy.title)}
                       >
                         <Calculator size={12} /> Work the numbers in chapter 3
                       </button>
                     </div>
                     {Object.entries(caseStudy.estimationPreset.workedSummary).map(([k, v]) => (
-                      <div key={k} style={{ marginBottom: 6, fontSize: 12.5 }}>
+                      <div key={k} style={{ marginBottom: 6, fontSize: "var(--text-sm)" }}>
                         <strong className="mono">{humanizeKey(k)}:</strong> {renderInlineCode(v)}
                       </div>
                     ))}
                   </div>
 
                   <div className="card">
-                    <div className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)", marginBottom: 8 }}>
-                      <Layers size={12} style={{ marginRight: 5 }} /> CORE ENTITIES & SHARDING
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)", marginBottom: 8 }}>
+                      <Layers size={12} style={{ marginRight: 5 }} /> Core entities and sharding
                     </div>
                     {caseStudy.coreEntities.map((ent, i) => (
-                      <div key={i} style={{ marginBottom: 10, fontSize: 12.5 }}>
-                        <div className="mono" style={{ fontWeight: 700 }}>{ent.name} · <span style={{ color: "var(--accent)" }}>{ent.storageEngine}</span></div>
-                        <div className="mono" style={{ fontSize: 11, color: "var(--ink-muted)" }}>Partition Key: {ent.partitionKey}</div>
-                        <div className="mono" style={{ fontSize: 11, marginTop: 3 }}>Fields: {ent.keyFields.join(", ")}</div>
+                      <div key={i} style={{ marginBottom: 10, fontSize: "var(--text-sm)" }}>
+                        <div className="mono" style={{ fontWeight: 600 }}>{ent.name} · <span style={{ color: "var(--accent)" }}>{ent.storageEngine}</span></div>
+                        <div className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>Partition Key: {ent.partitionKey}</div>
+                        <div className="mono" style={{ fontSize: "var(--text-sm)", marginTop: 3 }}>Fields: {ent.keyFields.join(", ")}</div>
                       </div>
                     ))}
                   </div>
 
                   <div className="card" style={{ gridColumn: "1 / -1" }}>
-                    <div className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)", marginBottom: 8 }}>
-                      API CONTRACTS
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)", marginBottom: 8 }}>
+                      API contracts
                     </div>
                     {caseStudy.apiContracts.map((ep, i) => (
-                      <div key={i} style={{ padding: 10, background: "var(--bg-subtle)", borderRadius: 6, marginBottom: 8 }}>
-                        <div className="mono" style={{ fontWeight: 700, fontSize: 12.5 }}>
+                      <div key={i} style={{ padding: 10, background: "var(--bg-subtle)", borderRadius: 4, marginBottom: 8 }}>
+                        <div className="mono" style={{ fontWeight: 600, fontSize: "var(--text-sm)" }}>
                           <span className="badge badge-accent" style={{ marginRight: 8 }}>{ep.method}</span>
                           {ep.path}
                           {ep.idempotent && <span className="badge badge-success" style={{ marginLeft: 8 }}>IDEMPOTENT</span>}
                         </div>
-                        <div style={{ fontSize: 12.5, marginTop: 4 }}>{renderInlineCode(ep.purpose)}</div>
+                        <div style={{ fontSize: "var(--text-sm)", marginTop: 4 }}>{renderInlineCode(ep.purpose)}</div>
                         {ep.samplePayload && (
-                          <pre className="mono" style={{ margin: "6px 0 0", fontSize: 11, color: "var(--ink-secondary)", whiteSpace: "pre-wrap" }}>
+                          <pre className="mono" style={{ margin: "6px 0 0", fontSize: "var(--text-sm)", color: "var(--ink-secondary)", whiteSpace: "pre-wrap" }}>
                             {ep.samplePayload}
                           </pre>
                         )}
@@ -388,20 +388,20 @@ export const CaseStudiesView: React.FC<CaseStudiesViewProps> = ({
               <div style={{ flex: 1, overflow: "auto", padding: 20 }}>
                 <div style={{ display: "grid", gridTemplateColumns: "1.1fr 0.9fr", gap: 16, maxWidth: 1200 }}>
                   <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                    <div className="mono" style={{ fontSize: 12, fontWeight: 700 }}>SENIOR / STAFF DEEP DIVES</div>
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600 }}>Senior and staff deep dives</div>
                     {caseStudy.deepDives.map((dd, i) => (
                       <div key={i} className="card">
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 6 }}>
-                          <h3 className="mono" style={{ margin: "0 0 6px", fontSize: 14, color: "var(--accent)" }}>{dd.title}</h3>
+                          <h3 className="mono" style={{ margin: "0 0 6px", fontSize: "var(--text-sm)", color: "var(--accent)" }}>{dd.title}</h3>
                           <ReportIssueButton topicId={caseStudy.id} blockId={`deepDive:${i}`} blockLabel={`Deep dive: ${dd.title}`} />
                         </div>
-                        <div style={{ fontSize: 12.5, marginBottom: 5 }}>
+                        <div style={{ fontSize: "var(--text-sm)", marginBottom: 5 }}>
                           <strong style={{ color: "var(--danger)" }}>Bottleneck:</strong> {renderInlineCode(dd.bottleneck)}
                         </div>
-                        <div style={{ fontSize: 12.5, marginBottom: 5 }}>
+                        <div style={{ fontSize: "var(--text-sm)", marginBottom: 5 }}>
                           <strong style={{ color: "var(--success)" }}>Solution:</strong> {renderInlineCode(dd.solution)}
                         </div>
-                        <div style={{ fontSize: 12, color: "var(--ink-secondary)" }}>
+                        <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-secondary)" }}>
                           <strong>Trade-off:</strong> {renderInlineCode(dd.tradeoff)}
                         </div>
                       </div>
@@ -410,9 +410,9 @@ export const CaseStudiesView: React.FC<CaseStudiesViewProps> = ({
 
                   <div className="card">
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                      <span className="mono" style={{ fontSize: 12, fontWeight: 700 }}>
+                      <span className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600 }}>
                         <CheckSquare size={14} style={{ marginRight: 5, verticalAlign: -2 }} />
-                        INTERVIEW RUBRIC SELF-GRADER
+                        Grade yourself with the interview rubric
                       </span>
                       <span className={`badge ${computedScore >= 80 ? "badge-success" : "badge-accent"}`}>
                         SCORE: {computedScore} / 100
@@ -421,13 +421,13 @@ export const CaseStudiesView: React.FC<CaseStudiesViewProps> = ({
 
                     {caseStudy.rubricChecklist.map((sec, i) => (
                       <div key={i} style={{ marginBottom: 12 }}>
-                        <div className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--ink-muted)", marginBottom: 5 }}>
+                        <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-muted)", marginBottom: 5 }}>
                           {sec.phase} ({sec.weight} pts)
                         </div>
                         {sec.criteria.map((c, cIdx) => (
                           <label
                             key={c}
-                            style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 12.5, marginBottom: 5, cursor: "pointer" }}
+                            style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: "var(--text-sm)", marginBottom: 5, cursor: "pointer" }}
                           >
                             <input
                               id={`rubric-${i}-${cIdx}`}
@@ -443,8 +443,8 @@ export const CaseStudiesView: React.FC<CaseStudiesViewProps> = ({
                     ))}
 
                     <div style={{ marginTop: 10 }}>
-                      <label htmlFor="case-rubric-notes" className="mono" style={{ display: "block", fontSize: 11, fontWeight: 700, color: "var(--ink-muted)", marginBottom: 4 }}>
-                        YOUR DESIGN NOTES
+                      <label htmlFor="case-rubric-notes" className="mono" style={{ display: "block", fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-muted)", marginBottom: 4 }}>
+                        Your design notes
                       </label>
                       <textarea
                         id="case-rubric-notes"
@@ -456,12 +456,12 @@ export const CaseStudiesView: React.FC<CaseStudiesViewProps> = ({
                         style={{
                           width: "100%",
                           padding: 8,
-                          borderRadius: 6,
+                          borderRadius: 4,
                           border: "1px solid var(--border)",
                           background: "var(--bg-subtle)",
                           color: "var(--ink-primary)",
                           fontFamily: "var(--font-sans)",
-                          fontSize: 12.5,
+                          fontSize: "var(--text-sm)",
                         }}
                       />
                       <button

@@ -115,7 +115,7 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
       {/* Left Curriculum Module Selector */}
       <aside className="pane pane-left">
         <div className="pane-header">
-          <span className="pane-title">READING LIST</span>
+          <span className="pane-title">Reading list</span>
           <span className="badge badge-accent">{modules.length} MODULES</span>
         </div>
 
@@ -138,17 +138,17 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
                   }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                    <span className="mono" style={{ fontSize: 10.5, fontWeight: 700, color: "var(--accent)" }}>
+                    <span className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)" }}>
                       MODULE {mod.moduleNumber}
                     </span>
-                    <span className="badge badge-purple" style={{ fontSize: 9.5 }}>
+                    <span className="badge badge-purple" style={{ fontSize: "var(--text-sm)" }}>
                       {mod.ddiaSources.map((s) => s.split(":")[0].replace("DDIA ", "")).join(" · ")}
                     </span>
                   </div>
-                  <div className="mono" style={{ fontWeight: 700, fontSize: 12.5, marginTop: 4, lineHeight: 1.35 }}>
+                  <div className="mono" style={{ fontWeight: 600, fontSize: "var(--text-sm)", marginTop: 4, lineHeight: 1.35 }}>
                     {mod.title}
                   </div>
-                  <div style={{ fontSize: 11, color: "var(--ink-muted)", marginTop: 4 }}>
+                  <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)", marginTop: 4 }}>
                     Case Study: {mod.caseStudy.systemName}
                   </div>
                 </button>
@@ -173,7 +173,7 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
                     <span key={tpp} className="badge badge-success">{tpp}</span>
                   ))}
                 </div>
-                <h1 className="mono" style={{ margin: 0, fontSize: 21 }}>
+                <h1 className="mono" style={{ margin: 0, fontSize: "var(--text-xl)" }}>
                   Module {activeModule.moduleNumber}: {activeModule.title}
                 </h1>
               </div>
@@ -191,8 +191,8 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
             {/* Interactive Links into 3D Nebula Explorer Lessons & Case Studies */}
             {(activeModule.linkedLessonIds.length > 0 || activeModule.linkedCaseStudyIds.length > 0) && (
               <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--border-soft)", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-                <span className="mono" style={{ fontSize: 10.5, fontWeight: 700, color: "var(--ink-muted)" }}>
-                  TRY IT IN THE PLAYGROUND:
+                <span className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-muted)" }}>
+                  Try it in the playground:
                 </span>
                 {activeModule.linkedLessonIds.map((lid) => {
                   const meta = topicMetaById[lid];
@@ -202,7 +202,7 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
                       type="button"
                       disabled={!meta?.ready}
                       className="btn-secondary"
-                      style={{ fontSize: 11, padding: "4px 10px" }}
+                      style={{ fontSize: "var(--text-sm)", padding: "4px 10px" }}
                       onClick={() => onOpenTopic(lid)}
                     >
                       <Compass size={12} /> {meta?.title ?? lid}
@@ -217,7 +217,7 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
                       type="button"
                       disabled={!meta?.ready}
                       className="btn-secondary"
-                      style={{ fontSize: 11, padding: "4px 10px", borderColor: "color-mix(in srgb, var(--accent) 40%, transparent)" }}
+                      style={{ fontSize: "var(--text-sm)", padding: "4px 10px", borderColor: "color-mix(in srgb, var(--accent) 40%, transparent)" }}
                       onClick={() => onOpenTopic(cid)}
                     >
                       <Layers size={12} /> {meta?.title ?? cid}
@@ -230,31 +230,31 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
 
           {/* SECTION 1: Deep-Dive Theoretical Foundations */}
           <section>
-            <h2 className="mono" style={{ margin: "0 0 12px", fontSize: 15, display: "flex", alignItems: "center", gap: 8 }}>
+            <h2 className="mono" style={{ margin: "0 0 12px", fontSize: "var(--text-md)", display: "flex", alignItems: "center", gap: 8 }}>
               <BookOpen size={15} color="var(--accent)" />
               1. Deep-Dive Theoretical Foundations
             </h2>
             <div style={{ display: "grid", gap: 12 }}>
               {activeModule.deepDiveFoundations.map((sec) => (
                 <div key={sec.heading} className="card">
-                  <div className="mono" style={{ fontSize: 13.5, fontWeight: 700, color: "var(--accent)", marginBottom: 8 }}>
+                  <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)", marginBottom: 8 }}>
                     {sec.heading}
                   </div>
-                  <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 8, lineHeight: 1.55 }}>
+                  <div style={{ fontSize: "var(--text-sm)", fontWeight: 600, marginBottom: 8, lineHeight: 1.55 }}>
                     {renderInlineCode(sec.corePrinciple)}
                   </div>
-                  <div style={{ fontSize: 13, color: "var(--ink-secondary)", lineHeight: 1.62, marginBottom: 8 }}>
-                    <strong className="mono" style={{ fontSize: 10.5, color: "var(--ink-primary)" }}>MECHANICS & CONSTRAINTS: </strong>
+                  <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-secondary)", lineHeight: 1.62, marginBottom: 8 }}>
+                    <strong className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-primary)" }}>Mechanics and constraints: </strong>
                     {renderInlineCode(sec.mechanicsAndConstraints)}
                   </div>
-                  <div style={{ fontSize: 12.5, color: "var(--success)", lineHeight: 1.55, marginBottom: 8 }}>
-                    <strong className="mono" style={{ fontSize: 10.5 }}>PRAGMATIC HEURISTIC: </strong>
+                  <div style={{ fontSize: "var(--text-sm)", color: "var(--success)", lineHeight: 1.55, marginBottom: 8 }}>
+                    <strong className="mono" style={{ fontSize: "var(--text-sm)" }}>Rule of thumb: </strong>
                     {renderInlineCode(sec.tppApplication)}
                   </div>
                   {sec.keyMetricsOrFormulas.length > 0 && (
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
                       {sec.keyMetricsOrFormulas.map((m) => (
-                        <span key={m} className="badge badge-accent" style={{ fontSize: 10.5 }}>
+                        <span key={m} className="badge badge-accent" style={{ fontSize: "var(--text-sm)" }}>
                           {renderInlineCode(m)}
                         </span>
                       ))}
@@ -267,7 +267,7 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
 
           {/* SECTION 2: Core Architectural Trade-offs Matrix */}
           <section>
-            <h2 className="mono" style={{ margin: "0 0 12px", fontSize: 15 }}>
+            <h2 className="mono" style={{ margin: "0 0 12px", fontSize: "var(--text-md)" }}>
               2. Core Architectural Trade-offs Matrix
             </h2>
             <div className="card" style={{ padding: 0, overflowX: "auto" }}>
@@ -283,10 +283,10 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
                 <tbody>
                   {activeModule.tradeoffsMatrix.map((row) => (
                     <tr key={row.option}>
-                      <td style={{ fontWeight: 700, color: "var(--accent)", verticalAlign: "top" }}>{renderInlineCode(row.option)}</td>
-                      <td style={{ fontFamily: "var(--font-sans)", fontSize: 12.5, lineHeight: 1.5, verticalAlign: "top" }}>{renderInlineCode(row.pros)}</td>
-                      <td style={{ fontFamily: "var(--font-sans)", fontSize: 12.5, lineHeight: 1.5, color: "var(--ink-secondary)", verticalAlign: "top" }}>{renderInlineCode(row.consBottlenecks)}</td>
-                      <td style={{ fontFamily: "var(--font-sans)", fontSize: 12.5, lineHeight: 1.5, verticalAlign: "top" }}>{renderInlineCode(row.idealWorkload)}</td>
+                      <td style={{ fontWeight: 600, color: "var(--accent)", verticalAlign: "top" }}>{renderInlineCode(row.option)}</td>
+                      <td style={{ fontFamily: "var(--font-sans)", fontSize: "var(--text-sm)", lineHeight: 1.5, verticalAlign: "top" }}>{renderInlineCode(row.pros)}</td>
+                      <td style={{ fontFamily: "var(--font-sans)", fontSize: "var(--text-sm)", lineHeight: 1.5, color: "var(--ink-secondary)", verticalAlign: "top" }}>{renderInlineCode(row.consBottlenecks)}</td>
+                      <td style={{ fontFamily: "var(--font-sans)", fontSize: "var(--text-sm)", lineHeight: 1.5, verticalAlign: "top" }}>{renderInlineCode(row.idealWorkload)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -296,30 +296,30 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
 
           {/* SECTION 3: High-Level Design Case Study Blueprint */}
           <section>
-            <h2 className="mono" style={{ margin: "0 0 12px", fontSize: 15, display: "flex", alignItems: "center", gap: 8 }}>
-              <Server size={15} color="var(--purple)" />
+            <h2 className="mono" style={{ margin: "0 0 12px", fontSize: "var(--text-md)", display: "flex", alignItems: "center", gap: 8 }}>
+              <Server size={15} color="var(--ink-secondary)" />
               3. High-Level Design Case Study: {activeModule.caseStudy.systemName}
             </h2>
 
             <div style={{ display: "grid", gap: 14 }}>
-              <div className="card" style={{ borderLeft: "3px solid var(--purple)" }}>
-                <div className="mono" style={{ fontSize: 10.5, fontWeight: 700, color: "var(--purple)", marginBottom: 4 }}>
-                  CANONICAL INTERVIEW SCENARIO
+              <div className="card">
+                <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-secondary)", marginBottom: 4 }}>
+                  The usual interview scenario
                 </div>
-                <div style={{ fontSize: 13.5, lineHeight: 1.6 }}>{renderInlineCode(activeModule.caseStudy.problemStatement)}</div>
+                <div style={{ fontSize: "var(--text-sm)", lineHeight: 1.6 }}>{renderInlineCode(activeModule.caseStudy.problemStatement)}</div>
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
                 <div className="card">
-                  <div className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)", marginBottom: 8 }}>
-                    REQUIREMENTS (FUNCTIONAL & NON-FUNCTIONAL)
+                  <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)", marginBottom: 8 }}>
+                    Requirements, functional and non-functional
                   </div>
-                  <ul style={{ margin: "0 0 10px 18px", padding: 0, fontSize: 12.5, lineHeight: 1.55 }}>
+                  <ul style={{ margin: "0 0 10px 18px", padding: 0, fontSize: "var(--text-sm)", lineHeight: 1.55 }}>
                     {activeModule.caseStudy.functionalRequirements.map((r) => (
                       <li key={r} style={{ marginBottom: 4 }}><strong>Functional:</strong> {renderInlineCode(r)}</li>
                     ))}
                   </ul>
-                  <ul style={{ margin: "0 0 0 18px", padding: 0, fontSize: 12.5, lineHeight: 1.55, color: "var(--ink-secondary)" }}>
+                  <ul style={{ margin: "0 0 0 18px", padding: 0, fontSize: "var(--text-sm)", lineHeight: 1.55, color: "var(--ink-secondary)" }}>
                     {activeModule.caseStudy.nonFunctionalRequirements.map((r) => (
                       <li key={r} style={{ marginBottom: 4 }}><strong>SLA / NFR:</strong> {renderInlineCode(r)}</li>
                     ))}
@@ -327,15 +327,15 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
                 </div>
 
                 <div className="card">
-                  <div className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--success)", marginBottom: 6 }}>
-                    TRAFFIC, STORAGE & THROUGHPUT ESTIMATES
+                  <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--success)", marginBottom: 6 }}>
+                    Traffic, storage and throughput estimates
                   </div>
-                  <div style={{ fontSize: 12.5, color: "var(--ink-secondary)", marginBottom: 10 }}>
+                  <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-secondary)", marginBottom: 10 }}>
                     {renderInlineCode(activeModule.caseStudy.trafficSummary)}
                   </div>
                   {activeModule.caseStudy.estimates.map((e) => (
-                    <div key={e.label} style={{ padding: "6px 0", borderTop: "1px solid var(--border-soft)", fontSize: 12 }}>
-                      <div className="mono" style={{ fontWeight: 700, color: "var(--ink-primary)" }}>{e.label}: <span style={{ color: "var(--accent)" }}>{e.result}</span></div>
+                    <div key={e.label} style={{ padding: "6px 0", borderTop: "1px solid var(--border-soft)", fontSize: "var(--text-sm)" }}>
+                      <div className="mono" style={{ fontWeight: 600, color: "var(--ink-primary)" }}>{e.label}: <span style={{ color: "var(--accent)" }}>{e.result}</span></div>
                       <div style={{ color: "var(--ink-muted)", marginTop: 2 }}>{renderInlineCode(e.calculation)}</div>
                     </div>
                   ))}
@@ -343,23 +343,23 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
               </div>
 
               <div className="card">
-                <div className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)", marginBottom: 8 }}>
-                  HIGH-LEVEL COMPONENT ARCHITECTURE & STORAGE ENGINE CHOICES
+                <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)", marginBottom: 8 }}>
+                  Components and storage engine choices
                 </div>
-                <div className="mono" style={{ padding: "8px 12px", borderRadius: 6, background: "var(--bg-subtle)", fontSize: 11.5, marginBottom: 12 }}>
+                <div className="mono" style={{ padding: "8px 12px", borderRadius: 4, background: "var(--bg-subtle)", fontSize: "var(--text-sm)", marginBottom: 12 }}>
                   {activeModule.caseStudy.architectureFlow}
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 10, marginBottom: 12 }}>
                   {activeModule.caseStudy.services.map((svc) => (
-                    <div key={svc.name} style={{ padding: 10, borderRadius: 8, background: "var(--bg-subtle)", border: "1px solid var(--border-soft)" }}>
-                      <div className="mono" style={{ fontWeight: 700, fontSize: 12 }}>{svc.name}</div>
-                      <div className="mono" style={{ fontSize: 10.5, color: "var(--accent)", marginTop: 2 }}>{svc.technologyChoice}</div>
-                      <div style={{ fontSize: 12, color: "var(--ink-secondary)", marginTop: 5, lineHeight: 1.5 }}>{renderInlineCode(svc.responsibility)}</div>
+                    <div key={svc.name} style={{ padding: 10, borderRadius: 4, background: "var(--bg-subtle)", border: "1px solid var(--border-soft)" }}>
+                      <div className="mono" style={{ fontWeight: 600, fontSize: "var(--text-sm)" }}>{svc.name}</div>
+                      <div className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--accent)", marginTop: 2 }}>{svc.technologyChoice}</div>
+                      <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-secondary)", marginTop: 5, lineHeight: 1.5 }}>{renderInlineCode(svc.responsibility)}</div>
                     </div>
                   ))}
                 </div>
-                <div style={{ fontSize: 12.5, lineHeight: 1.6, paddingTop: 10, borderTop: "1px solid var(--border-soft)" }}>
-                  <strong className="mono" style={{ fontSize: 10.5, color: "var(--purple)" }}>DATA MODEL & STORAGE: </strong>
+                <div style={{ fontSize: "var(--text-sm)", lineHeight: 1.6, paddingTop: 10, borderTop: "1px solid var(--border-soft)" }}>
+                  <strong className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-secondary)" }}>Data model and storage: </strong>
                   {renderInlineCode(activeModule.caseStudy.dataModelAndStorage)}
                 </div>
               </div>
@@ -367,16 +367,16 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
                 {activeModule.caseStudy.deepDives.map((dd) => (
                   <div key={dd.title} className="card">
-                    <div className="mono" style={{ fontSize: 12.5, fontWeight: 700, color: "var(--accent)", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
                       <ShieldAlert size={13} color="var(--warn)" /> {dd.title}
                     </div>
-                    <div style={{ fontSize: 12.5, marginBottom: 6 }}>
+                    <div style={{ fontSize: "var(--text-sm)", marginBottom: 6 }}>
                       <strong style={{ color: "var(--danger)" }}>Failure Mode:</strong> {renderInlineCode(dd.failureScenario)}
                     </div>
-                    <div style={{ fontSize: 12.5, marginBottom: 6 }}>
+                    <div style={{ fontSize: "var(--text-sm)", marginBottom: 6 }}>
                       <strong style={{ color: "var(--success)" }}>Mitigation:</strong> {renderInlineCode(dd.mitigationMechanics)}
                     </div>
-                    <div style={{ fontSize: 12, color: "var(--ink-secondary)" }}>
+                    <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-secondary)" }}>
                       <strong>ETC Trade-off:</strong> {renderInlineCode(dd.etcTradeoff)}
                     </div>
                   </div>
@@ -387,15 +387,15 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
 
           {/* SECTION 4: Candidate Interview Rubric & Scoring Guide */}
           <section>
-            <h2 className="mono" style={{ margin: "0 0 12px", fontSize: 15, display: "flex", alignItems: "center", gap: 8 }}>
+            <h2 className="mono" style={{ margin: "0 0 12px", fontSize: "var(--text-md)", display: "flex", alignItems: "center", gap: 8 }}>
               <Award size={15} color="var(--success)" />
               4. Candidate Interview Rubric & Scoring Guide
             </h2>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 14 }}>
               <div className="card" style={{ borderTop: "3px solid var(--warn)" }}>
-                <span className="badge badge-warn">LEVEL 1 · JUNIOR / MID</span>
-                <div style={{ fontSize: 12.5, fontWeight: 600, margin: "8px 0" }}>{renderInlineCode(activeModule.candidateRubric.juniorMid.summary)}</div>
-                <ul style={{ margin: "0 0 0 16px", padding: 0, fontSize: 12, lineHeight: 1.55, color: "var(--ink-secondary)" }}>
+                <span className="badge badge-warn">Level 1 · Junior and mid</span>
+                <div style={{ fontSize: "var(--text-sm)", fontWeight: 600, margin: "8px 0" }}>{renderInlineCode(activeModule.candidateRubric.juniorMid.summary)}</div>
+                <ul style={{ margin: "0 0 0 16px", padding: 0, fontSize: "var(--text-sm)", lineHeight: 1.55, color: "var(--ink-secondary)" }}>
                   {activeModule.candidateRubric.juniorMid.signals.map((s) => (
                     <li key={s} style={{ marginBottom: 5 }}>{renderInlineCode(s)}</li>
                   ))}
@@ -404,8 +404,8 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
 
               <div className="card" style={{ borderTop: "3px solid var(--accent)" }}>
                 <span className="badge badge-accent">LEVEL 2 · SENIOR</span>
-                <div style={{ fontSize: 12.5, fontWeight: 600, margin: "8px 0" }}>{renderInlineCode(activeModule.candidateRubric.senior.summary)}</div>
-                <ul style={{ margin: "0 0 0 16px", padding: 0, fontSize: 12, lineHeight: 1.55, color: "var(--ink-secondary)" }}>
+                <div style={{ fontSize: "var(--text-sm)", fontWeight: 600, margin: "8px 0" }}>{renderInlineCode(activeModule.candidateRubric.senior.summary)}</div>
+                <ul style={{ margin: "0 0 0 16px", padding: 0, fontSize: "var(--text-sm)", lineHeight: 1.55, color: "var(--ink-secondary)" }}>
                   {activeModule.candidateRubric.senior.signals.map((s) => (
                     <li key={s} style={{ marginBottom: 5 }}>{renderInlineCode(s)}</li>
                   ))}
@@ -413,9 +413,9 @@ export const ModulesView: React.FC<ModulesViewProps> = ({
               </div>
 
               <div className="card" style={{ borderTop: "3px solid var(--success)" }}>
-                <span className="badge badge-success">LEVEL 3 · STAFF / PRINCIPAL</span>
-                <div style={{ fontSize: 12.5, fontWeight: 600, margin: "8px 0" }}>{renderInlineCode(activeModule.candidateRubric.staffPrincipal.summary)}</div>
-                <ul style={{ margin: "0 0 0 16px", padding: 0, fontSize: 12, lineHeight: 1.55, color: "var(--ink-secondary)" }}>
+                <span className="badge badge-success">Level 3 · Staff and principal</span>
+                <div style={{ fontSize: "var(--text-sm)", fontWeight: 600, margin: "8px 0" }}>{renderInlineCode(activeModule.candidateRubric.staffPrincipal.summary)}</div>
+                <ul style={{ margin: "0 0 0 16px", padding: 0, fontSize: "var(--text-sm)", lineHeight: 1.55, color: "var(--ink-secondary)" }}>
                   {activeModule.candidateRubric.staffPrincipal.signals.map((s) => (
                     <li key={s} style={{ marginBottom: 5 }}>{renderInlineCode(s)}</li>
                   ))}

@@ -31,7 +31,7 @@ const theme = EditorView.theme({
   ".cm-activeLine": { backgroundColor: "var(--bg-active-card)" },
   ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--ink-primary)" },
   ".cm-cursor": { borderLeftColor: "var(--accent)", borderLeftWidth: "2px" },
-  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--highlight-fill) !important" },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--line-now) !important" },
   ".cm-error-line": { backgroundColor: "var(--danger-bg)", boxShadow: "inset 3px 0 0 var(--danger)" },
 });
 
