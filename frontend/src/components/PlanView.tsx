@@ -1,20 +1,12 @@
 import type { Route } from "../router";
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Tooltip } from "@base-ui/react/tooltip";
-import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import {
-  prepApi,
-  type MistakeTag,
-  type PrepDay,
-  type PrepDsa,
-  type PrepPlanResponse,
-  type PrepWeek,
-  type PrepWeekSummary,
-} from "../api/prep";
+import React, { useCallback, useEffect, useState } from "react";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { prepApi, type MistakeTag, type PrepDay, type PrepDsa, type PrepPlanResponse, type PrepWeek, type PrepWeekSummary } from "../api/prep";
+import { CoveredSoFar } from "./CoveredSoFar";
 import { paceLine } from "./PaceCards";
-import { PlanSettingsPanel } from "./PlanSettingsPanel";
+import { PlanActions, PlanFacts } from "./PlanControls";
 import { PlanSetup } from "./PlanSetup";
-import { ProblemRow, TRACK_LABEL, TaskRow, day, todayIso, type TaskActions } from "./PrepParts";
+import { PRACTICE_KINDS, ProblemRow, TaskRow, longDay, lowerFirst, taskAction, todayIso, weekdayName, type TaskActions } from "./PrepParts";
 
 interface PlanViewProps {
   /** Open a chapter or design of this app that a task points at. */
@@ -27,256 +19,190 @@ interface PlanViewProps {
   startEditing?: boolean;
 }
 
-const LEVEL_LABEL = { warmup: "Warm-up", core: "Core", stretch: "Stretch" } as const;
-const WEEKDAY_LONG: Record<string, string> = {
-  Mon: "Monday",
-  Tue: "Tuesday",
-  Wed: "Wednesday",
-  Thu: "Thursday",
-  Fri: "Friday",
-  Sat: "Saturday",
-  Sun: "Sunday",
-};
-const TILE_COLUMNS = 6;
-
-type TileState = "done" | "current" | "started" | "upcoming";
-
-function tileState(w: PrepWeekSummary, cur: number): TileState {
-  const total = w.total ?? 0;
-  const done = w.done ?? 0;
-  if (total > 0 && done >= total) return "done";
-  if (w.week === cur) return "current";
-  return done > 0 ? "started" : "upcoming";
-}
-
-/** The plan's weeks as small tiles: fill is how much of a week is done, a ring marks this week. Hover or focus a tile
- * for its title and dates; click to open it. Arrow keys move between tiles, as in a grid. */
-function WeekTiles({ weeks, cur, shown, onPick, range }: { weeks: PrepWeekSummary[]; cur: number; shown: number; onPick: (n: number) => void; range: string }) {
-  const refs = useRef<Array<HTMLButtonElement | null>>([]);
-  const move = (e: React.KeyboardEvent, n: number) => {
-    const step: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: TILE_COLUMNS, ArrowUp: -TILE_COLUMNS };
-    let next: number | null = null;
-    if (e.key in step) next = n + step[e.key];
-    if (e.key === "Home") next = 1;
-    if (e.key === "End") next = weeks.length;
-    if (next === null || next < 1 || next > weeks.length) return;
-    e.preventDefault();
-    refs.current[next - 1]?.focus();
-  };
+/** The plan's weeks by name, under their phase. On phones this is one menu with arrows beside it. */
+function Weeks({ weeks, cur, shown, onPick }: { weeks: PrepWeekSummary[]; cur: number; shown: number; onPick: (n: number) => void }) {
+  const phases: Array<{ name: string; weeks: PrepWeekSummary[] }> = [];
+  for (const w of weeks) {
+    if (phases[phases.length - 1]?.name !== w.phase) phases.push({ name: w.phase, weeks: [] });
+    phases[phases.length - 1].weeks.push(w);
+  }
   return (
-    <section className="plan-side-block" aria-labelledby="plan-weeks-title">
-      <div className="plan-weeks-head">
-        <h2 id="plan-weeks-title">Weeks</h2>
-        <span>{range}</span>
+    <>
+      <nav className="plan-weeks" aria-labelledby="plan-weeks-title">
+        <h2 id="plan-weeks-title">Your {weeks.length} weeks</h2>
+        {phases.map((p) => (
+          <React.Fragment key={`${p.name}-${p.weeks[0].week}`}>
+            <h3>{p.name}</h3>
+            <ol start={p.weeks[0].week}>
+              {p.weeks.map((w) => {
+                const finished = Boolean(w.total) && w.done === w.total;
+                return (
+                  <li key={w.week}>
+                    <button aria-current={w.week === shown ? "true" : undefined} onClick={() => onPick(w.week)}>
+                      <span>{w.week}</span>
+                      <span>
+                        {w.focus}
+                        {(w.week === cur || finished) && <small>{finished ? "Done" : "This week"}</small>}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </React.Fragment>
+        ))}
+      </nav>
+      <div className="plan-weekpick">
+        <button className="icon-btn" onClick={() => onPick(shown - 1)} disabled={shown <= 1} aria-label="Previous week">
+          <ChevronLeft size={18} />
+        </button>
+        <select aria-label="Week" value={shown} onChange={(e) => onPick(Number(e.target.value))}>
+          {phases.map((p) => (
+            <optgroup key={`${p.name}-${p.weeks[0].week}`} label={p.name}>
+              {p.weeks.map((w) => (
+                <option key={w.week} value={w.week}>
+                  {w.week}. {w.focus}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        <button className="icon-btn" onClick={() => onPick(shown + 1)} disabled={shown >= weeks.length} aria-label="Next week">
+          <ChevronRight size={18} />
+        </button>
       </div>
-      <Tooltip.Provider delay={150} closeDelay={60}>
-        <div className="plan-tiles" role="group" aria-label="Weeks of the plan">
-          {weeks.map((w) => {
-            const state = tileState(w, cur);
-            const total = w.total ?? 0;
-            const done = w.done ?? 0;
-            const pct = total ? Math.round((done / total) * 100) : 0;
-            const dates = w.startDate && w.endDate ? `${day(w.startDate)} to ${day(w.endDate)}` : "";
-            const label = `Week ${w.week}${w.short ? " (short)" : ""}, ${w.phase}: ${w.focus}. ${dates}. ${done} of ${total} done${w.week === cur ? ", this week" : ""}.`;
-            return (
-              <Tooltip.Root key={w.week}>
-                <Tooltip.Trigger
-                  render={
-                    <button
-                      ref={(el) => {
-                        refs.current[w.week - 1] = el;
-                      }}
-                      className="plan-tile"
-                      data-state={state}
-                      data-current={w.week === cur}
-                      aria-pressed={w.week === shown}
-                      aria-label={label}
-                      tabIndex={w.week === shown ? 0 : -1}
-                      onClick={() => onPick(w.week)}
-                      onKeyDown={(e) => move(e, w.week)}
-                    />
-                  }
-                >
-                  <span className="plan-tile-fill" style={{ height: `${pct}%` }} aria-hidden />
-                  <span className="plan-tile-n" aria-hidden>
-                    {state === "done" ? <Check size={13} strokeWidth={2.5} /> : w.week}
-                  </span>
-                </Tooltip.Trigger>
-                <Tooltip.Portal>
-                  <Tooltip.Positioner side="left" sideOffset={10} className="plan-tip-pos">
-                    <Tooltip.Popup className="plan-tip">
-                      <div className="plan-tip-kicker">
-                        Week {w.week}
-                        {w.short ? " (short)" : ""} · {w.phase}
-                        {w.week === cur && <span className="plan-now">This week</span>}
-                      </div>
-                      <div className="plan-tip-title">{w.focus}</div>
-                      <div className="plan-tip-meta">
-                        {dates && <span>{dates}</span>}
-                        <span>
-                          {done} of {total} done
-                        </span>
-                      </div>
-                      <div className="plan-tip-bar" aria-hidden>
-                        <span style={{ width: `${pct}%` }} />
-                      </div>
-                    </Tooltip.Popup>
-                  </Tooltip.Positioner>
-                </Tooltip.Portal>
-              </Tooltip.Root>
-            );
-          })}
-        </div>
-      </Tooltip.Provider>
-      <p className="plan-tiles-legend">
-        <span>
-          <i data-k="fill" aria-hidden /> done so far
-        </span>
-        <span>
-          <i data-k="ring" aria-hidden /> this week
-        </span>
-      </p>
-    </section>
+    </>
   );
 }
 
-const DAY_STATE_TEXT: Record<PrepDay["state"], string> = {
-  done: "Done",
-  today: "Today",
-  behind: "Carries over",
-  upcoming: "",
-  catchup: "Catch-up",
-  off: "Before start",
-};
-
-function dayDate(d: PrepDay): string {
-  return d.startDate === d.endDate ? day(d.startDate) : `${day(d.startDate)} to ${day(d.endDate)}`;
+/** What to say about a day with no work on it. */
+function emptyDay(d: PrepDay, waiting: number): string {
+  if (d.off) return "Before your plan starts";
+  if (d.catchUp) return waiting > 0 ? `Free, to catch up. ${waiting} item${waiting === 1 ? "" : "s"} waiting` : "Free, to catch up";
+  if (d.rest) return "Rest";
+  if (!d.studyMinutes) return "You keep this day free";
+  return d.mock ? d.title : "Nothing new. Re-solve what comes due, or get ahead";
 }
 
-/** One day of the week: its title, the teacher's note, and the tasks and problems to do, in order. */
-function DayCard({ d, waiting, tags, refresh, actions }: { d: PrepDay; waiting: number; tags: MistakeTag[]; refresh: () => void; actions: TaskActions }) {
-  const [open, setOpen] = useState(d.state !== "done");
-  useEffect(() => setOpen(d.state !== "done"), [d.state]);
-  const name = WEEKDAY_LONG[d.label] ?? d.label;
-  const done = d.total - d.left;
+/** One day of the week as a row: what to learn, what to practise, and the time. It opens to the full list. */
+function DayRow({ d, waiting, tags, refresh, actions }: { d: PrepDay; waiting: number; tags: MistakeTag[]; refresh: () => void; actions: TaskActions }) {
+  const [open, setOpen] = useState(false);
   const bodyId = `plan-day-${d.day}-body`;
+  const learn: React.ReactNode[] = d.lessons.map((l) => <Item key={l.guideId} title={l.title} go={() => actions.onOpenGuide(l.guideId)} />);
+  const practise: React.ReactNode[] = [];
+  for (const i of d.items) {
+    if (i.type === "problem") practise.push(<Item key={i.id} title={i.title} done={i.done} href={i.url} />);
+    else {
+      const cell = PRACTICE_KINDS.has(i.kind) ? practise : learn;
+      cell.push(<Item key={i.id} title={i.label ?? i.title} done={i.done} go={taskAction(i, actions)?.go} />);
+    }
+  }
+  const today = d.state === "today";
+  const work = d.items.length > 0 || d.lessons.length > 0;
+  const finished = d.state === "done" || (today && d.total > 0 && d.left === 0);
+  const state = finished ? "Done" : d.state === "behind" || (today && d.left < d.total) ? `${d.left} left` : "Details";
   return (
-    <section id={`plan-day-${d.day}`} className="plan-day" data-state={d.state} data-catchup={d.catchUp} aria-labelledby={`plan-day-${d.day}-title`}>
-      <header className="plan-day-head">
-        <button className="plan-day-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((o) => !o)}>
-          <span className="plan-day-when">
-            <strong>{name}</strong> · {dayDate(d)}
-          </span>
-          <span className="plan-day-badges">
-            {d.level && <span className="plan-level" data-level={d.level}>{LEVEL_LABEL[d.level]}</span>}
-            {DAY_STATE_TEXT[d.state] && (
-              <span className="plan-day-state" data-state={d.state}>
-                {d.state === "behind" ? `${d.left} carr${d.left === 1 ? "ies" : "y"} over` : DAY_STATE_TEXT[d.state]}
-              </span>
-            )}
-            <ChevronDown size={15} aria-hidden className="plan-day-chev" />
-          </span>
-        </button>
-        <h3 id={`plan-day-${d.day}-title`} className="plan-day-title">
-          {d.title}
-        </h3>
-        {d.total > 0 && (
-          <div className="plan-day-meta">
-            <span>
-              {done} of {d.total} done
-            </span>
-            <span>about {d.minutes} min</span>
-            <span className="plan-day-bar" aria-hidden>
-              <span style={{ width: `${d.total ? (done / d.total) * 100 : 0}%` }} />
-            </span>
+    <li className="plan-row" data-state={d.state}>
+      <h2>
+        {today ? "Today" : weekdayName(d.startDate)}
+        <span>{new Date(`${d.startDate}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
+      </h2>
+      {work ? (
+        <>
+          <div className="plan-cell" data-empty={!learn.length}>
+            <span className="plan-cell-name">Learn</span>
+            {learn.length > 0 && <ul>{learn}</ul>}
           </div>
+          <div className="plan-cell" data-empty={!practise.length}>
+            <span className="plan-cell-name">Practise</span>
+            {practise.length > 0 && <ul>{practise}</ul>}
+          </div>
+        </>
+      ) : (
+        <p className="plan-free">{emptyDay(d, waiting)}</p>
+      )}
+      <span className="plan-min">{d.minutes > 0 ? `${d.minutes} min` : ""}</span>
+      <div className="plan-row-actions">
+        {today && !finished && (
+          <button className="btn-primary" onClick={() => actions.onNavigate({ name: "today" })}>
+            Start
+          </button>
         )}
-      </header>
+        {work && (
+          <button className="link-btn" aria-expanded={open} aria-controls={bodyId} aria-label={`${open ? "Hide" : "Show"} the details of ${longDay(d.startDate)}`} onClick={() => setOpen((v) => !v)}>
+            {open ? "Hide" : state}
+          </button>
+        )}
+      </div>
       {open && (
-        <div id={bodyId} className="plan-day-body">
-          {d.note && <p className="plan-day-note">{d.note}</p>}
-          {d.catchUp ? (
-            <p className="plan-day-empty">
-              {waiting > 0
-                ? `${waiting} item${waiting === 1 ? "" : "s"} from earlier days ${waiting === 1 ? "is" : "are"} still open. On this day, Today lists ${waiting === 1 ? "it" : "them"} first.`
-                : "Nothing new on this day. Finish anything that slipped, get ahead, or take the evening off."}
-            </p>
-          ) : d.off ? (
-            <p className="plan-day-empty">Your plan starts later this week.</p>
-          ) : d.rest ? (
-            <p className="plan-day-empty">The last day is for rest. Re-solve only what comes due, if anything.</p>
-          ) : d.items.length === 0 && d.mock ? null : d.items.length === 0 && !d.studyMinutes ? (
-            <p className="plan-day-empty">You keep this day free.</p>
-          ) : d.items.length === 0 ? (
-            <p className="plan-day-empty">Re-solves only: Today lists the problems that come due.</p>
-          ) : (
-            <ul className="prep-list">
-              {d.items.map((i) =>
-                i.type === "task" ? (
-                  <TaskRow key={i.id} t={i} onChanged={refresh} actions={actions} />
-                ) : (
-                  <ProblemRow key={i.id} p={i} tags={tags} onLogged={refresh} />
-                ),
-              )}
-            </ul>
-          )}
-          {d.lessons.length > 0 && (
-            <p className="plan-day-primers">
-              Read first:{" "}
-              {d.lessons.map((l, idx) => (
-                <React.Fragment key={l.guideId}>
-                  {idx > 0 && ", "}
-                  <button className="link-btn" onClick={() => actions.onOpenGuide(l.guideId)}>
-                    {l.title} ({l.minutes} min)
-                  </button>
-                </React.Fragment>
-              ))}
-            </p>
-          )}
+        <div id={bodyId} className="plan-row-body">
+          {d.note && <p className="day-note">{d.note}</p>}
+          <ul className="work-list">
+            {d.items.map((i) =>
+              i.type === "task" ? (
+                <TaskRow key={i.id} t={i} onChanged={refresh} actions={actions} />
+              ) : (
+                <ProblemRow key={i.id} p={i} tags={tags} onLogged={refresh} minutes={25} />
+              ),
+            )}
+          </ul>
         </div>
       )}
-    </section>
+    </li>
   );
 }
 
-/** A week laid out day by day, so the plan is something to follow one sitting at a time. */
-function WeekDays({ week, tags, refresh, actions }: { week: PrepWeek; tags: MistakeTag[]; refresh: () => void; actions: TaskActions }) {
+function Item({ title, done = false, go, href }: { title: string; done?: boolean; go?: () => void; href?: string }) {
+  const text = (
+    <>
+      {title}
+      {done && <Check size={14} aria-label="done" />}
+    </>
+  );
+  return (
+    <li data-done={done}>
+      {href ? (
+        <a href={href} target="_blank" rel="noreferrer">
+          {text}
+        </a>
+      ) : go ? (
+        <button onClick={go}>{text}</button>
+      ) : (
+        text
+      )}
+    </li>
+  );
+}
+
+/** A week as a table of its days. */
+function WeekTable({ week, tags, refresh, actions }: { week: PrepWeek; tags: MistakeTag[]; refresh: () => void; actions: TaskActions }) {
   const today = week.days.find((d) => d.state === "today");
   const waiting = week.days
     .filter((d) => !d.catchUp && (d.state === "behind" || (today && d.day < today.day)))
     .reduce((s, d) => s + d.left, 0);
   const catchDay = week.days.find((d) => d.catchUp);
-  const jump = (n: number) => document.getElementById(`plan-day-${n}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   return (
     <>
-      <nav className="plan-daystrip" aria-label="Days of this week">
-        {week.days.map((d) => (
-          <button key={d.day} className="plan-daychip" data-state={d.state} data-catchup={d.catchUp} onClick={() => jump(d.day)}>
-            <span className="plan-daychip-name">{d.label}</span>
-            <span className="plan-daychip-dot" aria-hidden>
-              {d.state === "done" ? <Check size={11} strokeWidth={3} /> : null}
-            </span>
-            <span className="plan-daychip-sub">
-              {d.off ? "–" : d.catchUp ? "free" : d.total ? `${d.total - d.left}/${d.total}` : "rest"}
-            </span>
-          </button>
-        ))}
-      </nav>
-      <p className="plan-flex-note">
-        Miss a day and its work moves to the next one{catchDay ? `, with ${WEEKDAY_LONG[catchDay.label] ?? catchDay.label} kept free to catch up` : ""}.
-        Finish early and you can start the next day whenever you like.
-      </p>
-      <div className="plan-days">
-        {week.days.map((d) => (
-          <DayCard key={d.day} d={d} waiting={waiting} tags={tags} refresh={refresh} actions={actions} />
-        ))}
+      <div className="plan-head" aria-hidden>
+        <span>Day</span>
+        <span>Learn</span>
+        <span>Practise</span>
+        <span>Time</span>
       </div>
+      <ol className="plan-rows">
+        {week.days
+          .filter((d) => !d.off)
+          .map((d) => (
+            <DayRow key={`${week.week}-${d.day}`} d={d} waiting={waiting} tags={tags} refresh={refresh} actions={actions} />
+          ))}
+      </ol>
+      <p className="day-note">
+        Miss a day and its work moves to the next one.{catchDay ? ` ${weekdayName(catchDay.startDate)} stays free, so nothing piles up.` : ""}
+      </p>
       {week.extras.length > 0 && (
-        <details className="card prep-section plan-extras">
-          <summary>
-            Extra problems for this week's patterns <span className="plan-extras-n">{week.extras.length}, optional</span>
-          </summary>
-          <ul className="prep-list">
+        <details className="plan-extras">
+          <summary>{week.extras.length} more problems on this week's patterns, if you want them</summary>
+          <ul className="work-list">
             {week.extras.map((p) => (
               <ProblemRow key={p.id} p={p} tags={tags} onLogged={refresh} />
             ))}
@@ -287,7 +213,7 @@ function WeekDays({ week, tags, refresh, actions }: { week: PrepWeek; tags: Mist
   );
 }
 
-/** The plan: one week laid out day by day, with the plan's weeks as tiles beside readiness in the side rail. */
+/** The plan: its weeks by name, and the chosen week as a table of days. */
 export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, onOpenDesign, onNavigate, startEditing = false }) => {
   const [plan, setPlan] = useState<PrepPlanResponse | null>(null);
   const [week, setWeek] = useState<PrepWeek | null>(null);
@@ -370,97 +296,58 @@ export const PlanView: React.FC<PlanViewProps> = ({ onOpenTopic, onOpenGuide, on
   };
 
   const tags = dsa?.mistakeTags ?? [];
-  const r = plan.readiness;
   const actions = { onOpenTopic, onOpenGuide, onOpenDesign, onNavigate };
 
-  const shownSummary = plan.weeks.find((w) => w.week === shown);
-  const shownDates = week && week.week === shown ? `${day(week.startDate)} to ${day(week.endDate)}` : "";
-  const todayDay = week?.days.find((d) => d.state === "today");
-  const range = `${day(plan.plan.startDate)} to ${day(plan.plan.endDate)}`;
+  const summary = plan.weeks.find((w) => w.week === shown);
+  const ready = week && week.week === shown ? week : null;
+  const total = summary?.total ?? 0;
 
   return (
-    <div className="plan-panes">
-      <main className="plan-detail" aria-labelledby="plan-week-title">
-        <header className="plan-detail-head">
-          <div className="plan-detail-kicker">
-            Week {shown} of {lastWeek}
-            {shownSummary?.short ? " (short)" : ""} · {shownSummary?.phase}
-            {shownDates && ` · ${shownDates}`}
-            {shown === cur && <span className="plan-now">This week</span>}
-          </div>
-          <div className="plan-detail-titlerow">
-            <h1 id="plan-week-title" className="plan-detail-title">
-              {week?.focus ?? shownSummary?.focus}
-            </h1>
-            <div className="prep-week-nav plan-week-nav">
-              <button className="icon-btn" onClick={() => setWeekN(Math.max(1, shown - 1))} disabled={shown <= 1} aria-label="Previous week">
-                <ChevronLeft size={16} />
-              </button>
-              <button className="icon-btn" onClick={() => setWeekN(Math.min(lastWeek, shown + 1))} disabled={shown >= lastWeek} aria-label="Next week">
-                <ChevronRight size={16} />
-              </button>
+    <div className="learn-home plan-page">
+      <div className="plan-grid">
+        <Weeks weeks={plan.weeks} cur={cur} shown={shown} onPick={setWeekN} />
+        <div className="plan-main">
+          <header className="plan-title">
+            <div>
+              <h1 className="page-title">
+                Week {shown}: {lowerFirst(summary?.focus ?? "")}
+              </h1>
+              <p className="page-sub">
+                {summary?.startDate && summary.endDate ? `${longDay(summary.startDate < plan.plan.startDate ? plan.plan.startDate : summary.startDate, false)} to ${longDay(summary.endDate, false)}` : ""}
+                {summary?.also ? `, with ${lowerFirst(summary.also)}` : ""}. {summary?.done ?? 0} of {total} done.
+              </p>
             </div>
-          </div>
-          {week && week.week === shown && (
-            <p className="plan-detail-sub">
-              {week.days.reduce((s, d) => s + d.total - d.left, 0)} of {week.days.reduce((s, d) => s + d.total, 0)} done
-              {todayDay ? ` · today is ${WEEKDAY_LONG[todayDay.label] ?? todayDay.label}: ${todayDay.title}` : ""}
-            </p>
-          )}
-        </header>
-
-        {week && week.week === shown ? (
-          <WeekDays week={week} tags={tags} refresh={refresh} actions={actions} />
-        ) : (
-          <div className="learn-loading">Loading week {shown}…</div>
-        )}
-      </main>
-
-      <aside className="plan-side" aria-label="Weeks, readiness and plan">
-        <WeekTiles weeks={plan.weeks} cur={cur} shown={shown} onPick={setWeekN} range={range} />
-        {r && (
-          <section className="plan-side-block" aria-labelledby="plan-ready-title">
-            <h2 id="plan-ready-title">Readiness</h2>
-            <ul className="plan-ready">
-              {(["dsa", "lld", "hld"] as const).map((k) => (
-                <li key={k}>
-                  <div className="plan-ready-line">
-                    <span>{TRACK_LABEL[k]}</span>
-                    <strong>{r[k].readiness}%</strong>
-                  </div>
-                  <div className="prep-ready-bar" aria-hidden>
-                    <span style={{ width: `${Math.min(100, r[k].readiness)}%` }} />
-                  </div>
-                  <div className="plan-ready-sub">
-                    {r[k].done} of {r[k].total} {k === "dsa" ? "problems" : "tasks"}
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <p className="prep-note">How much of the plan you have covered, times how well recent work went.</p>
-            {paceLine(plan.pace) && <p className="prep-note">{paceLine(plan.pace)}</p>}
-          </section>
-        )}
-        {cur === 0 && (
-          <section className="plan-side-block" aria-label="Start early">
-            <p className="plan-side-text">Starts {day(plan.plan.startDate)}. Want to begin now?</p>
-            <div className="plan-side-actions">
-              <button className="btn-primary" onClick={() => void startNow()}>
+            <PlanActions
+              plan={plan.plan}
+              onChanged={() => {
+                setWeekN(null);
+                refresh();
+              }}
+              onEdit={() => setEditing(true)}
+              lastChange={plan.pace?.lastChange ?? null}
+            />
+          </header>
+          {cur === 0 && (
+            <p className="day-note">
+              Your plan starts on {longDay(plan.plan.startDate)}.{" "}
+              <button className="link-btn" onClick={() => void startNow()}>
                 Start today instead
               </button>
-            </div>
-          </section>
-        )}
-        <PlanSettingsPanel
-          plan={plan.plan}
-          onChanged={() => {
-            setWeekN(null);
-            refresh();
-          }}
-          onEdit={() => setEditing(true)}
-          lastChange={plan.pace?.lastChange ?? null}
-        />
-      </aside>
+            </p>
+          )}
+          {ready ? <WeekTable week={ready} tags={tags} refresh={refresh} actions={actions} /> : <div className="learn-loading">Loading week {shown}…</div>}
+          <div className="plan-foot">
+            {plan.readiness && (
+              <CoveredSoFar readiness={plan.readiness} line={paceLine(plan.pace)}>
+                <p className="day-note">
+                  Readiness: DSA {plan.readiness.dsa.readiness}%, low-level design {plan.readiness.lld.readiness}%, system design {plan.readiness.hld.readiness}%. That is how much you have covered, times how well recent work went.
+                </p>
+              </CoveredSoFar>
+            )}
+            <PlanFacts plan={plan.plan} />
+          </div>
+        </div>
+      </div>
     </div>
   );
 };

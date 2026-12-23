@@ -130,6 +130,10 @@ export interface PrepTask {
   link?: "practice" | "notes" | "stories" | "library-dsa" | "library-lld" | null;
   language: "python" | "java";
   javaReason: string | null;
+  /** The title cut to its subject, for a row of the week. */
+  label?: string;
+  /** On today's work: what the lesson is about. */
+  summary?: string;
   done?: boolean;
   doneOn?: string | null;
   confidence?: PrepConfidence | null;
@@ -139,6 +143,7 @@ export interface PatternLesson {
   guideId: string;
   patternId: string;
   title: string;
+  summary: string;
   minutes: number;
 }
 
@@ -200,6 +205,8 @@ export interface PrepTodayDay {
   /** Unfinished items from earlier days, and how many of them fit into today. */
   carried: number;
   carriedShown: number;
+  /** Up to five of the earlier items that did not fit into today, each with the day it comes from. */
+  waiting: Array<PrepDayItem & { why: string }>;
   /** When today is done: the next day with work, to get ahead. */
   ahead: { day: number; label: string; title: string; left: number; startDate: string } | null;
 }
@@ -291,7 +298,9 @@ export interface PrepWelcomeBack {
 export interface PrepWeekSummary {
   week: number;
   phase: string;
+  /** The week's DSA patterns; also names its first LLD and system design subjects. */
   focus: string;
+  also?: string;
   dsaTarget: number;
   mixed: boolean;
   tasks: number;
@@ -322,6 +331,7 @@ export interface PrepWeek {
   week: number;
   phase: string;
   focus: string;
+  also?: string;
   startDate: string;
   endDate: string;
   mixed: boolean;

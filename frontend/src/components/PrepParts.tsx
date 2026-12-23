@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { motion } from "framer-motion";
-import { Check, ExternalLink, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Route } from "../router";
 import { NotesSheetButton } from "./notes/NotesSheetButton";
@@ -24,6 +24,14 @@ export const KIND_LABEL: Record<PrepTask["kind"], string> = {
   check: "Check",
   drill: "Drill",
 };
+/** What a task is, in words: "Low-level design lesson", "Timed system design". */
+export function taskKind(t: PrepTask): string {
+  const subject = t.track === "lld" ? "Low-level design" : t.track === "hld" ? "System design" : "";
+  if (t.kind === "design") return subject ? `Timed ${subject.toLowerCase()}` : "Timed design";
+  const word = { study: t.guideId || t.topicId ? "lesson" : "reading", problem: "problem", mock: "mock interview", check: "timed check", drill: "drill" }[t.kind];
+  return subject ? `${subject} ${word}` : word[0].toUpperCase() + word.slice(1);
+}
+
 export const PRACTICE_KINDS = new Set<PrepTask["kind"]>(["problem", "design", "mock", "check", "drill"]);
 
 /** Rows slide in, and a finished row slides out while the rest move up (inside an AnimatePresence list). */
@@ -34,6 +42,20 @@ const ROW_MOTION = {
   exit: { opacity: 0, x: 16 },
   transition: { duration: 0.18 },
 };
+
+/** "Tuesday, 22 December", or without the weekday "22 December". */
+export function longDay(iso: string, weekday = true): string {
+  return new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { ...(weekday ? { weekday: "long" } : {}), day: "numeric", month: "long" });
+}
+
+export function weekdayName(iso: string): string {
+  return new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { weekday: "long" });
+}
+
+/** For a title in the middle of a sentence: "Two pointers" becomes "two pointers", "LRU cache" stays. */
+export function lowerFirst(s: string): string {
+  return /^([A-Z]{2}|(Python|Java|Splitwise|Tiffin|Thali)\b)/.test(s) ? s : s.slice(0, 1).toLowerCase() + s.slice(1);
+}
 
 export function day(iso: string | null | undefined): string {
   if (!iso) return "";
@@ -134,12 +156,22 @@ function AttemptForm({ problem, tags, onSaved }: { problem: PrepProblem; tags: M
   );
 }
 
-/** The Log button and its dialog. Opening a dialog keeps the list still, instead of pushing rows down. */
-export function LogAttemptButton({ p, tags, onLogged, label = "Log" }: { p: PrepProblem; tags: MistakeTag[]; onLogged: () => void; label?: string }) {
+/** Tried, and not back for a re-solve yet. */
+const solved = (p: PrepProblem) => Boolean(p.lastResult) && !p.due;
+
+/** The button that logs a result, and its dialog. Opening a dialog keeps the list still, instead of pushing rows down.
+ * With check, the button is the row's checkbox. */
+export function LogAttemptButton({ p, tags, onLogged, label = "Log result", className = "btn-secondary work-btn", check = false }: { p: PrepProblem; tags: MistakeTag[]; onLogged: () => void; label?: string; className?: string; check?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Trigger className="btn-secondary prep-log-btn">{label}</Dialog.Trigger>
+      {check ? (
+        <Dialog.Trigger className="prep-check" data-on={solved(p)} aria-label={solved(p) ? `Log another try at ${p.title}` : `Mark ${p.title} done`}>
+          {solved(p) && <Check size={13} aria-hidden />}
+        </Dialog.Trigger>
+      ) : (
+        <Dialog.Trigger className={className}>{label}</Dialog.Trigger>
+      )}
       <Dialog.Portal>
         <Dialog.Backdrop className="sc-backdrop" />
         <Dialog.Popup className="sc-dialog">
@@ -171,36 +203,53 @@ export function LogAttemptButton({ p, tags, onLogged, label = "Log" }: { p: Prep
 export function problemStatus(p: PrepProblem): string {
   if (p.retired) return "Retired";
   if (p.due) return "Re-solve due";
-  if (p.lastResult) return `${RESULT_LABEL[p.lastResult]}${p.dueOn ? ` · back ${day(p.dueOn)}` : ""}`;
+  if (p.lastResult) return `${RESULT_LABEL[p.lastResult]}${p.dueOn ? `, back ${day(p.dueOn)}` : ""}`;
   return "";
 }
 
-export function ProblemRow({ p, tags, onLogged, note }: { p: PrepProblem; tags: MistakeTag[]; onLogged: () => void; note?: string }) {
+/** "Easy, arrays and hashing" */
+export function problemKind(p: PrepProblem): string {
+  const level = p.difficulty[0].toUpperCase() + p.difficulty.slice(1);
+  return `${level}, ${p.patternTitle ? lowerFirst(p.patternTitle) : "name the pattern first"}`;
+}
+
+/** One thing to do: a checkbox, its title with a line on what it is, the minutes, and its buttons. */
+function WorkRow({ check, title, sub, minutes, done = false, children, below }: { check: React.ReactNode; title: React.ReactNode; sub: React.ReactNode; minutes?: number; done?: boolean; children?: React.ReactNode; below?: React.ReactNode }) {
+  return (
+    <motion.li className="work-row" data-done={done} {...ROW_MOTION}>
+      {check}
+      <div className="work-text">
+        <div className="work-title">{title}</div>
+        <div className="work-sub">{sub}</div>
+      </div>
+      {minutes ? <span className="work-min">{minutes} min</span> : <span className="work-min" />}
+      <div className="work-actions">{children}</div>
+      {below && <div className="work-below">{below}</div>}
+    </motion.li>
+  );
+}
+
+export function ProblemRow({ p, tags, onLogged, note, minutes }: { p: PrepProblem; tags: MistakeTag[]; onLogged: () => void; note?: string; minutes?: number }) {
   const status = problemStatus(p);
   return (
-    <motion.li className="prep-problem" {...ROW_MOTION}>
-      <div className="prep-problem-line">
-        <span className="prep-diff" data-d={p.difficulty}>
-          {p.difficulty}
-        </span>
-        <a href={p.url} target="_blank" rel="noreferrer" className="prep-problem-title">
-          {p.title} <ExternalLink size={12} aria-hidden />
-        </a>
-        <span className="prep-problem-meta">{note ?? p.patternTitle ?? "Name the pattern first"}</span>
-        {status && (
-          <span className="prep-problem-status" data-due={Boolean(p.due)}>
-            {status}
-          </span>
-        )}
-        <NotesSheetButton
-          kind="problem"
-          sourceId={p.id}
-          sourceTitle={p.title}
-          emptyHint="What was the trick, and what would you tell yourself before the re-solve?"
-        />
-        <LogAttemptButton p={p} tags={tags} onLogged={onLogged} />
-      </div>
-    </motion.li>
+    <WorkRow
+      check={<LogAttemptButton p={p} tags={tags} onLogged={onLogged} check />}
+      title={p.title}
+      sub={[problemKind(p), note, status].filter(Boolean).join(". ")}
+      minutes={minutes}
+      done={solved(p)}
+    >
+      <NotesSheetButton
+        kind="problem"
+        sourceId={p.id}
+        sourceTitle={p.title}
+        emptyHint="What was the trick, and what would you tell yourself before the re-solve?"
+      />
+      <a className="btn-secondary work-btn" href={p.url} target="_blank" rel="noreferrer" aria-label={`Open ${p.title} on LeetCode in a new tab`}>
+        Open
+      </a>
+      <LogAttemptButton p={p} tags={tags} onLogged={onLogged} />
+    </WorkRow>
   );
 }
 
@@ -213,7 +262,23 @@ const TASK_LINK: Record<NonNullable<PrepTask["link"]>, { label: string; route: R
   "library-lld": { label: "LLD library", route: { name: "library", tab: "lld" } },
 };
 
-export function TaskRow({ t, onChanged, actions }: { t: PrepTask & { why?: string | null }; onChanged: () => void; actions: TaskActions }) {
+/** Where a task is done, and what its button says: null for one with no page (it is only ticked off). */
+export function taskAction(t: PrepTask, { onOpenTopic, onOpenGuide, onOpenDesign, onNavigate }: TaskActions): { label: string; go: () => void } | null {
+  const start = t.done ? "Open" : "Start";
+  if (t.drillUpToWeek) return { label: t.done ? "Again" : "Start", go: () => onNavigate({ name: "patternDrill", taskId: t.id }) };
+  if (t.mockId) return { label: start, go: () => onNavigate({ name: "mock", id: t.mockId! }) };
+  if (t.checkId) return { label: start, go: () => onNavigate({ name: "check", id: t.checkId! }) };
+  if (t.repairId) return { label: start, go: () => onNavigate({ name: "repair", id: t.repairId! }) };
+  if (t.machineId) return { label: start, go: () => onNavigate({ name: "machine", id: t.machineId! }) };
+  if (t.designId) return { label: t.done ? "Again" : "Start", go: () => onOpenDesign(t.designId!) };
+  if (t.guideId) return { label: "Open", go: () => onOpenGuide(t.guideId!) };
+  if (t.topicId) return { label: "Open", go: () => onOpenTopic(t.topicId!) };
+  if (t.link) return { label: TASK_LINK[t.link].label, go: () => onNavigate(TASK_LINK[t.link!].route) };
+  return null;
+}
+
+/** Ticks a task off. Practice asks how it went first; the answer decides how soon it comes back. */
+export function useTaskDone(t: PrepTask, onChanged: () => void) {
   const [asking, setAsking] = useState(false);
   const set = async (done: boolean, confidence: PrepConfidence | null = null) => {
     setAsking(false);
@@ -227,78 +292,48 @@ export function TaskRow({ t, onChanged, actions }: { t: PrepTask & { why?: strin
   };
   const toggle = () => {
     if (t.done) void set(false);
-    else if (PRACTICE_KINDS.has(t.kind)) setAsking(true);
+    else if (PRACTICE_KINDS.has(t.kind)) setAsking((v) => !v);
     else void set(true);
   };
-  const { onOpenTopic, onOpenGuide, onOpenDesign, onNavigate } = actions;
+  const ask = asking && (
+    <div className="prep-results" role="group" aria-label="How did it go?">
+      <span className="prep-ask">How did it go?</span>
+      {(["shaky", "ok", "solid"] as PrepConfidence[]).map((c) => (
+        <button key={c} className="prep-chip" onClick={() => void set(true, c)}>
+          {c === "ok" ? "OK" : c[0].toUpperCase() + c.slice(1)}
+        </button>
+      ))}
+    </div>
+  );
+  return { toggle, ask };
+}
+
+export function TaskRow({ t, onChanged, actions }: { t: PrepTask & { why?: string | null }; onChanged: () => void; actions: TaskActions }) {
+  const { toggle, ask } = useTaskDone(t, onChanged);
+  const action = taskAction(t, actions);
+  const java = t.language === "java" ? `In Java${t.javaReason ? `: ${t.javaReason}` : ""}` : "";
   return (
-    <motion.li className="prep-task" data-done={Boolean(t.done)} {...ROW_MOTION}>
-      <div className="prep-task-line">
-        <button className="prep-check" onClick={toggle} aria-pressed={Boolean(t.done)} aria-label={t.done ? `Mark ${t.title} not done` : `Mark ${t.title} done`}>
+    <WorkRow
+      check={
+        <button className="prep-check" data-on={Boolean(t.done)} onClick={toggle} aria-pressed={Boolean(t.done)} aria-label={t.done ? `Mark ${t.title} not done` : `Mark ${t.title} done`}>
           {t.done && <Check size={13} aria-hidden />}
         </button>
-        <span className="prep-task-track" data-track={t.track}>
-          {TRACK_LABEL[t.track]} · {KIND_LABEL[t.kind]}
-        </span>
-        <span className="prep-task-title">{t.title}</span>
-        {t.why && <span className="prep-why">{t.why}</span>}
-        {t.language === "java" && (
-          <span className="prep-lang" title={t.javaReason ?? undefined}>
-            Java
-          </span>
-        )}
-        <span className="prep-task-min">{t.minutes} min</span>
-        {t.drillUpToWeek ? (
-          <button className="btn-primary prep-log-btn" onClick={() => onNavigate({ name: "patternDrill", taskId: t.id })}>
-            {t.done ? "Again" : "Start"}
-          </button>
-        ) : t.mockId ? (
-          <button className="btn-primary prep-log-btn" onClick={() => onNavigate({ name: "mock", id: t.mockId! })}>
-            {t.done ? "Open" : "Start"}
-          </button>
-        ) : t.checkId ? (
-          <button className="btn-primary prep-log-btn" onClick={() => onNavigate({ name: "check", id: t.checkId! })}>
-            {t.done ? "Open" : "Start"}
-          </button>
-        ) : t.repairId ? (
-          <button className="btn-primary prep-log-btn" onClick={() => onNavigate({ name: "repair", id: t.repairId! })}>
-            {t.done ? "Open" : "Start"}
-          </button>
-        ) : t.machineId ? (
-          <button className="btn-primary prep-log-btn" onClick={() => onNavigate({ name: "machine", id: t.machineId! })}>
-            {t.done ? "Open" : "Start"}
-          </button>
-        ) : t.designId ? (
-          <button className="btn-primary prep-log-btn" onClick={() => onOpenDesign(t.designId!)}>
-            {t.done ? "Again" : "Start"}
-          </button>
-        ) : t.guideId || t.topicId ? (
-          <button className="btn-secondary prep-log-btn" onClick={() => (t.guideId ? onOpenGuide(t.guideId) : onOpenTopic(t.topicId!))}>
-            {t.guideId ? "Read" : "Open"}
-          </button>
-        ) : t.link ? (
-          <button className="btn-secondary prep-log-btn" onClick={() => onNavigate(TASK_LINK[t.link!].route)}>
-            {TASK_LINK[t.link].label}
-          </button>
-        ) : null}
-      </div>
-      {t.language === "java" && t.javaReason && <p className="prep-java-why">Why Java: {t.javaReason}</p>}
-      {t.done && t.confidence && <p className="prep-java-why">Felt {t.confidence}</p>}
-      {asking && (
-        <div className="prep-results" role="group" aria-label="How did it go?">
-          <span className="prep-ask">How did it go?</span>
-          {(["shaky", "ok", "solid"] as PrepConfidence[]).map((c) => (
-            <button key={c} className="prep-chip" onClick={() => void set(true, c)}>
-              {c === "ok" ? "OK" : c[0].toUpperCase() + c.slice(1)}
-            </button>
-          ))}
-        </div>
+      }
+      title={t.title}
+      sub={[taskKind(t), t.why, java, t.done && t.confidence ? `Felt ${t.confidence}` : ""].filter(Boolean).join(". ")}
+      minutes={t.minutes}
+      done={Boolean(t.done)}
+      below={ask}
+    >
+      {action && (
+        <button className="btn-secondary work-btn" onClick={action.go}>
+          {action.label}
+        </button>
       )}
-    </motion.li>
+    </WorkRow>
   );
 }
 
-/** This week's Monday, as a local YYYY-MM-DD: "start this week" moves the plan here. */
 /** Today as a local YYYY-MM-DD. */
 export function todayIso(): string {
   const d = new Date();

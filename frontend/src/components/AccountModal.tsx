@@ -21,7 +21,7 @@ import {
 } from "../api/client";
 import { StreakHeatmapCard } from "./StreakHeatmapCard";
 import { prepApi, type PrepPlan } from "../api/prep";
-import { PlanSettingsPanel } from "./PlanSettingsPanel";
+import { PlanActions, PlanFacts } from "./PlanControls";
 
 interface AccountModalProps {
   open: boolean;
@@ -233,14 +233,17 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             <StreakHeatmapCard streak={streak} compact />
 
             {plan && (
-              <PlanSettingsPanel
-                plan={plan}
-                onChanged={() => void loadPlan()}
-                onEdit={() => {
-                  onClose();
-                  onEditPlan();
-                }}
-              />
+              <div className="card account-plan">
+                <PlanFacts plan={plan} />
+                <PlanActions
+                  plan={plan}
+                  onChanged={() => void loadPlan()}
+                  onEdit={() => {
+                    onClose();
+                    onEditPlan();
+                  }}
+                />
+              </div>
             )}
 
             {/* Profile & Daily Goal Preferences */}

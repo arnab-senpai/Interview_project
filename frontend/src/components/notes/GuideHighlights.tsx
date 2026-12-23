@@ -606,11 +606,11 @@ export const TodayHighlights: React.FC<{ onOpenGuide: (id: string) => void }> = 
   }, []);
   if (!items.length) return null;
   return (
-    <div className="today-hl" aria-label="Highlights to recall">
-      <div className="today-hl-head">
-        <Highlighter size={13} aria-hidden /> Recall {items.length === 1 ? "a line" : `${items.length} lines`} you highlighted
-        <span className="today-side-dim"> · say the hidden words, then tap</span>
-      </div>
+    <section aria-labelledby="recall-title">
+      <h2 id="recall-title" className="day-h2">
+        Recall {items.length === 1 ? "a line" : `${items.length} lines`} you highlighted
+      </h2>
+      <p className="day-note">Say the hidden words, then tap to check.</p>
       <ul className="today-hl-list">
         {items.map((h) => (
           <li key={h.id}>
@@ -623,6 +623,6 @@ export const TodayHighlights: React.FC<{ onOpenGuide: (id: string) => void }> = 
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   );
 };
