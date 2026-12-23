@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { CheckCircle2, CircleAlert, RotateCcw, XCircle } from "lucide-react";
 import { api } from "../../api/client";
 import { formatValue } from "../../content/numbers";
@@ -34,30 +34,29 @@ export interface BlockContext {
   onAttempt: (result: AttemptResult, blockId: string) => void;
   /** Glossary terms to underline in each block: only their first use in the current step. */
   terms?: Map<string, Set<string>>;
+  /** The heading of the page the blocks are on, so that a block does not repeat it. */
+  pageTitle?: string;
 }
 
-const card: React.CSSProperties = { padding: 16, borderRadius: 6 };
-
-function StatusBadge({ st }: { st?: BlockStatus }) {
-  if (!st) return null;
-  if (st.status === "passed") return <span className="badge badge-success">passed</span>;
-  if (st.status === "recheck")
-    return (
-      <span className="badge badge-warn" title="You passed an earlier version; the question changed since. Your pass is kept.">
-        re-check suggested
-      </span>
-    );
-  if (st.status === "attempted") return <span className="badge">tried</span>;
+/** How the learner did on this question so far, in words. */
+function stateText(st?: BlockStatus): string | null {
+  if (st?.status === "passed") return "Answered right";
+  if (st?.status === "recheck") return "Answered right, but the question changed since. Try it again";
+  if (st?.status === "attempted") return "Tried";
   return null;
 }
 
 function BlockHeader({ block, ctx, label }: { block: Block; ctx: BlockContext; label?: string }) {
+  const own = block.title?.replace(/^Step\s+\d+\s*[·:.-]\s*/i, "");
+  const title = own && own !== ctx.pageTitle ? own : label === ctx.pageTitle ? undefined : label;
+  const state = stateText(ctx.status[block.id]);
+  const under = [title && label && title !== label ? label : null, state].filter(Boolean).join(". ");
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-      {label && <span className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-muted)", letterSpacing: 0.4 }}>{label}</span>}
-      {block.title && <span style={{ fontWeight: 600, fontSize: "var(--text-md)" }}>{block.title}</span>}
-      <span style={{ flex: 1 }} />
-      <StatusBadge st={ctx.status[block.id]} />
+    <div className="part-head">
+      <div>
+        {title && <h2>{title}</h2>}
+        {under && <p>{under}.</p>}
+      </div>
       <ReportIssueButton topicId={ctx.topic.id} blockId={`chapter:${block.id}`} blockLabel={block.title ?? block.id} />
     </div>
   );
@@ -92,11 +91,11 @@ function useSubmit(ctx: BlockContext, block: Block) {
 
 function Prose({ block, ctx }: { block: ProseBlock; ctx: BlockContext }) {
   return (
-    <section className="card" style={card}>
+    <section className="lesson-part">
       <BlockHeader block={block} ctx={ctx} />
       <div className="chapter-prose">{renderMarkdown(markTerms(block.body ?? "", ctx.terms?.get(block.id) ?? NO_TERMS))}</div>
       {block.why && (
-        <p style={{ margin: "10px 0 0", fontSize: "var(--text-sm)", color: "var(--accent)", fontWeight: 500 }}>{block.why}</p>
+        <p className="part-why">{block.why}</p>
       )}
     </section>
   );
@@ -104,7 +103,7 @@ function Prose({ block, ctx }: { block: ProseBlock; ctx: BlockContext }) {
 
 function Table({ block, ctx }: { block: StructuredTableBlock; ctx: BlockContext }) {
   return (
-    <section className="card" style={card}>
+    <section className="lesson-part">
       <BlockHeader block={block} ctx={ctx} />
       <div style={{ overflowX: "auto" }}>
         <table className="spec-table chapter-table">
@@ -126,21 +125,21 @@ function Table({ block, ctx }: { block: StructuredTableBlock; ctx: BlockContext 
           </tbody>
         </table>
       </div>
-      {block.caption && <p style={{ margin: "10px 0 0", fontSize: "var(--text-sm)", color: "var(--ink-secondary)" }}>{block.caption}</p>}
+      {block.caption && <p style={{ margin: "10px 0 0", fontSize: "var(--text-md)", color: "var(--ink-secondary)" }}>{block.caption}</p>}
     </section>
   );
 }
 
 function Figure({ block, ctx }: { block: FigureBlock; ctx: BlockContext }) {
   return (
-    <section className="card" style={card}>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: -24 }}>
+    <section className="lesson-part">
+      <div className="part-report">
         <ReportIssueButton topicId={ctx.topic.id} blockId={`chapter:${block.id}`} blockLabel={`Figure: ${block.title}`} />
       </div>
       <ChapterFigure topic={ctx.topic} block={block} env={ctx.env} changedIds={ctx.changedIds} />
       {block.whatIf && (
-        <p style={{ margin: "10px 0 0", fontSize: "var(--text-sm)", color: "var(--ink-secondary)" }}>
-          <strong>What if?</strong> {block.whatIf} <span style={{ color: "var(--ink-muted)" }}>Predict first, then move the slider on the right.</span>
+        <p style={{ margin: "10px 0 0", fontSize: "var(--text-md)", color: "var(--ink-secondary)" }}>
+          <strong>What if?</strong> {block.whatIf} <span style={{ color: "var(--ink-muted)" }}>Predict first, then change the numbers.</span>
         </p>
       )}
     </section>
@@ -150,13 +149,13 @@ function Figure({ block, ctx }: { block: FigureBlock; ctx: BlockContext }) {
 function Trace({ block, ctx }: { block: TraceBlock; ctx: BlockContext }) {
   const label = (id: string) => ctx.topic.components.find((c) => c.id === id)?.label ?? id;
   return (
-    <section className="card" style={card}>
+    <section className="lesson-part">
       <BlockHeader block={block} ctx={ctx} label="One request, in order" />
-      <ol style={{ margin: 0, paddingLeft: 20, fontSize: "var(--text-sm)", lineHeight: 1.6 }}>
+      <ol style={{ margin: 0, paddingLeft: 20, fontSize: "var(--text-md)", lineHeight: 1.6 }}>
         {block.steps.map((s, i) => (
           <li key={i}>
             <strong>{label(s.from)}</strong> → <strong>{label(s.to)}</strong>: {s.label}
-            {s.latencyMs !== undefined && <span className="mono" style={{ color: "var(--ink-muted)" }}> · {s.latencyMs} ms</span>}
+            {s.latencyMs !== undefined && <span className="mono" style={{ color: "var(--ink-muted)" }}>, {s.latencyMs} ms</span>}
           </li>
         ))}
       </ol>
@@ -173,9 +172,9 @@ function Choice({ block, ctx }: { block: ChoiceBlock; ctx: BlockContext }) {
   const reveal = result?.reveal;
   const isPredict = block.type === "predict";
   return (
-    <section className="card" style={card}>
+    <section className="lesson-part">
       <BlockHeader block={block} ctx={ctx} label={isPredict ? "Predict before you read on" : "Check"} />
-      <p style={{ margin: "0 0 10px", fontSize: "var(--text-sm)", fontWeight: 500 }}>{block.prompt}</p>
+      <p style={{ margin: "0 0 10px", fontSize: "var(--text-md)", fontWeight: 500 }}>{block.prompt}</p>
       {fig && (
         <div style={{ marginBottom: 10 }}>
           <ChapterFigure topic={ctx.topic} block={fig} env={ctx.env} compact showLegend={false} />
@@ -201,7 +200,7 @@ function Choice({ block, ctx }: { block: ChoiceBlock; ctx: BlockContext }) {
                 <span>
                   {o.text}
                   {reveal && (picked === i || isRight) && (
-                    <span style={{ display: "block", fontSize: "var(--text-sm)", color: "var(--ink-secondary)", marginTop: 3 }}>{reveal.explanations[i]}</span>
+                    <span style={{ display: "block", fontSize: "var(--text-md)", color: "var(--ink-secondary)", marginTop: 3 }}>{reveal.explanations[i]}</span>
                   )}
                 </span>
               </span>
@@ -222,7 +221,7 @@ function Choice({ block, ctx }: { block: ChoiceBlock; ctx: BlockContext }) {
             </button>
           </>
         )}
-        {error && <span style={{ color: "var(--danger)", fontSize: "var(--text-sm)" }}>{error}</span>}
+        {error && <span style={{ color: "var(--danger)", fontSize: "var(--text-md)" }}>{error}</span>}
       </div>
       {reveal?.reveal && <div className="chapter-reveal">{renderMarkdown(reveal.reveal)}</div>}
     </section>
@@ -247,9 +246,9 @@ function Worksheet({ block, ctx }: { block: EstimationWorksheetBlock; ctx: Block
   const workedEnv = solveValues({ ...defaults, ...(preset?.inputs ?? {}) }, ctx.topic.numbers.values);
   const ready = block.lines.every((ln) => Number.isFinite(parse(answers[ln.value] ?? "")));
   return (
-    <section className="card" style={card}>
+    <section className="lesson-part">
       <BlockHeader block={block} ctx={ctx} label="Estimate" />
-      <p style={{ margin: "0 0 10px", fontSize: "var(--text-sm)", color: "var(--ink-secondary)" }}>
+      <p style={{ margin: "0 0 10px", fontSize: "var(--text-md)", color: "var(--ink-secondary)" }}>
         {block.prompt}
         {preset && <> Uses the <strong>{preset.label}</strong> inputs.</>} Shorthand like 14k or 1.2e9 works.
       </p>
@@ -258,9 +257,9 @@ function Worksheet({ block, ctx }: { block: EstimationWorksheetBlock; ctx: Block
           const line = result?.reveal?.lines?.[i];
           return (
             <div key={ln.value} className="worksheet-line">
-              <label style={{ fontSize: "var(--text-sm)" }}>
+              <label style={{ fontSize: "var(--text-md)" }}>
                 {ln.prompt}
-                {ln.hint && <span style={{ display: "block", fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>{ln.hint}</span>}
+                {ln.hint && <span style={{ display: "block", fontSize: "var(--text-md)", color: "var(--ink-muted)" }}>{ln.hint}</span>}
               </label>
               <input
                 className="worksheet-input mono"
@@ -271,9 +270,9 @@ function Worksheet({ block, ctx }: { block: EstimationWorksheetBlock; ctx: Block
                 aria-label={ln.prompt}
               />
               {line && (
-                <span style={{ fontSize: "var(--text-sm)", color: line.withinTolerance ? "var(--success)" : "var(--danger)" }}>
-                  {line.withinTolerance ? "within 2×" : "off by more than 2×"} · worked: {formatValue(workedEnv[ln.value] ?? line.expected, unitOf(ln.value))}
-                  {formulaOf(ln.value) && <span className="mono" style={{ display: "block", color: "var(--ink-muted)", fontSize: "var(--text-sm)" }}>{formulaOf(ln.value)}</span>}
+                <span style={{ fontSize: "var(--text-md)", color: line.withinTolerance ? "var(--success)" : "var(--danger)" }}>
+                  {line.withinTolerance ? "Within 2×" : "Off by more than 2×"}. Worked out: {formatValue(workedEnv[ln.value] ?? line.expected, unitOf(ln.value))}
+                  {formulaOf(ln.value) && <span className="mono" style={{ display: "block", color: "var(--ink-muted)", fontSize: "var(--text-md)" }}>{formulaOf(ln.value)}</span>}
                 </span>
               )}
             </div>
@@ -299,7 +298,7 @@ function Worksheet({ block, ctx }: { block: EstimationWorksheetBlock; ctx: Block
             </button>
           </>
         )}
-        {error && <span style={{ color: "var(--danger)", fontSize: "var(--text-sm)" }}>{error}</span>}
+        {error && <span style={{ color: "var(--danger)", fontSize: "var(--text-md)" }}>{error}</span>}
       </div>
     </section>
   );
@@ -310,16 +309,16 @@ function SpotTheBug({ block, ctx }: { block: SpotTheBugBlock; ctx: BlockContext 
   const { busy, error, result, setResult, submit } = useSubmit(ctx, block);
   const current = choices.findIndex((c) => c === null);
   return (
-    <section className="card" style={card}>
+    <section className="lesson-part">
       <BlockHeader block={block} ctx={ctx} label="Spot the bug" />
-      <p style={{ margin: "0 0 8px", fontSize: "var(--text-sm)" }}>{block.prompt}</p>
+      <p style={{ margin: "0 0 8px", fontSize: "var(--text-md)" }}>{block.prompt}</p>
       <pre className="code chapter-code">{block.code}</pre>
       {block.steps.map((st, si) => {
         if (!result && si > (current === -1 ? block.steps.length : current)) return null;
         const rev = result?.reveal?.steps?.[si];
         return (
           <div key={si} style={{ marginTop: 10 }}>
-            <div style={{ fontSize: "var(--text-sm)", fontWeight: 600, marginBottom: 6 }}>
+            <div style={{ fontSize: "var(--text-md)", fontWeight: 600, marginBottom: 6 }}>
               {si + 1}. {st.prompt}
             </div>
             <div style={{ display: "grid", gap: 5 }}>
@@ -338,7 +337,7 @@ function SpotTheBug({ block, ctx }: { block: SpotTheBugBlock; ctx: BlockContext 
                 </button>
               ))}
             </div>
-            {rev && <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-secondary)", marginTop: 4 }}>{rev.explanation}</div>}
+            {rev && <div style={{ fontSize: "var(--text-md)", color: "var(--ink-secondary)", marginTop: 4 }}>{rev.explanation}</div>}
           </div>
         );
       })}
@@ -357,7 +356,7 @@ function SpotTheBug({ block, ctx }: { block: SpotTheBugBlock; ctx: BlockContext 
             </button>
           </>
         )}
-        {error && <span style={{ color: "var(--danger)", fontSize: "var(--text-sm)" }}>{error}</span>}
+        {error && <span style={{ color: "var(--danger)", fontSize: "var(--text-md)" }}>{error}</span>}
       </div>
     </section>
   );
@@ -368,15 +367,15 @@ function Ladder({ block, ctx }: { block: LadderBlock; ctx: BlockContext }) {
   const { busy, error, result, setResult, submit } = useSubmit(ctx, block);
   const shown = result ? block.rungs.length : Math.min(block.rungs.length, choices.length + 1);
   return (
-    <section className="card" style={card}>
+    <section className="lesson-part">
       <BlockHeader block={block} ctx={ctx} label="Follow-up ladder" />
-      <p style={{ margin: "0 0 8px", fontSize: "var(--text-sm)", color: "var(--ink-secondary)" }}>{block.prompt}</p>
+      <p style={{ margin: "0 0 8px", fontSize: "var(--text-md)", color: "var(--ink-secondary)" }}>{block.prompt}</p>
       {block.rungs.slice(0, shown).map((r, ri) => {
         const rev = result?.reveal?.rungs?.[ri];
         const committed = choices[ri] !== undefined;
         return (
           <div key={ri} style={{ marginTop: 10, paddingLeft: 10 }}>
-            <div style={{ fontSize: "var(--text-sm)", fontWeight: 600, marginBottom: 6 }}>
+            <div style={{ fontSize: "var(--text-md)", fontWeight: 600, marginBottom: 6 }}>
               {ri + 1}. {r.constraint}
             </div>
             <div style={{ display: "grid", gap: 5 }}>
@@ -395,7 +394,7 @@ function Ladder({ block, ctx }: { block: LadderBlock; ctx: BlockContext }) {
                 </button>
               ))}
             </div>
-            {rev && <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-secondary)", marginTop: 4 }}><strong>Strong answer:</strong> {rev.strongAnswer}</div>}
+            {rev && <div style={{ fontSize: "var(--text-md)", color: "var(--ink-secondary)", marginTop: 4 }}><strong>Strong answer:</strong> {rev.strongAnswer}</div>}
           </div>
         );
       })}
@@ -413,7 +412,7 @@ function Ladder({ block, ctx }: { block: LadderBlock; ctx: BlockContext }) {
             </button>
           </>
         )}
-        {error && <span style={{ color: "var(--danger)", fontSize: "var(--text-sm)" }}>{error}</span>}
+        {error && <span style={{ color: "var(--danger)", fontSize: "var(--text-md)" }}>{error}</span>}
       </div>
     </section>
   );
@@ -424,9 +423,9 @@ function DesignPrompt({ block, ctx }: { block: DesignPromptBlock; ctx: BlockCont
   const [ticked, setTicked] = useState<Set<number>>(new Set());
   const { busy, error, result, submit } = useSubmit(ctx, block);
   return (
-    <section className="card" style={card}>
+    <section className="lesson-part">
       <BlockHeader block={block} ctx={ctx} label="Defend your design" />
-      <p style={{ margin: "0 0 8px", fontSize: "var(--text-sm)" }}>{block.prompt}</p>
+      <p style={{ margin: "0 0 8px", fontSize: "var(--text-md)" }}>{block.prompt}</p>
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -441,24 +440,24 @@ function DesignPrompt({ block, ctx }: { block: DesignPromptBlock; ctx: BlockCont
           <button className="btn-primary" disabled={text.trim().length < 40 || busy} onClick={() => submit({ text })}>
             Compare with model answers
           </button>
-          <span style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>Self-scored for now; AI grading arrives in Phase 4.</span>
-          {error && <span style={{ color: "var(--danger)", fontSize: "var(--text-sm)" }}>{error}</span>}
+          <span style={{ fontSize: "var(--text-md)", color: "var(--ink-muted)" }}>You mark your own answer.</span>
+          {error && <span style={{ color: "var(--danger)", fontSize: "var(--text-md)" }}>{error}</span>}
         </div>
       ) : (
         <div style={{ marginTop: 10, display: "grid", gap: 10 }}>
           <div>
-            <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-muted)", marginBottom: 4 }}>Tick what your answer covered</div>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>Tick what your answer covered</div>
             {result.reveal.rubric.map((r: string, i: number) => (
-              <label key={i} style={{ display: "flex", gap: 8, fontSize: "var(--text-sm)", marginBottom: 4 }}>
+              <label key={i} style={{ display: "flex", gap: 8, fontSize: "var(--text-md)", marginBottom: 4 }}>
                 <input type="checkbox" checked={ticked.has(i)} onChange={() => setTicked((t) => { const n = new Set(t); n.has(i) ? n.delete(i) : n.add(i); return n; })} />
                 {r}
               </label>
             ))}
           </div>
           {result.reveal.modelAnswers.map((m: { level: string; answer: string }) => (
-            <div key={m.level} style={{ padding: 10, borderRadius: 4, background: "var(--bg-subtle)" }}>
-              <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)" }}>{m.level[0].toUpperCase() + m.level.slice(1)}</div>
-              <div style={{ fontSize: "var(--text-sm)", marginTop: 4 }}>{m.answer}</div>
+            <div key={m.level} style={{ paddingTop: 12, borderTop: "1px solid var(--border)" }}>
+              <div style={{ fontWeight: 600 }}>{m.level[0].toUpperCase() + m.level.slice(1)}</div>
+              <div style={{ fontSize: "var(--text-md)", marginTop: 4 }}>{m.answer}</div>
             </div>
           ))}
         </div>
@@ -470,7 +469,7 @@ function DesignPrompt({ block, ctx }: { block: DesignPromptBlock; ctx: BlockCont
 function RememberCard({ block, ctx }: { block: RememberCardBlock; ctx: BlockContext }) {
   const fig = ctx.topic.blocks.find((b) => b.id === block.figure) as FigureBlock | undefined;
   return (
-    <section className="card remember-card" style={card}>
+    <section className="lesson-part">
       <BlockHeader block={block} ctx={ctx} label="Remember" />
       <div className="remember-grid">
         {fig && (
@@ -487,7 +486,7 @@ function RememberCard({ block, ctx }: { block: RememberCardBlock; ctx: BlockCont
           <div className="remember-number">
             <span className="mono">{block.number.value}</span> {block.number.unit} <span style={{ color: "var(--ink-muted)" }}>{block.number.label}</span>
           </div>
-          <div style={{ fontSize: "var(--text-sm)", marginTop: 8 }}>
+          <div style={{ fontSize: "var(--text-md)", marginTop: 8 }}>
             <strong>{block.tradeoff.choice}</strong> buys you {block.tradeoff.buys}, and costs you {block.tradeoff.costs}.
           </div>
           <blockquote className="remember-say">“{block.sayIt}”</blockquote>
@@ -523,7 +522,7 @@ export function BlockRenderer({ block, ctx }: { block: Block; ctx: BlockContext 
     default:
       // An unknown block type from newer content renders quietly instead of breaking the page.
       return (
-        <div className="card" style={{ ...card, color: "var(--ink-muted)", fontSize: "var(--text-sm)" }}>
+        <div className="lesson-part">
           <CircleAlert size={14} /> This part needs a newer version of the app.
         </div>
       );

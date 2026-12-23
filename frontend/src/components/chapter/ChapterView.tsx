@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, ChevronDown, Compass, Gauge, RotateCcw, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, RotateCcw, X } from "lucide-react";
 import { api } from "../../api/client";
 import { inputDependencies, solveValues } from "../../content/formula";
 import { firstUses } from "../../content/glossary";
@@ -29,10 +29,12 @@ const LAYER_TITLES = LAYER_LABELS as Record<LayerName, string>;
 interface Step {
   key: string;
   title: string;
-  kicker: string;
   layer: LayerName;
   blocks: Block[];
 }
+
+/** "Layer 1 · DNS and CDN" reads as "DNS and CDN" where the layer says nothing new. */
+const plainTitle = (t: string) => t.replace(/^[^·]*\s·\s/, "");
 
 /** Content titles read "Step 3 · Many app servers"; the step list already shows the number. */
 const stripStep = (t?: string) => (t ?? "").replace(/^Step\s+\d+\s*[·:.-]\s*/i, "");
@@ -53,7 +55,7 @@ export function buildSteps(topic: TopicV2): Step[] {
       // A design step is its text plus the figures that follow it.
       if (b.type === "prose" || !cur || !cur.key.startsWith("design-")) {
         designN += 1;
-        push({ key: `design-${designN}`, kicker: `Step ${designN}`, title: stripStep(b.title), layer: b.layer, blocks: [b] });
+        push({ key: `design-${designN}`, title: stripStep(b.title), layer: b.layer, blocks: [b] });
       } else {
         cur.blocks.push(b);
         if (!cur.title && b.title) cur.title = stripStep(b.title);
@@ -66,7 +68,7 @@ export function buildSteps(topic: TopicV2): Step[] {
       continue;
     }
     const title = b.section ? SECTION_TITLES[b.section] ?? b.section : LAYER_TITLES[b.layer];
-    push({ key, kicker: LAYER_TITLES[b.layer], title, layer: b.layer, blocks: [b] });
+    push({ key, title, layer: b.layer, blocks: [b] });
   }
   return steps;
 }
@@ -95,9 +97,9 @@ function buildPreviewSteps(topic: TopicV2): Step[] {
       continue;
     }
     n += 1;
-    steps.push({ key: `part-${n}`, kicker: LAYER_TITLES[b.layer], title: b.title ?? topic.title, layer: b.layer, blocks: [b] });
+    steps.push({ key: `part-${n}`, title: b.title ?? topic.title, layer: b.layer, blocks: [b] });
   }
-  if (checks.length) steps.push({ key: "section-check", kicker: LAYER_TITLES.apply, title: SECTION_TITLES.check, layer: "apply", blocks: checks });
+  if (checks.length) steps.push({ key: "section-check", title: SECTION_TITLES.check, layer: "apply", blocks: checks });
   return steps;
 }
 
@@ -189,7 +191,6 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
   const [moreInputs, setMoreInputs] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
   const [nextChapter, setNextChapter] = useState<{ topicId: string; number: number; title: string; format: string; linkId?: string } | null>(null);
-  const [chapterNumber, setChapterNumber] = useState<number | null>(null);
   const [reviewAdded, setReviewAdded] = useState<number | null>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   /** The question to bring into view on the next step, when it is opened from the list of checks left. */
@@ -225,7 +226,7 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
     api.sendEvents([{ kind: topic.legacy ? "preview_opened" : "chapter_opened", topicId: topic.id }]);
   }, [topic]);
 
-  // Where this chapter sits on the path, for "Chapter N" and the next chapter button.
+  // Where this lesson sits on the path, for the button to the next one.
   useEffect(() => {
     let cancelled = false;
     api
@@ -235,7 +236,6 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
         const all = p.stages.flatMap((s) => s.chapters);
         // Linked rows (guides, designs) have their own ids; only a topic row can be this chapter.
         const i = all.findIndex((c) => c.topicId === topicId && c.format !== "guide" && c.format !== "design");
-        setChapterNumber(i >= 0 ? all[i].number : null);
         const next = i >= 0 ? all.slice(i + 1).find((c) => c.available) : undefined;
         setNextChapter(next ? { topicId: next.topicId, number: next.number, title: next.title, format: next.format, linkId: next.linkId } : null);
       })
@@ -254,7 +254,6 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
     : onOpenChapter ? () => onOpenChapter(nextChapter.topicId) : null;
 
   const steps = useMemo(() => (topic ? buildSteps(topic) : []), [topic]);
-  const designSteps = useMemo(() => steps.filter((s) => s.key.startsWith("design-")), [steps]);
 
   // The URL owns the step: follow it (Back and Forward), and write it when the learner moves.
   useEffect(() => {
@@ -426,15 +425,15 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
 
   if (error) {
     return (
-      <div style={{ padding: 32 }}>
-        <button className="btn-secondary" onClick={onBack}>
-          <ArrowLeft size={13} /> Back
+      <div className="guide-scroll">
+        <button className="link-btn guide-back" onClick={onBack}>
+          <ArrowLeft size={14} aria-hidden /> Back
         </button>
-        <div className="card" style={{ marginTop: 16, padding: 16, color: "var(--danger)" }}>{error}</div>
+        <p className="prep-error">{error}</p>
       </div>
     );
   }
-  if (!topic || !step) return <div style={{ padding: 32, color: "var(--ink-muted)" }}>Loading chapter…</div>;
+  if (!topic || !step) return <div className="guide-scroll learn-loading">Loading…</div>;
 
   const setInput = (id: string, value: number) => {
     setPrevInputs(inputs);
@@ -449,10 +448,12 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
     setInputs(next);
     setPresetLabel(label);
   };
-  const resetInputs = () => applyPreset("Chapter defaults", Object.fromEntries(topic.numbers.inputs.map((i) => [i.id, i.default])));
+  const resetInputs = () => applyPreset("The lesson's numbers", Object.fromEntries(topic.numbers.inputs.map((i) => [i.id, i.default])));
 
+  const stepTitle = finished ? topic.title : step.title;
   const ctx: BlockContext = {
     topic,
+    pageTitle: stepTitle,
     env,
     changedIds,
     terms,
@@ -464,15 +465,6 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
   };
 
   const isDesign = step.key.startsWith("design-");
-  const designPos = isDesign ? designSteps.findIndex((s) => s.key === step.key) : -1;
-  const layerProgress = new Map((progress?.layers ?? []).map((l) => [l.name, l]));
-  const kicker = finished
-    ? "Chapter done"
-    : isDesign
-    ? `Step ${designPos + 1} of ${designSteps.length}`
-    : LAYER_TITLES[step.layer];
-  const stepTitle = finished ? topic.title : step.title;
-  const seenCount = steps.filter((s) => s.blocks.every((b) => progress?.blocks[b.id] && progress.blocks[b.id].status !== "new")).length;
 
   const visibleInputs = moreInputs ? topic.numbers.inputs : topic.numbers.inputs.filter((i) => keyInputIds.includes(i.id));
   const hiddenInputs = topic.numbers.inputs.length - visibleInputs.length;
@@ -486,111 +478,101 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
       .filter((b) => b.checkable && !["passed", "recheck"].includes(progress?.blocks[b.id]?.status ?? "new"))
       .map((b) => ({ id: b.id, step: i, page: s.title, tried: (progress?.blocks[b.id]?.attempts ?? 0) > 0 })),
   );
-  const chapterLabel = chapterNumber ? `Chapter ${chapterNumber}` : "Chapter";
+  const isSeen = (s: Step) => s.blocks.every((b) => progress?.blocks[b.id] && progress.blocks[b.id].status !== "new");
+  // The outline in groups: what to learn, what to try, what to keep for later.
+  const groups: { layer: LayerName; items: { step: Step; index: number }[] }[] = [];
+  steps.forEach((s, index) => {
+    const g = groups[groups.length - 1];
+    if (g?.layer === s.layer) g.items.push({ step: s, index });
+    else groups.push({ layer: s.layer, items: [{ step: s, index }] });
+  });
+
+  const seenCount = steps.filter(isSeen).length;
 
   return (
     <div className="chapter-shell" data-numbers={showNumbers}>
       {/* Steps */}
-      <nav className="chapter-steps" aria-label="Chapter steps" data-open={railOpen}>
-        <button className="btn-secondary chapter-back" onClick={onBack}>
-          <ArrowLeft size={12} /> Back
+      <nav className="guide-rail chapter-steps" aria-label="Parts of this lesson" data-open={railOpen}>
+        <button className="link-btn guide-back" onClick={onBack}>
+          <ArrowLeft size={14} aria-hidden /> Back
         </button>
-        <div className="chapter-rail-head">
-          <div className="chapter-rail-kicker">{chapterLabel}</div>
-          <div className="chapter-rail-title">{topic.title}</div>
-          <div className="chapter-rail-progress" aria-label={`${seenCount} of ${steps.length} parts read`}>
-            <span style={{ width: `${Math.round((seenCount / Math.max(1, steps.length)) * 100)}%` }} />
-          </div>
-          <div className="chapter-rail-layers">
-            {topic.layers.map((l) => {
-              const lp = layerProgress.get(l.name);
-              return (
-                <span key={l.name} className={`layer-chip${lp?.passed ? " layer-chip-done" : ""}`} title={l.goal ?? ""}>
-                  {LAYER_TITLES[l.name]} · {l.minutes} min{lp?.passed ? " · done" : ""}
-                </span>
-              );
-            })}
-          </div>
-        </div>
         <button className="chapter-rail-toggle" aria-expanded={railOpen} onClick={() => setRailOpen((o) => !o)}>
-          <span>
-            {kicker}: {stepTitle}
-          </span>
-          <ChevronDown size={14} />
+          <span>{finished ? "All parts" : `Part ${stepIdx + 1} of ${steps.length}`}</span>
+          <ChevronDown size={16} aria-hidden />
         </button>
-        <ol className="chapter-step-list">
-          {steps.map((s, i) => {
-            const seen = s.blocks.every((b) => progress?.blocks[b.id] && progress.blocks[b.id].status !== "new");
+        <div className="chapter-outline guide-outline">
+          {groups.map((g, n) => {
+            const minutes = topic.layers.find((l) => l.name === g.layer)?.minutes;
             return (
-              <li key={s.key}>
-                <button data-active={!finished && i === stepIdx} data-seen={seen} aria-current={!finished && i === stepIdx ? "step" : undefined} onClick={() => goStep(i)}>
-                  <span className="chapter-step-kicker">{s.key.startsWith("design-") ? s.kicker : LAYER_TITLES[s.layer]}</span>
-                  <span className="chapter-step-title">
-                    {seen && <CheckCircle2 size={11} className="chapter-step-done" aria-label="read" />}
-                    {s.title}
-                  </span>
-                </button>
-              </li>
+              <section key={n} aria-label={LAYER_TITLES[g.layer]}>
+                <p>
+                  {LAYER_TITLES[g.layer]}
+                  {minutes && groups.findIndex((x) => x.layer === g.layer) === n ? `, ${minutes} min` : ""}
+                </p>
+                <ol>
+                  {g.items.map(({ step: s, index }) => (
+                    <li key={s.key}>
+                      <button aria-current={!finished && index === stepIdx ? "step" : undefined} onClick={() => goStep(index)}>
+                        {s.title}
+                        {isSeen(s) && <span className="visually-hidden">, read</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </section>
             );
           })}
-        </ol>
-        {topic.sandboxLessonId && onOpenSandbox && (
-          <button className="btn-secondary chapter-try" onClick={() => onOpenSandbox(topic.sandboxLessonId!)}>
-            <Compass size={12} /> Try it in the playground
-          </button>
-        )}
-        <div className="chapter-rail-foot">
-          Checked {topic.lastVerified} · {topic.appliesTo}
+          <p className="guide-left">
+            {seenCount} of {steps.length} parts read
+          </p>
+          {topic.sandboxLessonId && onOpenSandbox && (
+            <button className="link-btn" onClick={() => onOpenSandbox(topic.sandboxLessonId!)}>
+              Open the drawing to play with
+            </button>
+          )}
         </div>
       </nav>
 
       {/* Reading column */}
-      <main className="chapter-main" ref={mainRef}>
+      <div className="chapter-main" ref={mainRef}>
         <div className="chapter-head">
           <div>
-            <div className="chapter-kicker">{kicker}</div>
-            <h2 className="chapter-title">{stepTitle}</h2>
+            <p className="guide-facts">{finished ? "Lesson finished" : `${topic.title}, part ${stepIdx + 1} of ${steps.length}`}</p>
+            <h1 className="guide-title">{stepTitle}</h1>
           </div>
           {numbersAvailable && (
             <button className="btn-secondary chapter-numbers-toggle" aria-expanded={numbersOpen} aria-controls="chapter-numbers" onClick={toggleNumbers}>
-              <Gauge size={13} /> {numbersOpen ? "Hide numbers" : "Numbers"}
+              {numbersOpen ? "Hide the numbers" : "Change the numbers"}
             </button>
           )}
         </div>
 
         {topic.legacy && !finished && stepIdx === 0 && (
-          <div className="chapter-preview-banner" role="note">
-            <span className="pill-preview">Preview</span>
-            <span>
-              {PREVIEW_NOTE} It covers the topic, but it doesn't build the design step by step with live numbers yet.
-              {topic.sandboxLessonId && onOpenSandbox ? " You can also open it in the playground." : ""}
-            </span>
-          </div>
+          <p className="guide-tip">
+            {PREVIEW_NOTE} It covers the topic, but it doesn't build the design step by step with live numbers yet.
+          </p>
         )}
 
         {finished ? (
           <div className="chapter-done">
             {remember && <BlockRenderer block={remember} ctx={ctx} />}
-            <section className="card chapter-done-card">
-              <div className="chapter-done-row">
-                <CheckCircle2 size={16} style={{ color: "var(--success)" }} />
-                <b>
-                  {checks.n === 0
-                    ? "You have read every part of this chapter"
-                    : tried === 0
-                    ? `${checks.n} checks to try`
-                    : `${checks.ok} of ${checks.n} checks right`}
-                </b>
-              </div>
+            <section className="next-up chapter-done-card">
+              <h2>
+                {checks.n === 0
+                  ? "You have read every part of this lesson"
+                  : tried === 0
+                  ? `${checks.n} ${checks.n === 1 ? "question" : "questions"} to try`
+                  : `${checks.ok} of ${checks.n} questions right`}
+              </h2>
               <p>
                 {checks.n > 0 && tried === 0
-                  ? "Answering the checks is the fastest way to find what didn't stick. They take a few minutes."
+                  ? "Answering them is the fastest way to find what didn't stick. It takes a few minutes."
                   : checks.n > 0 && checks.ok < checks.n
-                  ? "The chapter is finished when every check is right. These are the ones left:"
+                  ? "The lesson is finished when every answer is right. These are the ones left:"
                   : "Short review sessions over the next days are what make this stick."}
               </p>
               {openChecks.length > 0 && (
-                <ul className="chapter-open-checks" aria-label="Checks left">
+                <ul className="chapter-open-checks" aria-label="Questions left">
                   {openChecks.map((c) => {
                     const samePage = openChecks.filter((x) => x.step === c.step);
                     return (
@@ -605,43 +587,43 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
                   })}
                 </ul>
               )}
-              <div className="chapter-done-actions">
+              <div className="next-up-actions">
                 {nextOpen && nextChapter ? (
                   <button className="btn-primary" onClick={nextOpen}>
-                    Next: {nextChapter.number}. {nextChapter.title} <ArrowRight size={13} />
+                    Next: {plainTitle(nextChapter.title)}
                   </button>
                 ) : (
                   <button className="btn-primary" onClick={onBack}>
-                    Back <ArrowRight size={13} />
+                    Back
                   </button>
                 )}
                 {/* New chapters put their cards in Review (due from tomorrow). Older topics still have their own card bank. */}
                 {onOpenReview && topic.legacy && (
                   <button className="btn-secondary" onClick={() => onOpenReview(topic.id)}>
-                    <BookOpen size={13} /> Practise this chapter's cards
+                    Practise this lesson's cards
                   </button>
                 )}
                 {topic.sandboxLessonId && onOpenSandbox && (
                   <button className="btn-secondary" onClick={() => onOpenSandbox(topic.sandboxLessonId!)}>
-                    <Compass size={13} /> Try it in the playground
+                    Open the drawing to play with
                   </button>
                 )}
               </div>
               {reviewAdded !== null && reviewAdded > 0 ? (
                 <p className="chapter-done-review">
-                  <BookOpen size={13} aria-hidden /> {reviewAdded} card{reviewAdded === 1 ? "" : "s"} added to Review. The first ones come back tomorrow, so there is nothing to do today.
+                  {reviewAdded} card{reviewAdded === 1 ? "" : "s"} added to Review. The first ones come back tomorrow, so there is nothing to do today.
                 </p>
               ) : checks.n > 0 && tried < checks.n ? (
                 <p className="chapter-done-review">
-                  <BookOpen size={13} aria-hidden /> Answer the checks to finish the chapter. Its key points then go into Review.
+                  Answer the questions to finish the lesson. Its key points then go into Review.
                 </p>
               ) : null}
             </section>
             {isGuest && onSaveProgress && (
-              <section className="learn-save card" role="note">
+              <section className="chapter-save" role="note">
                 <div>
                   <b>Save your progress</b>
-                  <span> You finished a chapter as a guest. It is saved on this browser only; an account keeps it on every device.</span>
+                  <span> You finished a lesson as a guest. It is saved on this browser only; an account keeps it on every device.</span>
                 </div>
                 <button className="btn-primary" onClick={onSaveProgress}>
                   Create an account
@@ -650,10 +632,10 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
             )}
             {(topic.furtherReading?.length ?? 0) > 0 && (
               <section className="chapter-further">
-                <div className="chapter-further-head">Our book notes (DDIA)</div>
+                <h2>Our notes on the book</h2>
                 <div className="chapter-further-essays">
                   {topic.furtherReading!.map((r) => (
-                    <details key={r.title} className="card chapter-essay">
+                    <details key={r.title} className="chapter-essay">
                       <summary>{r.title.replace(/^Module \d+:\s*\d+(\.\d+)*\s*/, "")}</summary>
                       {r.body && <div className="chapter-prose">{renderMarkdown(r.body)}</div>}
                     </details>
@@ -663,7 +645,7 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
             )}
             {topic.sources.length > 0 && (
               <section className="chapter-further">
-                <div className="chapter-further-head">Further reading</div>
+                <h2>Sources</h2>
                 <ul>
                   {topic.sources.map((s) => (
                     <li key={s.title}>
@@ -674,10 +656,13 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
                       ) : (
                         s.title
                       )}
-                      {s.note ? <span> · {s.note}</span> : null}
+                      {s.note ? <span>. {s.note}</span> : null}
                     </li>
                   ))}
                 </ul>
+                <p>
+                  Checked {topic.lastVerified}. {topic.appliesTo}
+                </p>
               </section>
             )}
             <div className="chapter-nav">
@@ -700,57 +685,36 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
               )}
             </div>
 
-            {isDesign && (figureNote || designSteps.length > 1) && (
-              <div className="chapter-figure-foot">
-                {figureNote && (
-                  <p className="chapter-figure-note" data-tone={figureNote.tone}>
-                    {figureNote.text}
-                  </p>
-                )}
-                {designSteps.length > 1 && (
-                  <div className="chapter-strip" role="group" aria-label="How the design grew, step by step">
-                    {designSteps.map((s, i) => (
-                      <button
-                        key={s.key}
-                        data-active={s.key === step.key}
-                        aria-current={s.key === step.key ? "step" : undefined}
-                        title={`Step ${i + 1}: ${s.title}`}
-                        onClick={() => goStep(steps.indexOf(s))}
-                      >
-                        <span className="chapter-strip-n">{i + 1}</span>
-                        <span className="chapter-strip-t">{s.title}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+            {isDesign && figureNote && (
+              <p className="chapter-figure-note" data-tone={figureNote.tone}>
+                {figureNote.text}
+              </p>
             )}
 
             <div className="chapter-nav">
               <button className="btn-secondary" disabled={stepIdx === 0} onClick={() => goStep(stepIdx - 1)}>
-                <ArrowLeft size={13} /> Previous
+                Previous
               </button>
               {stepIdx < steps.length - 1 ? (
                 <button className="btn-primary" onClick={() => goStep(stepIdx + 1)}>
-                  Next: {steps[stepIdx + 1].title} <ArrowRight size={13} />
+                  Next: {steps[stepIdx + 1].title}
                 </button>
               ) : (
                 <button className="btn-primary" onClick={finish}>
-                  Finish chapter <ArrowRight size={13} />
+                  Finish the lesson
                 </button>
               )}
             </div>
           </>
         )}
-      </main>
+      </div>
 
       {/* Numbers drawer */}
       {showNumbers && (
         <aside className="chapter-numbers" id="chapter-numbers" aria-label="Numbers">
           <div className="chapter-numbers-head">
-            <span style={{ fontWeight: 600, fontSize: "var(--text-sm)" }}>Numbers</span>
-            <span style={{ flex: 1 }} />
-            <button className="icon-btn" title="Back to the chapter's numbers" aria-label="Reset the numbers" onClick={resetInputs}>
+            <h2>Change the numbers</h2>
+            <button className="icon-btn" title="Back to the lesson's numbers" aria-label="Reset the numbers" onClick={resetInputs}>
               <RotateCcw size={12} />
             </button>
             <button className="icon-btn" aria-label="Hide numbers" onClick={toggleNumbers}>
@@ -794,7 +758,7 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
             </button>
           )}
 
-          <div className="numbers-subhead">What changed</div>
+          <h3>What changed</h3>
           {!prevEnv ? (
             <div className="numbers-empty">Move a slider to see which parts change.</div>
           ) : stepFigures.length === 0 ? (
@@ -807,7 +771,6 @@ export const ChapterView: React.FC<ChapterViewProps> = ({
               <ul className="changes-list">
                 {changes.map((c) => (
                   <li key={c.id}>
-                    <Sparkles size={11} style={{ color: "var(--accent)", flexShrink: 0, marginTop: 2 }} />
                     <span>
                       <b>{c.label}</b>{" "}
                       <span className="mono">

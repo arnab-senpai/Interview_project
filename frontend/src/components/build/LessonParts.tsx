@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode, type RefObject } from "react";
-import { ArrowRight, CircleCheck, CircleX, Lightbulb, LoaderCircle, SquarePen } from "lucide-react";
+import { ArrowRight, CircleCheck, CircleX, LoaderCircle } from "lucide-react";
 import type { Task, Word } from "../../api/build";
 import { renderInline, renderMarkdown } from "../../utils/markdown";
 import CodeBlock from "../CodeBlock";
@@ -23,16 +23,16 @@ export function TaskCard({ id }: { id: string }) {
   const done = state[id] === "done";
   return (
     <section className="build-task" data-state={state[id]} aria-label={`Your turn: ${task.title}`}>
-      <span className="build-kicker">
-        {done ? <CircleCheck size={14} aria-hidden /> : <SquarePen size={14} aria-hidden />} Your turn · step {tasks.indexOf(task) + 1} of {tasks.length}
-        {done && ", done"}
-      </span>
+      <p className="build-task-n">
+        Your turn, step {tasks.indexOf(task) + 1} of {tasks.length}
+        {done && ". Done"}
+      </p>
       <h4>{task.title}</h4>
       <div className="build-prose">{md(task.body)}</div>
       <div className="build-hints">
         {task.hints.slice(0, hints).map((h) => (
           <p key={h}>
-            <Lightbulb size={14} aria-hidden /> <span>{renderInline(h)}</span>
+            <span>{renderInline(h)}</span>
           </p>
         ))}
         {hints < task.hints.length && (

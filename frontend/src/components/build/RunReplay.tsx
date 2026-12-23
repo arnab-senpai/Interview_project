@@ -27,7 +27,7 @@ export function RunReplay({ replay, title, code }: { replay: Replay; title: stri
         <h3>{title}</h3>
         <span className="bt-clock">
           Step {at + 1} of {steps.length}
-          {last > 0 && ` · ${last >= 2000 ? `${(step.clock / 1000).toFixed(1)} s` : `${step.clock.toFixed(1)} ms`}`}
+          {last > 0 && `, at ${last >= 2000 ? `${(step.clock / 1000).toFixed(1)} s` : `${step.clock.toFixed(1)} ms`}`}
         </span>
       </div>
       <p className="bt-say" aria-live="polite">

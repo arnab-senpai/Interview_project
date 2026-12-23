@@ -38,8 +38,8 @@ function componentLine(n: ComponentNumbers | undefined, unit: string): string {
   if (!n || n.load === null) return "";
   const rate = unit.endsWith("/s") ? `${formatValue(n.load, "")} ${unit}` : formatRate(n.load);
   if (n.instances === null) return rate;
-  if (n.autoSized) return `${rate} · needs ${n.instances}`;
-  return `${rate} · ${Math.round((n.utilization ?? 0) * 100)}%`;
+  if (n.autoSized) return `${rate}, needs ${n.instances}`;
+  return `${rate}, ${Math.round((n.utilization ?? 0) * 100)}%`;
 }
 
 export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env, changedIds, compact = false, showLegend = true }) => {
@@ -49,7 +49,7 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
 
   if (block.figureKind !== "topology") {
     return (
-      <div className="card" style={{ padding: 16, fontSize: 13, color: "var(--ink-muted)" }}>
+      <div style={{ fontSize: "var(--text-md)", color: "var(--ink-muted)" }}>
         This figure kind ({block.figureKind}) is not drawn yet.
       </div>
     );
@@ -111,21 +111,23 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
     const ty = p2.y - uy * padEnd + ny * off;
     const isNew = fig.highlight.has(a.id);
     const isChanged = Boolean(changedIds?.has(a.id));
-    // Parallel arrows push their labels apart along the normal.
-    const side = total > 1 ? (idx - (total - 1) / 2) * 44 : 0;
-    // Start on the arrow's upper side, then step outwards until the label is clear.
-    const ox = ny > 0 ? -nx : nx;
-    const oy = ny > 0 ? -ny : ny;
+    // Try places near the middle of the arrow first, on either side, and take the nearest one that is clear.
     const halfW = Math.max(36, a.label.length * 2.9 + 8);
-    let mx = 0;
-    let my = 0;
-    for (let k = 0; k < 10; k++) {
-      const t = 0.5 + (k % 2 === 0 ? 1 : -1) * 0.04 * k;
-      const d = 30 + side + k * 9;
-      mx = sx + (tx - sx) * t + ox * d;
-      my = sy + (ty - sy) * t + oy * d - 4;
-      if (!hits({ x1: mx - halfW, y1: my - 17, x2: mx + halfW, y2: my + 15 })) break;
-    }
+    const lean = idx < (total - 1) / 2 ? -1 : 1;
+    const length = Math.hypot(tx - sx, ty - sy);
+    const spots = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9]
+      .flatMap((t) => [24, 36, 48, 62, 78, 96].flatMap((d) => [d * lean, -d * lean].map((side) => ({ t, side }))))
+      .map(({ t, side }) => ({
+        x: sx + (tx - sx) * t + nx * side,
+        y: sy + (ty - sy) * t + ny * side,
+        cost: Math.abs(t - 0.5) * length * 0.7 + Math.abs(side) + (side * lean < 0 ? 10 : 0),
+      }))
+      .sort((p, q) => p.cost - q.cost);
+    const spot =
+      spots.find(({ x, y }) => x - halfW > minX && x + halfW < maxX && y - 17 > minY && y + 15 < maxY && !hits({ x1: x - halfW, y1: y - 17, x2: x + halfW, y2: y + 15 })) ??
+      spots[0];
+    const mx = spot.x;
+    const my = spot.y;
     placed.push({ x1: mx - halfW, y1: my - 17, x2: mx + halfW, y2: my + 15 });
     return [
       {
@@ -151,13 +153,12 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
     <figure style={{ margin: 0 }} aria-label={block.title}>
       {!compact && (
         <figcaption style={{ marginBottom: 8 }}>
-          <div style={{ fontWeight: 600, fontSize: 15, color: "var(--ink-primary)" }}>{block.title}</div>
-          {block.caption && <div style={{ fontSize: 12.5, color: "var(--ink-muted)", marginTop: 2 }}>{block.caption}</div>}
+          <div style={{ fontWeight: 600, fontSize: "var(--text-lg)", color: "var(--ink-primary)" }}>{block.title}</div>
+          {block.caption && <div style={{ fontSize: "var(--text-md)", color: "var(--ink-secondary)", marginTop: 2 }}>{block.caption}</div>}
         </figcaption>
       )}
       <div
-        className="blueprint-grid"
-        style={{ borderRadius: 12, border: "1px solid var(--border-soft)", background: "var(--bg-surface)", overflow: "hidden" }}
+        className="chapter-drawing"
       >
         <svg
           viewBox={`${minX} ${minY} ${width} ${height}`}
@@ -227,7 +228,7 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
                       y={0}
                       width={labelW}
                       height={line ? 34 : 20}
-                      rx={7}
+                      rx={4}
                       fill="var(--bg-surface)"
                       stroke={warn ?? (isNew ? "var(--warn)" : "var(--border)")}
                       strokeWidth={warn || isNew ? 1.4 : 1}
@@ -247,7 +248,7 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
                     ))}
                     {isNew && (
                       <text x={labelW / 2 - 4} y={-4} textAnchor="end" fontSize={9} fontWeight={700} fill="var(--warn)">
-                        NEW
+                        new
                       </text>
                     )}
                   </g>
@@ -265,7 +266,7 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
                   y={-17}
                   width={Math.max(72, a.label.length * 5.8 + 16)}
                   height={rate !== null && rate !== undefined ? 32 : 18}
-                  rx={6}
+                  rx={4}
                   fill="var(--bg-surface)"
                   stroke={isChanged ? "var(--accent)" : "var(--border-soft)"}
                   opacity={0.96}
@@ -285,7 +286,7 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
       </div>
 
       {!compact && showLegend && (
-        <div className="chapter-legend" style={{ display: "flex", flexWrap: "wrap", gap: 14, fontSize: 11.5, color: "var(--ink-muted)", marginTop: 8 }}>
+        <div className="chapter-legend" style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", fontSize: "var(--text-sm)", color: "var(--ink-secondary)", marginTop: 8 }}>
           <span>
             <svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="var(--edge-strong)" strokeWidth="1.6" /></svg> synchronous call
           </span>
@@ -301,13 +302,13 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
       )}
 
       {!compact && sel && (
-        <div className="card" style={{ marginTop: 10, padding: 12, fontSize: 12.5 }}>
+        <div className="chapter-part-facts">
           <div style={{ fontWeight: 600 }}>
             {sel.label} {sel.example && <span style={{ color: "var(--ink-muted)", fontWeight: 400 }}>({sel.example})</span>}
           </div>
           {sel.note && <div style={{ marginTop: 4, color: "var(--ink-secondary)" }}>{sel.note}</div>}
           {selNum?.load !== null && selNum?.load !== undefined && (
-            <div className="mono" style={{ marginTop: 6, fontSize: 11.5 }}>
+            <div className="mono" style={{ marginTop: 6, fontSize: "var(--text-sm)" }}>
               load = {sel.load} = {formatValue(selNum.load, sel.loadUnit)}
             </div>
           )}
@@ -317,11 +318,11 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
               {selNum.autoSized
                 ? `At a 60% target that needs ${selNum.instances} instance${selNum.instances === 1 ? "" : "s"}.`
                 : `With ${selNum.instances} instance${selNum.instances === 1 ? "" : "s"} it runs at ${Math.round((selNum.utilization ?? 0) * 100)}%.`}
-              {sel.capacitySource && <div style={{ color: "var(--ink-muted)", fontSize: 11.5, marginTop: 2 }}>Source: {sel.capacitySource}</div>}
+              {sel.capacitySource && <div style={{ color: "var(--ink-muted)", fontSize: "var(--text-sm)", marginTop: 2 }}>Source: {sel.capacitySource}</div>}
             </div>
           )}
           {selNum?.metrics.map((m) => (
-            <div key={m.label} className="mono" style={{ marginTop: 4, fontSize: 11.5 }}>
+            <div key={m.label} className="mono" style={{ marginTop: 4, fontSize: "var(--text-sm)" }}>
               {m.label} = {m.formula} = {formatValue(m.value, m.unit)}
             </div>
           ))}

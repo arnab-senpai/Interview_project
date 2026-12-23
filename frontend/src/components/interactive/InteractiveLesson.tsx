@@ -87,12 +87,12 @@ export default function InteractiveLesson({ guideId, title, onBack, onText, fina
   );
   if (error) {
     return (
-      <div className="library-body library-empty">
+      <div className="learn-home plan-page learn-loading">
         Couldn't load this lesson: {error} {text}
       </div>
     );
   }
-  if (!lesson || !step) return <div className="library-body library-empty">Loading…</div>;
+  if (!lesson || !step) return <div className="learn-home plan-page learn-loading">Loading…</div>;
 
   const index = lesson.steps.findIndex((s) => s.id === step);
   const now = lesson.steps[index];
@@ -117,11 +117,11 @@ export default function InteractiveLesson({ guideId, title, onBack, onText, fina
         <button className="link-btn build-back" onClick={onBack}>
           <ArrowLeft size={13} aria-hidden /> Back
         </button>
+        <h1>{title}</h1>
         <button className="il-steps-btn" aria-expanded={stepsOpen} aria-controls="il-steps" onClick={() => setStepsOpen(!stepsOpen)}>
           Step {index + 1} of {lesson.steps.length} <ChevronDown size={16} aria-hidden />
         </button>
         <div className="il-steps" id="il-steps" data-open={stepsOpen}>
-        <h1>{title}</h1>
         <div className="build-progress" role="progressbar" aria-valuemin={0} aria-valuemax={lesson.steps.length} aria-valuenow={doneCount} aria-label="Steps done">
           <span style={{ width: `${(doneCount / lesson.steps.length) * 100}%` }} />
         </div>

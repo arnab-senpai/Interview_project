@@ -490,7 +490,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = ({
 
   return (
     <div style={{ flex: 1, position: "relative", overflow: "hidden" }} className="flow-canvas">
-      <svg viewBox={viewBox} width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Architecture request flow diagram">
+      <svg viewBox={viewBox} width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Architecture request flow diagram">
         <defs>
           <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
             <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--edge-strong)" />
