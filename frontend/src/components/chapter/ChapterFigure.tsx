@@ -139,7 +139,7 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
         rate: numbers.arrows[a.id],
         mx,
         my,
-        stroke: isNew ? "var(--highlight)" : isChanged ? "var(--accent)" : "var(--edge-strong)",
+        stroke: isNew ? "var(--warn)" : isChanged ? "var(--accent)" : "var(--edge-strong)",
       },
     ];
   });
@@ -151,7 +151,7 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
     <figure style={{ margin: 0 }} aria-label={block.title}>
       {!compact && (
         <figcaption style={{ marginBottom: 8 }}>
-          <div style={{ fontWeight: 650, fontSize: 15, color: "var(--ink-primary)" }}>{block.title}</div>
+          <div style={{ fontWeight: 600, fontSize: 15, color: "var(--ink-primary)" }}>{block.title}</div>
           {block.caption && <div style={{ fontSize: 12.5, color: "var(--ink-muted)", marginTop: 2 }}>{block.caption}</div>}
         </figcaption>
       )}
@@ -171,7 +171,7 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
               <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--edge-strong)" />
             </marker>
             <marker id={`arrow-hl-${block.id}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--highlight)" />
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--warn)" />
             </marker>
           </defs>
 
@@ -214,7 +214,7 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
                     rx={40}
                     ry={17}
                     fill="none"
-                    stroke={warn ?? (isNew ? "var(--highlight)" : "var(--accent)")}
+                    stroke={warn ?? (isNew ? "var(--warn)" : "var(--accent)")}
                     strokeWidth={2}
                     strokeDasharray={isChanged && !isNew && !warn ? "4 3" : undefined}
                   />
@@ -229,7 +229,7 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
                       height={line ? 34 : 20}
                       rx={7}
                       fill="var(--bg-surface)"
-                      stroke={warn ?? (isNew ? "var(--highlight)" : "var(--border)")}
+                      stroke={warn ?? (isNew ? "var(--warn)" : "var(--border)")}
                       strokeWidth={warn || isNew ? 1.4 : 1}
                     />
                     <text x={0} y={13} textAnchor="middle" fontSize={11} fontWeight={650} fill="var(--ink-primary)">
@@ -246,7 +246,7 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
                       </text>
                     ))}
                     {isNew && (
-                      <text x={labelW / 2 - 4} y={-4} textAnchor="end" fontSize={9} fontWeight={700} fill="var(--highlight)">
+                      <text x={labelW / 2 - 4} y={-4} textAnchor="end" fontSize={9} fontWeight={700} fill="var(--warn)">
                         NEW
                       </text>
                     )}
@@ -293,7 +293,7 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
             <svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="var(--edge-strong)" strokeWidth="1.6" strokeDasharray="5 4" /></svg> asynchronous
           </span>
           <span>numbers on arrows: requests a second at peak</span>
-          <span style={{ color: "var(--highlight)" }}>● new in this step</span>
+          <span style={{ color: "var(--warn)" }}>● new in this step</span>
           <span style={{ color: "var(--warn)" }}>● above 60% of capacity</span>
           <span style={{ color: "var(--danger)" }}>● over capacity</span>
           <span style={{ color: "var(--accent)" }}>◌ moved after your last change</span>
@@ -302,7 +302,7 @@ export const ChapterFigure: React.FC<ChapterFigureProps> = ({ topic, block, env,
 
       {!compact && sel && (
         <div className="card" style={{ marginTop: 10, padding: 12, fontSize: 12.5 }}>
-          <div style={{ fontWeight: 650 }}>
+          <div style={{ fontWeight: 600 }}>
             {sel.label} {sel.example && <span style={{ color: "var(--ink-muted)", fontWeight: 400 }}>({sel.example})</span>}
           </div>
           {sel.note && <div style={{ marginTop: 4, color: "var(--ink-secondary)" }}>{sel.note}</div>}

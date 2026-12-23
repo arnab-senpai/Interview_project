@@ -8,7 +8,6 @@ import { CheckinCard, RhythmCard, ShortDayToggle, WelcomeBackCard, paceLine } fr
 import { prepApi, type MistakeTag, type PatternLesson, type PrepPlanResponse, type PrepProblem, type PrepTask, type PrepToday, type PrepWeek } from "../api/prep";
 import { LogAttemptButton, PRACTICE_KINDS, ProblemRow, TaskRow, day, todayIso, type TaskActions } from "./PrepParts";
 import { readLastRead, type LastRead } from "../utils/lastRead";
-import { SurveySheet } from "./SurveySheet";
 import { TodayHighlights } from "./notes/GuideHighlights";
 import { PlanSettingsPanel } from "./PlanSettingsPanel";
 
@@ -45,9 +44,7 @@ function ContinueCard({
   tags,
   refresh,
   actions,
-  sheet,
 }: {
-  sheet: { seed: string; lift: number; hills: number; mark: number };
   today: PrepToday;
   lastRead: LastRead | null;
   warmProblems: PrepProblem[];
@@ -168,10 +165,8 @@ function ContinueCard({
     );
   }
 
-  const done = kicker === "Session done";
   return (
-    <section className="card today-continue has-sheet" aria-labelledby="today-continue-title">
-      <SurveySheet seed={sheet.seed} lift={sheet.lift} hills={sheet.hills} mark={done ? 1 : sheet.mark} summit={done} />
+    <section className="card today-continue" aria-labelledby="today-continue-title">
       <div className="today-kicker">
         {kicker}
         <span className="today-meta">
@@ -197,7 +192,7 @@ function ContinueCard({
   );
 }
 
-function BlockSection({ id, minutes, done, children, empty, seed, skipped = false }: { id: BlockId; minutes: number; done: boolean; children?: React.ReactNode; empty: string; seed: string; skipped?: boolean }) {
+function BlockSection({ id, minutes, done, children, empty, skipped = false }: { id: BlockId; minutes: number; done: boolean; children?: React.ReactNode; empty: string; skipped?: boolean }) {
   const Icon = BLOCK_ICON[id];
   return (
     <motion.section layout="position" id={`block-${id}`} className="card today-block" data-done={done} aria-labelledby={`block-${id}-title`}>
@@ -207,10 +202,7 @@ function BlockSection({ id, minutes, done, children, empty, seed, skipped = fals
         <span className="today-block-min">{done ? (skipped ? "" : "Done") : minutes ? `${minutes} min` : ""}</span>
       </header>
       {done ? (
-        <>
-          <p className="today-empty">{empty}</p>
-          <SurveySheet variant="rest" seed={`${id}:${seed}`} />
-        </>
+        <p className="today-empty">{empty}</p>
       ) : (
         children
       )}
@@ -285,8 +277,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
   if (!plan.plan) {
     return (
       <div className="learn-home today">
-        <section className="card today-continue has-sheet">
-          <SurveySheet seed="blank-sheet" lift={0} hills={0} mark={null} levels={7} />
+        <section className="card today-continue">
           <div className="today-kicker">Welcome</div>
           <h1 className="today-title">Set up your plan first</h1>
           <p className="today-sub">Pick a start date and your hours a week. Today's session is built from it.</p>
@@ -313,18 +304,9 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
   ];
   const now = blocks.find((b) => !b.done)?.id ?? "wrap";
   const r = today.readiness;
-  const done = today.state === "finished" && !today.unfinished?.items;
   const wp = today.weekProgress;
   const todayIdx = (new Date(`${today.date}T12:00:00`).getDay() + 6) % 7;
   const bufferIdx = ((plan.defaults.bufferWeekday ?? 4) + 7) % 7;
-  // The sheet for today: same seed all day, terrain rises with readiness, one hill per streak day,
-  // one hill per study day this week, and the accent line sits at this week's task progress.
-  const sheet = {
-    seed: `${plan.plan.startDate}:${today.date}`,
-    lift: (r.dsa.readiness + r.lld.readiness + r.hld.readiness) / 300,
-    hills: today.rhythm?.thisWeek ?? 0,
-    mark: wp && wp.tasksTotal ? wp.tasksDone / wp.tasksTotal : 0,
-  };
 
   return (
     <div className="learn-home today">
@@ -353,11 +335,9 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
               tags={tags}
               refresh={refresh}
               actions={actions}
-              sheet={sheet}
             />
           ) : (
-            <section className="card today-continue has-sheet">
-              <SurveySheet seed={`${today.state}:${today.date}`} lift={done ? 1 : 0.1} hills={done ? 7 : 0} mark={null} summit={done} tilt={today.state === "paused" ? 1.1 : 0} />
+            <section className="card today-continue">
               <div className="today-kicker">{today.state === "not_started" ? "Coming up" : today.state === "paused" ? "On a break" : "Plan finished"}</div>
               <h1 className="today-title">
                 {today.state === "not_started"
@@ -473,7 +453,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                 })}
               </nav>
 
-              <BlockSection id="warm" seed={today.date} skipped={today.short} minutes={warmMin} done={blocks[0].done} empty={today.short ? "Not in the 20-minute version." : "Nothing due. Your earlier work is holding."}>
+              <BlockSection id="warm" skipped={today.short} minutes={warmMin} done={blocks[0].done} empty={today.short ? "Not in the 20-minute version." : "Nothing due. Your earlier work is holding."}>
                 <Rows>
                   {warmProblems.map((p) => (
                     <ProblemRow key={p.id} p={p} tags={tags} onLogged={refresh} note="Re-solve from a blank editor" />
@@ -498,7 +478,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                 )}
               </BlockSection>
 
-              <BlockSection id="learn" seed={today.date} skipped={today.short} minutes={learnMin} done={blocks[1].done} empty={today.short ? "Not in the 20-minute version." : "Reading for today is done."}>
+              <BlockSection id="learn" skipped={today.short} minutes={learnMin} done={blocks[1].done} empty={today.short ? "Not in the 20-minute version." : "Reading for today is done."}>
                 {lessons.map((l) => (
                   <div key={l.guideId} className="today-inline today-lesson">
                     <BookOpen size={14} aria-hidden />
@@ -517,7 +497,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                 </Rows>
               </BlockSection>
 
-              <BlockSection id="practise" seed={today.date} skipped={today.short} minutes={practiseMin} done={blocks[2].done} empty={today.short ? "Not in the 20-minute version." : "Practice for today is done."}>
+              <BlockSection id="practise" skipped={today.short} minutes={practiseMin} done={blocks[2].done} empty={today.short ? "Not in the 20-minute version." : "Practice for today is done."}>
                 {newProblems.length > 0 && <p className="today-note">{newReason}</p>}
                 <Rows>
                   {newProblems.map((p) => (
@@ -537,7 +517,7 @@ export const TodayView: React.FC<TodayViewProps> = (actions) => {
                 )}
               </BlockSection>
 
-              <BlockSection id="wrap" seed={today.date} minutes={10} done={false} empty="">
+              <BlockSection id="wrap" minutes={10} done={false} empty="">
                 <TodayHighlights onOpenGuide={actions.onOpenGuide} />
                 <ul className="today-wrap">
                   <li>

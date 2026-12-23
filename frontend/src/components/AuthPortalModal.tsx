@@ -104,7 +104,6 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
             inset: 0,
             zIndex: 80,
             background: "rgba(3, 5, 14, 0.82)",
-            backdropFilter: "blur(12px)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -121,7 +120,7 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
               width: "min(920px, 96vw)",
               display: "grid",
               gridTemplateColumns: "minmax(280px, 1.02fr) minmax(320px, 0.98fr)",
-              borderRadius: 16,
+              borderRadius: 6,
               overflow: "hidden",
               border: "1px solid var(--border)",
               background: "var(--bg-surface-solid)",
@@ -146,19 +145,19 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
                     <Box size={18} strokeWidth={1.9} />
                   </div>
                   <div>
-                    <div className="mono" style={{ fontSize: 13.5, fontWeight: 700, letterSpacing: "0.08em" }}>
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, letterSpacing: "0.08em" }}>
                       SYSTEMCRAFT
                     </div>
-                    <div className="mono" style={{ fontSize: 9.5, color: "var(--accent)", letterSpacing: "0.09em" }}>
-                      SYSTEM DESIGN, PRACTISED
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--accent)", letterSpacing: "0.09em" }}>
+                      System design, practised
                     </div>
                   </div>
                 </div>
 
-                <h2 className="mono" style={{ margin: "0 0 10px", fontSize: 21, lineHeight: 1.3 }}>
+                <h2 className="mono" style={{ margin: "0 0 10px", fontSize: "var(--text-xl)", lineHeight: 1.3 }}>
                   Learn system design one step at a time
                 </h2>
-                <p style={{ margin: 0, fontSize: 13, color: "var(--ink-secondary)", lineHeight: 1.6 }}>
+                <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--ink-secondary)", lineHeight: 1.6 }}>
                   20 short chapters that take you from one server to the designs interviewers ask for. Each step adds one part to the picture and shows the numbers behind it.
                 </p>
 
@@ -166,7 +165,7 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
                   {[
                     { icon: Layers, color: "var(--accent)", label: "Read a step: one idea, one figure, a few minutes" },
                     { icon: BookOpen, color: "var(--accent)", label: "Check yourself before you move on" },
-                    { icon: Flame, color: "var(--highlight)", label: "Review what you finished, spaced out over days" },
+                    { icon: Flame, color: "var(--accent)", label: "Review what you finished, spaced out over days" },
                   ].map((item) => {
                     const Icon = item.icon;
                     return (
@@ -177,10 +176,10 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
                           alignItems: "center",
                           gap: 10,
                           padding: "8px 11px",
-                          borderRadius: 8,
+                          borderRadius: 4,
                           background: "var(--bg-surface)",
                           border: "1px solid var(--border)",
-                          fontSize: 12,
+                          fontSize: "var(--text-sm)",
                           color: "var(--ink-primary)",
                         }}
                       >
@@ -192,7 +191,7 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
                 </div>
               </div>
 
-              <div className="mono" style={{ fontSize: 10.5, color: "var(--ink-muted)", display: "flex", alignItems: "center", gap: 6, marginTop: 18 }}>
+              <div className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)", display: "flex", alignItems: "center", gap: 6, marginTop: 18 }}>
                 <ShieldCheck size={13} color="var(--accent)" />
                 <span>Your progress and notes are private to you.</span>
               </div>
@@ -238,10 +237,10 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
                   </button>
                 </div>
 
-                <h3 className="mono" style={{ margin: "0 0 4px", fontSize: 18 }}>
+                <h3 className="mono" style={{ margin: "0 0 4px", fontSize: "var(--text-lg)" }}>
                   {mode === "login" ? "Welcome back" : "Save your progress"}
                 </h3>
-                <p style={{ margin: "0 0 16px", fontSize: 12.5, color: "var(--ink-muted)" }}>
+                <p style={{ margin: "0 0 16px", fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
                   {mode === "login"
                     ? "Sign in to pick up where you left off."
                     : "An account keeps your progress, review cards and notes on any device."}
@@ -252,11 +251,11 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
                     role="alert"
                     style={{
                       padding: "8px 11px",
-                      borderRadius: 7,
+                      borderRadius: 4,
                       background: "var(--danger-bg)",
                       border: "1px solid var(--danger)",
                       color: "var(--danger)",
-                      fontSize: 12,
+                      fontSize: "var(--text-sm)",
                       marginBottom: 12,
                     }}
                   >
@@ -266,7 +265,7 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
 
                 <form onSubmit={handleSubmit} style={{ display: "grid", gap: 11 }}>
                   <div>
-                    <label htmlFor="auth-username" className="mono" style={{ display: "block", fontSize: 10.5, fontWeight: 700, color: "var(--ink-muted)", marginBottom: 4 }}>
+                    <label htmlFor="auth-username" className="mono" style={{ display: "block", fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-muted)", marginBottom: 4 }}>
                       USERNAME
                     </label>
                     <input
@@ -281,11 +280,11 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
                       style={{
                         width: "100%",
                         padding: "9px 11px",
-                        borderRadius: 7,
+                        borderRadius: 4,
                         border: "1px solid var(--border)",
                         background: "var(--bg-subtle)",
                         color: "var(--ink-primary)",
-                        fontSize: 13,
+                        fontSize: "var(--text-sm)",
                       }}
                     />
                   </div>
@@ -293,8 +292,8 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
                   {mode === "register" && (
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                       <div>
-                        <label htmlFor="auth-display-name" className="mono" style={{ display: "block", fontSize: 10.5, fontWeight: 700, color: "var(--ink-muted)", marginBottom: 4 }}>
-                          DISPLAY NAME
+                        <label htmlFor="auth-display-name" className="mono" style={{ display: "block", fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-muted)", marginBottom: 4 }}>
+                          Display name
                         </label>
                         <input
                           id="auth-display-name"
@@ -306,17 +305,17 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
                           style={{
                             width: "100%",
                             padding: "9px 11px",
-                            borderRadius: 7,
+                            borderRadius: 4,
                             border: "1px solid var(--border)",
                             background: "var(--bg-subtle)",
                             color: "var(--ink-primary)",
-                            fontSize: 13,
+                            fontSize: "var(--text-sm)",
                           }}
                         />
                       </div>
                       <div>
-                        <label htmlFor="auth-daily-goal" className="mono" style={{ display: "block", fontSize: 10.5, fontWeight: 700, color: "var(--ink-muted)", marginBottom: 4 }}>
-                          DAILY GOAL (STEPS)
+                        <label htmlFor="auth-daily-goal" className="mono" style={{ display: "block", fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-muted)", marginBottom: 4 }}>
+                          Daily goal (steps)
                         </label>
                         <input
                           id="auth-daily-goal"
@@ -329,11 +328,11 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
                           style={{
                             width: "100%",
                             padding: "9px 11px",
-                            borderRadius: 7,
+                            borderRadius: 4,
                             border: "1px solid var(--border)",
                             background: "var(--bg-subtle)",
                             color: "var(--ink-primary)",
-                            fontSize: 13,
+                            fontSize: "var(--text-sm)",
                           }}
                         />
                       </div>
@@ -342,7 +341,7 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
 
                   {mode === "register" && (
                     <div>
-                      <label htmlFor="auth-email" className="mono" style={{ display: "block", fontSize: 10.5, fontWeight: 700, color: "var(--ink-muted)", marginBottom: 4 }}>
+                      <label htmlFor="auth-email" className="mono" style={{ display: "block", fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-muted)", marginBottom: 4 }}>
                         EMAIL (OPTIONAL)
                       </label>
                       <input
@@ -356,18 +355,18 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
                         style={{
                           width: "100%",
                           padding: "9px 11px",
-                          borderRadius: 7,
+                          borderRadius: 4,
                           border: "1px solid var(--border)",
                           background: "var(--bg-subtle)",
                           color: "var(--ink-primary)",
-                          fontSize: 13,
+                          fontSize: "var(--text-sm)",
                         }}
                       />
                     </div>
                   )}
 
                   <div>
-                    <label htmlFor="auth-password" className="mono" style={{ display: "block", fontSize: 10.5, fontWeight: 700, color: "var(--ink-muted)", marginBottom: 4 }}>
+                    <label htmlFor="auth-password" className="mono" style={{ display: "block", fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-muted)", marginBottom: 4 }}>
                       PASSWORD {mode === "register" ? "(MIN 6 CHARS)" : ""}
                     </label>
                     <input
@@ -383,11 +382,11 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
                       style={{
                         width: "100%",
                         padding: "9px 11px",
-                        borderRadius: 7,
+                        borderRadius: 4,
                         border: "1px solid var(--border)",
                         background: "var(--bg-subtle)",
                         color: "var(--ink-primary)",
-                        fontSize: 13,
+                        fontSize: "var(--text-sm)",
                       }}
                     />
                   </div>
@@ -415,7 +414,7 @@ export const AuthPortalModal: React.FC<AuthPortalModalProps> = ({
                 )}
               </div>
 
-              <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--border-soft)", fontSize: 12, color: "var(--ink-muted)", lineHeight: 1.5 }}>
+              <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--border-soft)", fontSize: "var(--text-sm)", color: "var(--ink-muted)", lineHeight: 1.5 }}>
                 {guestsAllowed ? "A guest session keeps your progress on this browser until it sits unused for 30 days. Sign in or register later and it moves into your account." : "Sign in to keep your own progress, notes and quiz history. Accounts are private to each colleague."}
               </div>
             </div>

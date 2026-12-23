@@ -107,10 +107,10 @@ export const PracticeAndDdiaView: React.FC<PracticeAndDdiaViewProps> = ({
         {subtab === "flashcards" && (
           <div style={{ maxWidth: 740, margin: "0 auto" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-              <span className="mono" style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+              <span className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
                 Card {cards.length === 0 ? 0 : cardIdx + 1} of {cards.length}
               </span>
-              <label htmlFor="fc-due-only" className="mono" style={{ fontSize: 11.5, display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+              <label htmlFor="fc-due-only" className="mono" style={{ fontSize: "var(--text-sm)", display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
                 <input id="fc-due-only" name="dueOnly" type="checkbox" checked={dueOnly} onChange={(e) => setDueOnly(e.target.checked)} />
                 Due cards only
               </label>
@@ -118,8 +118,8 @@ export const PracticeAndDdiaView: React.FC<PracticeAndDdiaViewProps> = ({
 
             {!activeCard ? (
               <div className="card" style={{ textAlign: "center", padding: 36 }}>
-                <div className="mono" style={{ fontWeight: 700, fontSize: 15 }}>All caught up</div>
-                <p style={{ color: "var(--ink-secondary)", fontSize: 13 }}>Untick "Due cards only" to go through every card.</p>
+                <div className="mono" style={{ fontWeight: 600, fontSize: "var(--text-md)" }}>All caught up</div>
+                <p style={{ color: "var(--ink-secondary)", fontSize: "var(--text-sm)" }}>Untick "Due cards only" to go through every card.</p>
               </div>
             ) : (
               <div className="card" style={{ padding: 24 }}>
@@ -128,21 +128,21 @@ export const PracticeAndDdiaView: React.FC<PracticeAndDdiaViewProps> = ({
                     <span className="badge badge-accent">{topicMetaById[activeCard.topicId]?.title ?? humanizeKey(activeCard.topicId)} · {levelLabel(activeCard.difficulty)}</span>
                     <ReportIssueButton topicId={activeCard.topicId} blockId={`flashcard:${activeCard.id}`} blockLabel={`Flashcard ${activeCard.id}`} />
                   </span>
-                  <span className="mono" style={{ fontSize: 11, color: "var(--ink-muted)" }}>
+                  <span className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
                     {activeCard.sm2.intervalDays > 0 ? `Next review in ${activeCard.sm2.intervalDays} day${activeCard.sm2.intervalDays === 1 ? "" : "s"}` : "New card"}
                   </span>
                 </div>
 
-                <div style={{ fontSize: 17, fontWeight: 600, lineHeight: 1.5, minHeight: 74 }}>
+                <div style={{ fontSize: "var(--text-lg)", fontWeight: 600, lineHeight: 1.5, minHeight: 74 }}>
                   {renderInlineCode(activeCard.front)}
                 </div>
 
                 {flipped ? (
                   <div style={{ marginTop: 18, paddingTop: 16, borderTop: "1px solid var(--border-soft)" }}>
-                    <div className="mono" style={{ fontSize: 10.5, fontWeight: 700, color: "var(--success)", marginBottom: 6 }}>
-                      ANSWER
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--success)", marginBottom: 6 }}>
+                      Answer
                     </div>
-                    <div style={{ fontSize: 14, lineHeight: 1.6 }}>{renderInlineCode(activeCard.back)}</div>
+                    <div style={{ fontSize: "var(--text-sm)", lineHeight: 1.6 }}>{renderInlineCode(activeCard.back)}</div>
 
                     <div style={{ display: "flex", gap: 8, marginTop: 18, flexWrap: "wrap" }}>
                       <button className="btn-secondary" style={{ borderColor: "var(--danger)", color: "var(--danger)" }} onClick={() => handleRateCard("again")}>
@@ -177,7 +177,7 @@ export const PracticeAndDdiaView: React.FC<PracticeAndDdiaViewProps> = ({
               return (
                 <div key={q.id} className="card">
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                    <span className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)" }}>
+                    <span className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)" }}>
                       Question {qIdx + 1} · {topicMetaById[q.topicId]?.title ?? humanizeKey(q.topicId)} · {levelLabel(q.difficulty)}
                     </span>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -189,10 +189,10 @@ export const PracticeAndDdiaView: React.FC<PracticeAndDdiaViewProps> = ({
                       <ReportIssueButton topicId={q.topicId} blockId={`quiz:${q.id}`} blockLabel={`Quiz ${q.id}`} />
                     </span>
                   </div>
-                  <div style={{ padding: 10, borderRadius: 6, background: "var(--bg-subtle)", fontSize: 13, marginBottom: 10 }}>
+                  <div style={{ padding: 10, borderRadius: 4, background: "var(--bg-subtle)", fontSize: "var(--text-sm)", marginBottom: 10 }}>
                     {renderInlineCode(q.scenario)}
                   </div>
-                  <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 10 }}>{renderInlineCode(q.question)}</div>
+                  <div style={{ fontWeight: 600, fontSize: "var(--text-sm)", marginBottom: 10 }}>{renderInlineCode(q.question)}</div>
 
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                     {q.options.map((opt, idx) => {
@@ -216,18 +216,18 @@ export const PracticeAndDdiaView: React.FC<PracticeAndDdiaViewProps> = ({
                           style={{
                             textAlign: "left",
                             padding: "9px 12px",
-                            borderRadius: 6,
+                            borderRadius: 4,
                             border: `1px solid ${border}`,
                             background: bg,
                             color: "var(--ink-primary)",
-                            fontSize: 13,
+                            fontSize: "var(--text-sm)",
                             cursor: "pointer",
                             display: "flex",
                             alignItems: "center",
                             gap: 8,
                           }}
                         >
-                          <span className="mono" style={{ fontWeight: 700 }}>{String.fromCharCode(65 + idx)}.</span>
+                          <span className="mono" style={{ fontWeight: 600 }}>{String.fromCharCode(65 + idx)}.</span>
                           <span>{renderInlineCode(opt)}</span>
                         </button>
                       );
@@ -235,8 +235,8 @@ export const PracticeAndDdiaView: React.FC<PracticeAndDdiaViewProps> = ({
                   </div>
 
                   {fb && (
-                    <div style={{ marginTop: 10, padding: 10, borderRadius: 6, background: fb.isCorrect ? "var(--success-bg)" : "var(--danger-bg)", fontSize: 12.5 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, marginBottom: 4 }}>
+                    <div style={{ marginTop: 10, padding: 10, borderRadius: 4, background: fb.isCorrect ? "var(--success-bg)" : "var(--danger-bg)", fontSize: "var(--text-sm)" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, marginBottom: 4 }}>
                         {fb.isCorrect ? <CheckCircle2 size={15} color="var(--success)" /> : <XCircle size={15} color="var(--danger)" />}
                         {fb.isCorrect ? "Spot on!" : "Not quite — here is why:"}
                       </div>
@@ -248,7 +248,7 @@ export const PracticeAndDdiaView: React.FC<PracticeAndDdiaViewProps> = ({
                           const tag = idx === fb.correctIndex ? "Answer" : idx === fb.selectedIndex ? "Your pick" : null;
                           return (
                             <div key={idx} style={{ display: "flex", gap: 6, opacity: tag ? 1 : 0.75 }}>
-                              <span className="mono" style={{ fontWeight: 700, minWidth: 18 }}>{String.fromCharCode(65 + idx)}.</span>
+                              <span className="mono" style={{ fontWeight: 600, minWidth: 18 }}>{String.fromCharCode(65 + idx)}.</span>
                               <span>
                                 {tag && <strong>{tag}: </strong>}
                                 {renderInlineCode(why)}
@@ -268,37 +268,37 @@ export const PracticeAndDdiaView: React.FC<PracticeAndDdiaViewProps> = ({
         {/* DDIA & PRAGMATIC */}
         {subtab === "ddia" && foundations && (
           <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-            <div className="card" style={{ borderLeft: "4px solid var(--accent)" }}>
-              <div className="mono" style={{ fontWeight: 700, fontSize: 13, color: "var(--accent)" }}>
+            <div className="card">
+              <div className="mono" style={{ fontWeight: 600, fontSize: "var(--text-sm)", color: "var(--accent)" }}>
                 {foundations.pedagogicalDesign.title}
               </div>
-              <p style={{ margin: "6px 0 0", fontSize: 13 }}>{foundations.pedagogicalDesign.description}</p>
+              <p style={{ margin: "6px 0 0", fontSize: "var(--text-sm)" }}>{foundations.pedagogicalDesign.description}</p>
             </div>
 
             <div>
-              <h2 className="mono" style={{ fontSize: 14, marginBottom: 10 }}>PRAGMATIC PROGRAMMER CRAFT PRINCIPLES</h2>
+              <h2 className="mono" style={{ fontSize: "var(--text-sm)", marginBottom: 10 }}>Pragmatic Programmer: craft principles</h2>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 12 }}>
                 {foundations.pragmaticPrinciples.map((p: any) => (
                   <div key={p.id} className="card">
-                    <div className="mono" style={{ fontWeight: 700, color: "var(--success)", fontSize: 13 }}>{p.name}</div>
-                    <p style={{ fontSize: 12.5, margin: "6px 0" }}>{p.coreIdea}</p>
-                    <div style={{ fontSize: 12, color: "var(--ink-secondary)" }}><strong>HLD:</strong> {p.hldApplication}</div>
-                    <div style={{ fontSize: 12, color: "var(--ink-muted)", marginTop: 4 }}><strong>LLD:</strong> {p.lldApplication}</div>
+                    <div className="mono" style={{ fontWeight: 600, color: "var(--success)", fontSize: "var(--text-sm)" }}>{p.name}</div>
+                    <p style={{ fontSize: "var(--text-sm)", margin: "6px 0" }}>{p.coreIdea}</p>
+                    <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-secondary)" }}><strong>HLD:</strong> {p.hldApplication}</div>
+                    <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)", marginTop: 4 }}><strong>LLD:</strong> {p.lldApplication}</div>
                   </div>
                 ))}
               </div>
             </div>
 
             <div>
-              <h2 className="mono" style={{ fontSize: 14, marginBottom: 10 }}>DESIGNING DATA-INTENSIVE APPLICATIONS (12 CHAPTERS)</h2>
+              <h2 className="mono" style={{ fontSize: "var(--text-sm)", marginBottom: 10 }}>Designing Data-Intensive Applications (12 chapters)</h2>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))", gap: 12 }}>
                 {foundations.ddiaChapterMap.map((ch: any) => (
                   <div key={ch.chapter} className="card">
-                    <div className="mono" style={{ fontSize: 10.5, color: "var(--purple)", fontWeight: 700 }}>
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-secondary)", fontWeight: 600 }}>
                       CHAPTER {ch.chapter} · {ch.part}
                     </div>
-                    <div className="mono" style={{ fontWeight: 700, fontSize: 14, marginTop: 2 }}>{ch.title}</div>
-                    <ul style={{ margin: "8px 0 10px 16px", padding: 0, fontSize: 12.5, lineHeight: 1.55 }}>
+                    <div className="mono" style={{ fontWeight: 600, fontSize: "var(--text-sm)", marginTop: 2 }}>{ch.title}</div>
+                    <ul style={{ margin: "8px 0 10px 16px", padding: 0, fontSize: "var(--text-sm)", lineHeight: 1.55 }}>
                       {ch.coreMentalModels.map((m: string, i: number) => <li key={i}>{m}</li>)}
                     </ul>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -331,16 +331,16 @@ export const PracticeAndDdiaView: React.FC<PracticeAndDdiaViewProps> = ({
             {patterns.map((p) => (
               <div key={p.id} className="card">
                 <span className="badge badge-accent">{p.category}</span>
-                <h3 className="mono" style={{ margin: "6px 0", fontSize: 14.5 }}>{p.name}</h3>
-                <p style={{ fontSize: 12.5, color: "var(--ink-secondary)", margin: "0 0 8px" }}>{p.summary}</p>
-                <div style={{ fontSize: 12, marginBottom: 6 }}>
-                  <strong className="mono" style={{ fontSize: 10.5 }}>TRIGGERS:</strong> {p.triggerSignals.join(" · ")}
+                <h3 className="mono" style={{ margin: "6px 0", fontSize: "var(--text-sm)" }}>{p.name}</h3>
+                <p style={{ fontSize: "var(--text-sm)", color: "var(--ink-secondary)", margin: "0 0 8px" }}>{p.summary}</p>
+                <div style={{ fontSize: "var(--text-sm)", marginBottom: 6 }}>
+                  <strong className="mono" style={{ fontSize: "var(--text-sm)" }}>TRIGGERS:</strong> {p.triggerSignals.join(" · ")}
                 </div>
-                <div style={{ fontSize: 12, marginBottom: 6 }}>
-                  <strong className="mono" style={{ fontSize: 10.5, color: "var(--success)" }}>COMPONENTS:</strong> {p.coreComponents.join(" → ")}
+                <div style={{ fontSize: "var(--text-sm)", marginBottom: 6 }}>
+                  <strong className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--success)" }}>COMPONENTS:</strong> {p.coreComponents.join(" → ")}
                 </div>
-                <div style={{ fontSize: 12, color: "var(--danger)" }}>
-                  <strong className="mono" style={{ fontSize: 10.5 }}>AVOID:</strong> {p.commonPitfalls.join(" | ")}
+                <div style={{ fontSize: "var(--text-sm)", color: "var(--danger)" }}>
+                  <strong className="mono" style={{ fontSize: "var(--text-sm)" }}>AVOID:</strong> {p.commonPitfalls.join(" | ")}
                 </div>
               </div>
             ))}

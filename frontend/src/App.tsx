@@ -1,24 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Toaster } from "sonner";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import {
-  Box,
-  CalendarCheck,
-  Dumbbell,
-  Hammer,
-  Keyboard,
-  LibraryBig,
-  Map,
-  Maximize2,
-  MessageSquareWarning,
-  Moon,
-  NotebookPen,
-  Search,
-  Sun,
-  Sunrise,
-  User,
-  X,
-} from "lucide-react";
+import { Maximize2, X } from "lucide-react";
 import {
   SIGNED_OUT_EVENT,
   api,
@@ -60,7 +43,7 @@ import { PracticeView } from "./components/PracticeView";
 import { TodayView } from "./components/TodayView";
 import { ReviewView } from "./components/ReviewView";
 import { FocusControl } from "./components/FocusControl";
-import { AmbientField } from "./components/AmbientField";
+import { DisplayMenu, type ThemeChoice } from "./components/DisplayMenu";
 import { toggleFocus } from "./audio/focusPlayer";
 import type { HldCaseStudy, HldExplorerLesson, PatternPlaybook } from "./types/hld";
 import { NAV } from "./copy";
@@ -70,14 +53,18 @@ import { navKey, useRoute, type NavKey, type Route } from "./router";
 /** Chapter 3 holds what the Capacity Lab used to: the estimator inputs and the reference tables. */
 const NUMBERS_CHAPTER = "numbers-that-matter";
 
-const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: typeof Map; route: Route }> = [
-  { key: "today", label: NAV.today, icon: Sunrise, route: { name: "today" } },
-  { key: "plan", label: NAV.plan, icon: CalendarCheck, route: { name: "plan" } },
-  { key: "practice", label: NAV.practice, icon: Dumbbell, route: { name: "practice" } },
-  { key: "build", label: NAV.build, icon: Hammer, route: { name: "build" } },
-  { key: "library", label: NAV.library, icon: LibraryBig, route: { name: "library", tab: "dsa" } },
-  { key: "notes", label: NAV.notes, icon: NotebookPen, route: { name: "notes" } },
+type NavItem = { key: NavKey; label: string; route: Route };
+const NAV_ITEMS: NavItem[] = [
+  { key: "today", label: NAV.today, route: { name: "today" } },
+  { key: "plan", label: NAV.plan, route: { name: "plan" } },
+  { key: "practice", label: NAV.practice, route: { name: "practice" } },
+  { key: "build", label: NAV.build, route: { name: "build" } },
+  { key: "library", label: NAV.library, route: { name: "library", tab: "dsa" } },
+  { key: "notes", label: NAV.notes, route: { name: "notes" } },
 ];
+const FEEDBACK_ITEM: NavItem = { key: "feedback", label: NAV.feedback, route: { name: "feedback" } };
+/** On phones these sit along the bottom edge; Notes moves to the header. */
+const TAB_BAR_ITEMS = NAV_ITEMS.filter((item) => item.key !== "notes");
 
 const THEME_KEY = "systemcraft.theme";
 type Theme = "light" | "dark";
@@ -157,11 +144,11 @@ export function App() {
     if (main && document.activeElement && document.activeElement !== document.body) main.focus({ preventScroll: true });
   }, [screenKey]);
 
-  const toggleTheme = () => {
-    const next: Theme = theme === "light" ? "dark" : "light";
-    setThemeChoice(next);
+  const chooseTheme = (choice: ThemeChoice) => {
+    setThemeChoice(choice);
     try {
-      window.localStorage.setItem(THEME_KEY, next);
+      if (choice) window.localStorage.setItem(THEME_KEY, choice);
+      else window.localStorage.removeItem(THEME_KEY);
     } catch {
       /* storage blocked: the choice lasts for this visit */
     }
@@ -392,112 +379,83 @@ export function App() {
     ...(overview?.caseStudies ?? []).map((c) => [c.id, { title: c.title, ready: c.status === "ready", kind: "case_study" as const }]),
   ]);
 
+  const accountLabel = currentUser?.isGuest ? "Save progress" : (currentUser?.displayName ?? "Account");
+  const openAccount = () => (currentUser?.isGuest ? openAuth("register") : setAccountModalOpen(true));
+
   return (
     <>
       <MotionConfig reducedMotion="user">
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
-      {signedIn && <AmbientField quiet={route.name === "guide" || route.name === "design" || route.name === "chapter"} />}
       <div className="app-shell">
-        {/* Studio 1 Frosted Glass Command Top Bar */}
         <header className="top-bar">
-          <div className="top-bar-left" style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <button className="brand-block" onClick={() => navigate({ name: "today" })} title="Today" aria-label="SystemCraft, back to today">
-              <span className="brand-reticle">
-                <Box size={18} strokeWidth={1.9} />
-              </span>
-              <span>
-                <span className="brand-title">SystemCraft</span>
-                <span className="brand-sub">System design, practised</span>
-              </span>
-            </button>
+          <button className="brand" onClick={() => navigate({ name: "today" })} aria-label="SystemCraft, back to today">
+            SystemCraft
+          </button>
 
-            <nav className="nav-pills" aria-label="Main" style={signedIn ? undefined : { display: "none" }}>
-              {(currentUser?.isAdmin
-                ? [...NAV_ITEMS, { key: "feedback" as NavKey, label: NAV.feedback, icon: MessageSquareWarning, route: { name: "feedback" } as Route }]
-                : NAV_ITEMS
-              ).map((item) => {
-                const isActive = activeTab === item.key;
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.key}
-                    aria-current={isActive ? "page" : undefined}
-                    onClick={() => navigate(item.route)}
-                    className={`nav-pill ${isActive ? "active" : ""}`}
-                  >
-                    {isActive && (
-                      <motion.span
-                        layoutId="top-nav-pill"
-                        className="nav-pill-bg"
-                        transition={{ type: "spring", stiffness: 440, damping: 32 }}
-                      />
-                    )}
-                    <Icon size={14} strokeWidth={1.8} /> <span className="nav-label">{item.label}</span>
-                  </button>
-                );
-              })}
+          {signedIn && (
+            <nav className="top-nav" aria-label="Main">
+              {(currentUser?.isAdmin ? [...NAV_ITEMS, FEEDBACK_ITEM] : NAV_ITEMS).map((item) => (
+                <button key={item.key} aria-current={activeTab === item.key ? "page" : undefined} onClick={() => navigate(item.route)}>
+                  {item.label}
+                </button>
+              ))}
             </nav>
-          </div>
+          )}
 
-          {/* Right Controls: Search + Diagram Focus + Theme + Profile */}
-          <div className="top-bar-right" style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-            <button className="icon-btn" onClick={() => setSearchOpen(true)} title={`Search (${MOD_KEY}K)`} aria-label="Search" style={{ whiteSpace: "nowrap" }}>
-              <Search size={13} />
-              <span className="hide-narrow">Search</span>
-              <span className="badge hide-narrow" style={{ fontSize: 9.5 }}>{MOD_KEY} K</span>
-            </button>
+          <div className="top-tools">
+            {signedIn && (
+              <button className="top-search" onClick={() => setSearchOpen(true)} title={`Search (${MOD_KEY} K)`}>
+                <span>
+                  Search<span className="hide-mid hide-narrow"> the course</span>
+                </span>
+                <span className="hide-mid hide-narrow">{MOD_KEY} K</span>
+              </button>
+            )}
+
+            {signedIn && (
+              <button className="top-tool only-narrow" aria-current={activeTab === "notes" ? "page" : undefined} onClick={() => navigate({ name: "notes" })}>
+                {NAV.notes}
+              </button>
+            )}
 
             {isPlayground && (
               <button
-                className={`icon-btn ${diagramOnly ? "active" : ""}`}
+                className="top-tool"
+                aria-pressed={diagramOnly}
                 onClick={() => setDiagramOnly((p) => !p)}
                 aria-label="Toggle diagram focus mode"
                 title="Diagram focus mode (D)"
               >
-                <Maximize2 size={13} />
+                <Maximize2 size={14} />
               </button>
             )}
 
             {signedIn && <FocusControl />}
 
-            <button className="icon-btn hide-narrow" aria-label="Keyboard shortcuts" onClick={() => setShortcutsOpen(true)} title="Keyboard shortcuts (?)">
-              <Keyboard size={13} />
-            </button>
+            <DisplayMenu
+              theme={themeChoice}
+              onTheme={chooseTheme}
+              onShortcuts={() => setShortcutsOpen(true)}
+              account={signedIn ? { label: currentUser?.isGuest ? accountLabel : "Account", onOpen: openAccount } : null}
+              onFeedback={currentUser?.isAdmin ? () => navigate({ name: "feedback" }) : null}
+            />
 
-            <button
-              className="icon-btn"
-              aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
-              onClick={toggleTheme}
-              title={theme === "light" ? "Dark theme" : "Light theme"}
-            >
-              {theme === "light" ? <Moon size={13} /> : <Sun size={13} />}
-            </button>
-
-            {/* Account. The streak lives on Learn now, next to the plan. */}
-            {signedIn && (
-              <button
-                className="icon-btn"
-                data-tone={currentUser?.isGuest ? "accent" : undefined}
-                onClick={() => (currentUser?.isGuest ? openAuth("register") : setAccountModalOpen(true))}
-                aria-label={currentUser?.isGuest ? "Save your progress to an account" : "Account"}
-                title={currentUser?.isGuest ? "Save your progress to an account" : "Account"}
-              >
-                <User size={12} />
-                <span>{currentUser && !currentUser.isGuest ? currentUser.displayName : <>Save<span className="hide-narrow"> progress</span></>}</span>
+            {signedIn ? (
+              <button className="top-tool is-account hide-narrow" onClick={openAccount} title={currentUser?.isGuest ? "Save your progress to an account" : "Account"}>
+                <span>{accountLabel}</span>
               </button>
-            )}
-            {!signedIn && (
-              <button className="icon-btn" onClick={() => openAuth("login")}>
-                <User size={12} /> <span>Sign in</span>
+            ) : (
+              <button className="top-tool" onClick={() => openAuth("login")}>
+                Sign in
               </button>
             )}
           </div>
         </header>
 
         {errorMsg && (
-          <div style={{ padding: "8px 16px", background: "var(--danger-bg)", color: "var(--danger)", fontSize: 12 }} className="mono">
+          <div style={{ padding: "8px 16px", background: "var(--danger-bg)", color: "var(--danger)", fontSize: "var(--text-sm)" }} className="mono">
             Could not reach the server: {errorMsg}. Check your connection and reload.
           </div>
         )}
@@ -732,6 +690,16 @@ export function App() {
           </AnimatePresence>
         )}
 
+        {signedIn && (
+          <nav className="tab-bar" aria-label="Main tabs">
+            {TAB_BAR_ITEMS.map((item) => (
+              <button key={item.key} aria-current={activeTab === item.key ? "page" : undefined} onClick={() => navigate(item.route)}>
+                {item.label}
+              </button>
+            ))}
+          </nav>
+        )}
+
         <SearchModal
           open={searchOpen}
           onClose={() => setSearchOpen(false)}
@@ -753,7 +721,7 @@ export function App() {
           >
             <div onClick={(e) => e.stopPropagation()} className="card" style={{ width: "min(440px, 92vw)", padding: 20 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-                <span style={{ fontWeight: 600, fontSize: 14 }}>Keyboard shortcuts</span>
+                <span style={{ fontWeight: 600, fontSize: "var(--text-sm)" }}>Keyboard shortcuts</span>
                 <button className="icon-btn" onClick={() => setShortcutsOpen(false)}><X size={13} /></button>
               </div>
               <table className="spec-table">

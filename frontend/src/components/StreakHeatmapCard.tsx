@@ -9,10 +9,10 @@ interface StreakHeatmapCardProps {
 
 const LEVEL_STYLES: Record<0 | 1 | 2 | 3 | 4, string> = {
   0: "var(--bg-subtle)",
-  1: "color-mix(in srgb, var(--highlight) 25%, var(--bg-subtle))",
-  2: "color-mix(in srgb, var(--highlight) 45%, var(--bg-subtle))",
-  3: "color-mix(in srgb, var(--highlight) 70%, var(--bg-subtle))",
-  4: "color-mix(in srgb, var(--highlight) 100%, var(--bg-subtle))",
+  1: "color-mix(in srgb, var(--accent) 25%, var(--bg-subtle))",
+  2: "color-mix(in srgb, var(--accent) 45%, var(--bg-subtle))",
+  3: "color-mix(in srgb, var(--accent) 70%, var(--bg-subtle))",
+  4: "color-mix(in srgb, var(--accent) 100%, var(--bg-subtle))",
 };
 
 export const StreakHeatmapCard: React.FC<StreakHeatmapCardProps> = ({ streak, compact = false }) => {
@@ -61,35 +61,35 @@ export const StreakHeatmapCard: React.FC<StreakHeatmapCardProps> = ({ streak, co
               </linearGradient>
             </defs>
           </svg>
-          <span className="mono" style={{ position: "absolute", fontSize: 11, fontWeight: 700, color: "var(--accent)" }}>
+          <span className="mono" style={{ position: "absolute", fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)" }}>
             {pct}%
           </span>
         </div>
 
         <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
           <div>
-            <div className="mono" style={{ fontSize: 10, color: "var(--ink-muted)", fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}>
-              <Flame size={11} color="var(--highlight)" /> CURRENT STREAK
+            <div className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)", fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}>
+              <Flame size={11} color="var(--accent)" /> Current streak
             </div>
-            <div className="streak-hand" style={{ fontSize: 22, marginTop: 2 }}>
+            <div className="streak-hand" style={{ fontSize: "var(--text-2xl)", marginTop: 2 }}>
               {streak?.currentStreak ?? 0}d
             </div>
           </div>
 
           <div>
-            <div className="mono" style={{ fontSize: 10, color: "var(--ink-muted)", fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}>
-              <Target size={11} color="var(--accent)" /> TODAY'S GOAL
+            <div className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)", fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}>
+              <Target size={11} color="var(--accent)" /> Today's goal
             </div>
-            <div className="mono" style={{ fontSize: 20, fontWeight: 700, marginTop: 2 }}>
-              {todayActions} <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>/ {dailyGoal}</span>
+            <div className="mono" style={{ fontSize: "var(--text-xl)", fontWeight: 600, marginTop: 2 }}>
+              {todayActions} <span style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>/ {dailyGoal}</span>
             </div>
           </div>
 
           <div>
-            <div className="mono" style={{ fontSize: 10, color: "var(--ink-muted)", fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}>
-              <Trophy size={11} color="var(--success)" /> BEST STREAK
+            <div className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)", fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}>
+              <Trophy size={11} color="var(--success)" /> Best streak
             </div>
-            <div className="mono" style={{ fontSize: 20, fontWeight: 700, marginTop: 2 }}>
+            <div className="mono" style={{ fontSize: "var(--text-xl)", fontWeight: 600, marginTop: 2 }}>
               {streak?.longestStreak ?? 0}d
             </div>
           </div>
@@ -99,10 +99,10 @@ export const StreakHeatmapCard: React.FC<StreakHeatmapCardProps> = ({ streak, co
       {/* Right 12-week Heatmap Matrix */}
       <div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, gap: 12 }}>
-          <span className="mono" style={{ fontSize: 10, fontWeight: 700, color: "var(--ink-muted)" }}>
-            12-WEEK DAILY STUDY HEATMAP
+          <span className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-muted)" }}>
+            Study days, last 12 weeks
           </span>
-          <span className="mono" style={{ fontSize: 10, color: "var(--ink-muted)" }}>
+          <span className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
             {streak?.activeDays ?? 0} active days
           </span>
         </div>

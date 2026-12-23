@@ -39,7 +39,6 @@ export const DeepDiveDrawer: React.FC<DeepDiveDrawerProps> = ({
             position: "fixed",
             inset: 0,
             background: "rgba(3, 5, 14, 0.68)",
-            backdropFilter: "blur(6px)",
             zIndex: 60,
             display: "flex",
             justifyContent: "flex-end",
@@ -65,12 +64,12 @@ export const DeepDiveDrawer: React.FC<DeepDiveDrawerProps> = ({
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
               <div>
-                <div className="mono" style={{ fontSize: 10.5, fontWeight: 700, color: "var(--accent)" }}>
+                <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)" }}>
                   {linkedModule
-                    ? `MODULE ${linkedModule.moduleNumber} · FIRST-PRINCIPLES & DDIA BLUEPRINT`
-                    : "FIRST-PRINCIPLES & DDIA STUDY NOTES"}
+                    ? `Module ${linkedModule.moduleNumber} · first principles and DDIA`
+                    : "First principles and DDIA"}
                 </div>
-                <h2 className="mono" style={{ margin: "2px 0 0", fontSize: 18 }}>
+                <h2 className="mono" style={{ margin: "2px 0 0", fontSize: "var(--text-lg)" }}>
                   {lesson.title}
                 </h2>
               </div>
@@ -101,18 +100,18 @@ export const DeepDiveDrawer: React.FC<DeepDiveDrawerProps> = ({
             {activeTab === "topic" ? (
               <>
                 {lesson.firstPrinciplesStory && (
-                  <div className="card" style={{ borderLeft: "3px solid var(--accent)" }}>
-                    <div className="mono" style={{ fontSize: 10.5, fontWeight: 700, color: "var(--accent)", marginBottom: 6 }}>
-                      WHY THIS EXISTS (FAILURE-FIRST STORY)
+                  <div className="card">
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)", marginBottom: 6 }}>
+                      Why this exists
                     </div>
-                    <div style={{ fontSize: 13.5, lineHeight: 1.65 }}>
+                    <div style={{ fontSize: "var(--text-sm)", lineHeight: 1.65 }}>
                       {renderInlineCode(lesson.firstPrinciplesStory)}
                     </div>
                   </div>
                 )}
 
                 <div className="card key-insight">
-                  <div className="key-insight-label">KEY TAKEAWAYS</div>
+                  <div className="key-insight-label">Key takeaways</div>
                   <ul className="key-insight-body" style={{ margin: "0 0 0 18px", padding: 0 }}>
                     {lesson.keyTakeaways.map((kt, i) => (
                       <li key={i} style={{ marginBottom: 4 }}>
@@ -124,10 +123,10 @@ export const DeepDiveDrawer: React.FC<DeepDiveDrawerProps> = ({
 
                 {lesson.ddiaAnchors?.map((anc, i) => (
                   <div key={i} className="card">
-                    <div className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--purple)" }}>
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-secondary)" }}>
                       {anc.chapter}
                     </div>
-                    <div style={{ fontSize: 13, marginTop: 4 }}>
+                    <div style={{ fontSize: "var(--text-sm)", marginTop: 4 }}>
                       <strong>{anc.concept}:</strong> {renderInlineCode(anc.whyItMatters)}
                     </div>
                   </div>
@@ -135,11 +134,11 @@ export const DeepDiveDrawer: React.FC<DeepDiveDrawerProps> = ({
 
                 {lesson.pragmaticTips?.map((tip, i) => (
                   <div key={i} className="card">
-                    <div className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--success)" }}>
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--success)" }}>
                       {tip.principle}
                     </div>
-                    <div style={{ fontSize: 13, marginTop: 4 }}>{renderInlineCode(tip.tip)}</div>
-                    <div style={{ fontSize: 12, color: "var(--ink-muted)", marginTop: 4 }}>
+                    <div style={{ fontSize: "var(--text-sm)", marginTop: 4 }}>{renderInlineCode(tip.tip)}</div>
+                    <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)", marginTop: 4 }}>
                       Applied: {renderInlineCode(tip.application)}
                     </div>
                   </div>
@@ -147,17 +146,17 @@ export const DeepDiveDrawer: React.FC<DeepDiveDrawerProps> = ({
 
                 {lesson.tradeoffs.map((t, i) => (
                   <div key={i} className="card">
-                    <div className="mono" style={{ fontWeight: 700, fontSize: 13 }}>
+                    <div className="mono" style={{ fontWeight: 600, fontSize: "var(--text-sm)" }}>
                       {renderInlineCode(t.option)}
                     </div>
-                    <div style={{ fontSize: 12, color: "var(--accent)", marginTop: 2 }}>
+                    <div style={{ fontSize: "var(--text-sm)", color: "var(--accent)", marginTop: 2 }}>
                       Best for: {renderInlineCode(t.bestFor)}
                     </div>
-                    <div style={{ marginTop: 6, fontSize: 12.5 }}>
+                    <div style={{ marginTop: 6, fontSize: "var(--text-sm)" }}>
                       <strong style={{ color: "var(--success)" }}>Pros:</strong>{" "}
                       {renderInlineCode(t.pros.join(" · "))}
                     </div>
-                    <div style={{ marginTop: 4, fontSize: 12.5 }}>
+                    <div style={{ marginTop: 4, fontSize: "var(--text-sm)" }}>
                       <strong style={{ color: "var(--danger)" }}>Cons:</strong>{" "}
                       {renderInlineCode(t.cons.join(" · "))}
                     </div>
@@ -167,28 +166,28 @@ export const DeepDiveDrawer: React.FC<DeepDiveDrawerProps> = ({
             ) : (
               linkedModule && (
                 <>
-                  <div className="card" style={{ borderLeft: "3px solid var(--purple)" }}>
-                    <div className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--purple)" }}>
+                  <div className="card">
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--ink-secondary)" }}>
                       <Sparkles size={12} style={{ marginRight: 5, verticalAlign: -2 }} />
                       {linkedModule.title}
                     </div>
-                    <div style={{ fontSize: 12, color: "var(--ink-muted)", marginTop: 6 }}>
+                    <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)", marginTop: 6 }}>
                       {linkedModule.ddiaSources.join(" · ")} | {linkedModule.tppSources.join(" · ")}
                     </div>
                   </div>
 
                   {linkedModule.deepDiveFoundations.map((sec, idx) => (
                     <div key={idx} className="card">
-                      <div className="mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--accent)" }}>
+                      <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)" }}>
                         {sec.heading}
                       </div>
-                      <p style={{ fontSize: 13, lineHeight: 1.55, margin: "6px 0" }}>
+                      <p style={{ fontSize: "var(--text-sm)", lineHeight: 1.55, margin: "6px 0" }}>
                         {renderInlineCode(sec.corePrinciple)}
                       </p>
-                      <div style={{ fontSize: 12.5, lineHeight: 1.55, color: "var(--ink-secondary)" }}>
+                      <div style={{ fontSize: "var(--text-sm)", lineHeight: 1.55, color: "var(--ink-secondary)" }}>
                         <strong>Mechanics:</strong> {renderInlineCode(sec.mechanicsAndConstraints)}
                       </div>
-                      <div style={{ fontSize: 12, color: "var(--success)", marginTop: 6 }}>
+                      <div style={{ fontSize: "var(--text-sm)", color: "var(--success)", marginTop: 6 }}>
                         <strong>Pragmatic Principle:</strong> {renderInlineCode(sec.tppApplication)}
                       </div>
                     </div>
@@ -196,16 +195,16 @@ export const DeepDiveDrawer: React.FC<DeepDiveDrawerProps> = ({
 
                   {linkedModule.tradeoffsMatrix.map((row, idx) => (
                     <div key={idx} className="card">
-                      <div className="mono" style={{ fontSize: 12.5, fontWeight: 700 }}>
+                      <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600 }}>
                         {renderInlineCode(row.option)}
                       </div>
-                      <div style={{ fontSize: 12, color: "var(--accent)", marginTop: 3 }}>
+                      <div style={{ fontSize: "var(--text-sm)", color: "var(--accent)", marginTop: 3 }}>
                         Ideal Workload: {renderInlineCode(row.idealWorkload)}
                       </div>
-                      <div style={{ fontSize: 12.5, marginTop: 5 }}>
+                      <div style={{ fontSize: "var(--text-sm)", marginTop: 5 }}>
                         <strong style={{ color: "var(--success)" }}>Strengths:</strong> {renderInlineCode(row.pros)}
                       </div>
-                      <div style={{ fontSize: 12.5, marginTop: 3 }}>
+                      <div style={{ fontSize: "var(--text-sm)", marginTop: 3 }}>
                         <strong style={{ color: "var(--danger)" }}>Bottlenecks:</strong>{" "}
                         {renderInlineCode(row.consBottlenecks)}
                       </div>
@@ -213,19 +212,19 @@ export const DeepDiveDrawer: React.FC<DeepDiveDrawerProps> = ({
                   ))}
 
                   <div className="card">
-                    <div className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--accent)", marginBottom: 8 }}>
-                      STAFF CANDIDATE EVALUATION RUBRIC
+                    <div className="mono" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--accent)", marginBottom: 8 }}>
+                      Staff candidate rubric
                     </div>
-                    <div style={{ fontSize: 12.5, marginBottom: 8 }}>
+                    <div style={{ fontSize: "var(--text-sm)", marginBottom: 8 }}>
                       <strong className="mono" style={{ color: "var(--ink-muted)" }}>Junior/Mid:</strong>{" "}
                       {renderInlineCode(linkedModule.candidateRubric.juniorMid.summary)}
                     </div>
-                    <div style={{ fontSize: 12.5, marginBottom: 8 }}>
+                    <div style={{ fontSize: "var(--text-sm)", marginBottom: 8 }}>
                       <strong className="mono" style={{ color: "var(--accent)" }}>Senior:</strong>{" "}
                       {renderInlineCode(linkedModule.candidateRubric.senior.summary)}
                     </div>
-                    <div style={{ fontSize: 12.5 }}>
-                      <strong className="mono" style={{ color: "var(--purple)" }}>Staff / Principal:</strong>{" "}
+                    <div style={{ fontSize: "var(--text-sm)" }}>
+                      <strong className="mono" style={{ color: "var(--ink-secondary)" }}>Staff / Principal:</strong>{" "}
                       {renderInlineCode(linkedModule.candidateRubric.staffPrincipal.summary)}
                     </div>
                   </div>

@@ -249,7 +249,7 @@ export const SourceNotes: React.FC<Props> = ({ kind, sourceId, sourceTitle, sect
       {shown.map((n) => (
         <article key={n.topicId} className="src-note">
           {n.quote && <blockquote className="src-note-quote">{n.quote}</blockquote>}
-          {n.contentMd.trim() && <div className="hand-notes src-note-body">{renderMarkdown(n.contentMd)}</div>}
+          {n.contentMd.trim() && <div className="src-note-body">{renderMarkdown(n.contentMd)}</div>}
           <div className="src-note-meta">
             {sectionChip(n.anchor)}
             <span>{noteWhen(n.updatedAt)}</span>

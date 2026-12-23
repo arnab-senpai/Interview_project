@@ -103,7 +103,6 @@ export const SearchModal: React.FC<SearchModalProps> = ({ open, onClose, onSelec
             position: "fixed",
             inset: 0,
             background: "rgba(3, 5, 14, 0.72)",
-            backdropFilter: "blur(6px)",
             zIndex: 50,
             display: "flex",
             alignItems: "flex-start",
@@ -121,7 +120,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({ open, onClose, onSelec
               width: "min(640px, 92vw)",
               background: "var(--bg-surface-solid)",
               border: "1px solid var(--border)",
-              borderRadius: 12,
+              borderRadius: 6,
               overflow: "hidden",
               boxShadow: "0 24px 70px rgba(0, 0, 0, 0.45), 0 0 28px color-mix(in srgb, var(--accent) 14%, transparent)",
             }}
@@ -135,14 +134,14 @@ export const SearchModal: React.FC<SearchModalProps> = ({ open, onClose, onSelec
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search HLD lessons, Raft, B-Trees, Write Skew, Uber, ChatGPT, RAG..."
+            placeholder="Search the course"
             style={{
               flex: 1,
               border: "none",
               outline: "none",
               background: "transparent",
               color: "var(--ink-primary)",
-              fontSize: 14,
+              fontSize: "var(--text-sm)",
             }}
           />
           <button className="icon-btn" aria-label="Close search modal" onClick={onClose}>
@@ -151,11 +150,11 @@ export const SearchModal: React.FC<SearchModalProps> = ({ open, onClose, onSelec
         </div>
         <div style={{ maxHeight: 380, overflow: "auto", padding: 10 }}>
           {query.trim() === "" ? (
-            <div className="mono" style={{ padding: 16, fontSize: 12, color: "var(--ink-muted)" }}>
+            <div className="mono" style={{ padding: 16, fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
               Try typing: <strong>two sum</strong>, <strong>sliding window</strong>, <strong>parking lot</strong>, <strong>caching</strong>, <strong>url shortener</strong>...
             </div>
           ) : merged.length === 0 ? (
-            <div className="mono" style={{ padding: 16, fontSize: 12, color: "var(--ink-muted)" }}>
+            <div className="mono" style={{ padding: 16, fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
               No matching topics found.
             </div>
           ) : (
@@ -170,7 +169,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({ open, onClose, onSelec
                   width: "100%",
                   textAlign: "left",
                   padding: "9px 10px",
-                  borderRadius: 6,
+                  borderRadius: 4,
                   border: "1px solid transparent",
                   background: "transparent",
                   color: "var(--ink-primary)",
@@ -184,8 +183,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({ open, onClose, onSelec
                 onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
               >
                 <div>
-                  <div style={{ fontWeight: 650, fontSize: 13.5 }}>{hit.title}</div>
-                  <div style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>{hit.subtitle}</div>
+                  <div style={{ fontWeight: 600, fontSize: "var(--text-sm)" }}>{hit.title}</div>
+                  <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>{hit.subtitle}</div>
                 </div>
                 <span className={`badge ${hit.status === "ready" ? "badge-accent" : ""}`}>
                   {KIND_LABEL[hit.kind] ?? hit.kind}

@@ -110,7 +110,7 @@ export const TraceWaterfallDrawer: React.FC<TraceWaterfallDrawerProps> = ({
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 5 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <span className="badge badge-accent">HOP {inspectedStep.stepNo}</span>
-                    <span className="mono" style={{ fontSize: 11, fontWeight: 700 }}>
+                    <span className="mono" style={{ fontSize: 11, fontWeight: 600 }}>
                       {nodeLabel(inspectedStep.sourceNodeId)} → {nodeLabel(inspectedStep.targetNodeId)}
                     </span>
                     <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-muted)" }}>
@@ -192,7 +192,7 @@ export const TraceWaterfallDrawer: React.FC<TraceWaterfallDrawerProps> = ({
                       ? "var(--warn)"
                       : st.category === "cache_hit"
                       ? "var(--success)"
-                      : "var(--accent-gradient)";
+                      : "var(--accent)";
                   return (
                     <tr
                       key={st.stepNo}
@@ -202,7 +202,7 @@ export const TraceWaterfallDrawer: React.FC<TraceWaterfallDrawerProps> = ({
                       }}
                       className={`trace-row ${isActive ? "active" : ""} ${isInspected ? "inspected" : ""}`}
                     >
-                      <td style={{ fontWeight: 700 }}>{st.stepNo}</td>
+                      <td style={{ fontWeight: 600 }}>{st.stepNo}</td>
                       <td style={{ whiteSpace: "nowrap" }}>{(st.timestampMs / 1000).toFixed(3)}s</td>
                       <td>{nodeLabel(st.sourceNodeId)}</td>
                       <td>{nodeLabel(st.targetNodeId)}</td>

@@ -58,8 +58,8 @@ export const AdminFeedbackView: React.FC<AdminFeedbackViewProps> = ({ topicTitle
       <div style={{ maxWidth: 1100, margin: "0 auto", display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <div>
-            <div style={{ fontWeight: 600, fontSize: 18 }}>Reviewer feedback</div>
-            <div style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>
+            <div style={{ fontWeight: 600, fontSize: "var(--text-lg)" }}>Reviewer feedback</div>
+            <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
               {openTotal} open report{openTotal === 1 ? "" : "s"} across {Object.keys(counts).length} topic
               {Object.keys(counts).length === 1 ? "" : "s"}
             </div>
@@ -80,9 +80,9 @@ export const AdminFeedbackView: React.FC<AdminFeedbackViewProps> = ({ topicTitle
           </div>
         </div>
 
-        {error && <div style={{ color: "var(--danger)", fontSize: 12.5 }}>{error}</div>}
+        {error && <div style={{ color: "var(--danger)", fontSize: "var(--text-sm)" }}>{error}</div>}
         {!loading && grouped.length === 0 && (
-          <div className="card" style={{ fontSize: 13, color: "var(--ink-muted)" }}>
+          <div className="card" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
             No reports in this list.
           </div>
         )}
@@ -91,7 +91,7 @@ export const AdminFeedbackView: React.FC<AdminFeedbackViewProps> = ({ topicTitle
           <div key={topicId} className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
               <div style={{ fontWeight: 600 }}>{topicTitleById[topicId] ?? topicId}</div>
-              <span className="mono" style={{ fontSize: 11, color: "var(--ink-muted)" }}>
+              <span className="mono" style={{ fontSize: "var(--text-sm)", color: "var(--ink-muted)" }}>
                 {topicId} · {counts[topicId]?.open ?? 0} open
               </span>
             </div>
@@ -100,7 +100,7 @@ export const AdminFeedbackView: React.FC<AdminFeedbackViewProps> = ({ topicTitle
                 key={item.id}
                 style={{ borderTop: "1px solid var(--border-soft)", paddingTop: 10, display: "flex", flexDirection: "column", gap: 6 }}
               >
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 11.5 }}>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: "var(--text-sm)" }}>
                   <span className="badge badge-accent">{item.category}</span>
                   <span className="mono">{item.blockId}</span>
                   <span style={{ color: "var(--ink-muted)" }}>
@@ -113,9 +113,9 @@ export const AdminFeedbackView: React.FC<AdminFeedbackViewProps> = ({ topicTitle
                   )}
                   {item.status !== "open" && <span className="badge">{item.status.replace("_", " ")}</span>}
                 </div>
-                <div style={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{item.message}</div>
+                <div style={{ fontSize: "var(--text-sm)", whiteSpace: "pre-wrap" }}>{item.message}</div>
                 {item.adminNote && (
-                  <div style={{ fontSize: 12, color: "var(--ink-secondary)" }}>Note: {item.adminNote}</div>
+                  <div style={{ fontSize: "var(--text-sm)", color: "var(--ink-secondary)" }}>Note: {item.adminNote}</div>
                 )}
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   {item.status === "open" ? (
