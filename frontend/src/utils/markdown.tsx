@@ -40,15 +40,13 @@ export interface MarkdownOptions {
   /** Give "## " headings an id from headingId(), so an outline can link and track them. */
   headingIds?: boolean;
   /**
-   * Replace a figure (fenced code or a pipe table) with something else, such as a chip that points at a
-   * side pane. n counts figures in document order, the same order extractFigures() returns them in.
-   * Return null to render the figure as usual.
+   * Something to put in the margin beside a paragraph, a list or a "## " section. Called with the plain text of
+   * each of its lines, or with the section's heading id.
    */
-  figure?: (n: number, key: string) => React.ReactNode | null;
+  margin?: (at: string[]) => React.ReactNode;
   /**
    * Draw a lesson block (`:::think`, `:::qa`, `:::exercise Title` up to a closing `:::`). Without it the
-   * block's inside renders as plain Markdown. Lesson blocks are never figures: an exercise's answer must
-   * not show up in the side pane.
+   * block's inside renders as plain Markdown.
    */
   lesson?: (block: LessonBlock, key: string) => React.ReactNode;
 }
@@ -83,50 +81,13 @@ function readLessonBlock(lines: string[], i: number, n: number): { block: Lesson
   return { block: { kind: m[1] as LessonBlock["kind"], title: m[2].trim(), body: body.join("\n"), n }, next: j + 1 };
 }
 
-export interface Figure {
-  n: number;
-  kind: "code" | "table" | "scene";
-  /** Index of the "## " section the figure sits in (-1 before the first heading). */
-  section: number;
-  lang: string;
-  /** The code, or the table's Markdown lines. */
-  text: string;
-}
-
-/** Every fenced code block (or concept scene) and pipe table, in order, with the "## " section it belongs to. */
-export function extractFigures(md: string): Figure[] {
-  const lines = md.replace(/\r\n/g, "\n").split("\n");
-  const out: Figure[] = [];
-  let section = -1;
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i];
-    const lessonBlock = readLessonBlock(lines, i, 0);
-    if (lessonBlock) {
-      i = lessonBlock.next;
-      continue;
-    }
-    if (line.trim().startsWith("```")) {
-      const lang = line.trim().slice(3).trim();
-      const body: string[] = [];
-      i++;
-      while (i < lines.length && !lines[i].trim().startsWith("```")) body.push(lines[i++]);
-      i++;
-      // A ```scene fence holds only a scene id; the guide view draws the scene it names.
-      const isScene = lang === "scene";
-      out.push({ n: out.length, kind: isScene ? "scene" : "code", section, lang, text: isScene ? body.join("\n").trim() : body.join("\n") });
-      continue;
-    }
-    if (line.trim().startsWith("|") && lines[i + 1]?.trim().startsWith("|")) {
-      const body: string[] = [];
-      while (i < lines.length && lines[i].trim().startsWith("|")) body.push(lines[i++]);
-      out.push({ n: out.length, kind: "table", section, lang: "", text: body.join("\n") });
-      continue;
-    }
-    if (line.startsWith("## ")) section++;
-    i++;
-  }
-  return out;
+/** A line of Markdown as the reader sees it, without its list mark, bold, highlight and code marks. */
+export function plainText(line: string): string {
+  return line
+    .replace(/^\s*[-*>]\s+/, "")
+    .replace(/\*\*|==|`/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** The id a "## " heading gets with headingIds; the guide outline uses the same function. */
@@ -146,8 +107,11 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
   const lines = md.replace(/\r\n/g, "\n").split("\n");
   const blocks: React.ReactNode[] = [];
   let i = 0;
-  let figureN = 0;
   let lessonN = 0;
+  const beside = (...at: string[]) => {
+    const aside = opts.margin?.(at);
+    if (aside) blocks.push(<React.Fragment key={`margin-${i}`}>{aside}</React.Fragment>);
+  };
 
   while (i < lines.length) {
     const line = lines[i];
@@ -175,11 +139,6 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
         i++;
       }
       i++; // consume closing fence
-      const asFigure = opts.figure?.(figureN++, `fig-${i}`);
-      if (asFigure != null) {
-        blocks.push(<React.Fragment key={`fig-${i}`}>{asFigure}</React.Fragment>);
-        continue;
-      }
       if (opts.code) {
         blocks.push(<React.Fragment key={`code-${i}`}>{opts.code(codeLines.join("\n"), lang, `code-${i}`)}</React.Fragment>);
         continue;
@@ -242,6 +201,7 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
           {renderInlineFormatting(line.slice(3))}
         </h3>
       );
+      beside(headingId(line.slice(3).trim()));
       i++;
       continue;
     }
@@ -288,10 +248,12 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
     // Bullet list
     if (/^\s*[-*]\s+/.test(line)) {
       const items: string[] = [];
+      const from = i;
       while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
         items.push(lines[i].replace(/^\s*[-*]\s+/, ""));
         i++;
       }
+      beside(...lines.slice(from, i).map(plainText));
       blocks.push(
         <ul key={`ul-${i}`} style={{ margin: "6px 0 8px 18px", padding: 0, fontSize: "var(--text-sm)", lineHeight: 1.6 }}>
           {items.map((item, idx) => {
@@ -323,15 +285,10 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
           .replace(/\|$/, "")
           .split("|")
           .map((c) => c.trim());
-      const tableFigure = opts.figure?.(figureN++, `fig-${i}`);
-      if (tableFigure != null) {
-        blocks.push(<React.Fragment key={`fig-${i}`}>{tableFigure}</React.Fragment>);
-        continue;
-      }
       const headers = parseRow(tableLines[0]);
       const dataRows = tableLines.slice(2).map(parseRow);
       blocks.push(
-        <table key={`tbl-${i}`} className="trace-table" style={{ margin: "8px 0", border: "1px solid var(--border-soft)" }}>
+        <table key={`tbl-${i}`} className="trace-table" style={{ margin: "8px 0" }}>
           <thead>
             <tr>
               {headers.map((h, hIdx) => (
@@ -360,6 +317,7 @@ export function renderMarkdown(md: string, opts: MarkdownOptions = {}): React.Re
       continue;
     }
 
+    beside(plainText(line));
     blocks.push(
       <p key={`p-${i}`} style={{ margin: "6px 0", fontSize: "var(--text-sm)", lineHeight: 1.62, color: "var(--ink-secondary)" }}>
         {renderInlineFormatting(line)}

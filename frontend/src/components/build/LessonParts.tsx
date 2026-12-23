@@ -65,7 +65,7 @@ export function SideBySide({ label, view, onView, left, right, leftRef }: { labe
           {label}
         </button>
       </div>
-      <div className="build-text" ref={leftRef}>
+      <div className="build-text" ref={leftRef} tabIndex={0} role="region" aria-label="Lesson">
         {left}
       </div>
       <div className="build-work">{right}</div>

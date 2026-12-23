@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { indentStyle } from "../CodeBlock";
 import type { SceneLink, SceneSpec } from "../../api/prep";
 
 /**
@@ -38,7 +39,7 @@ const PAD = 14;
 const ROW = 94;
 const BH = 54;
 
-/** Shrink a card's text until it fits the card, down to a floor; Inter averages about 0.56em a character. */
+/** Shrink a card's text until it fits the card, down to a floor; letters average about 0.56em a character. */
 function fit(text: string, width: number, max: number): number {
   return Math.max(9.5, Math.min(max, (width - 14) / Math.max(1, text.length * 0.56)));
 }
@@ -222,7 +223,7 @@ export const ConceptScene: React.FC<{ spec: SceneSpec }> = ({ spec }) => {
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.3 }}
                   >
-                    <rect x={p.x - bw / 2} y={p.y - BH / 2} width={bw} height={BH} rx={8} />
+                    <rect x={p.x - bw / 2} y={p.y - BH / 2} width={bw} height={BH} rx={4} />
                     <text className="cs-name" x={p.x} y={p.y - 4} textAnchor="middle" fontSize={fit(c.name, bw, 14)}>
                       {c.name}
                     </text>
@@ -266,9 +267,9 @@ export const ConceptScene: React.FC<{ spec: SceneSpec }> = ({ spec }) => {
           </div>
         )}
       </div>
-      <pre className="cs-code" ref={codeRef} aria-label={`${spec.language === "java" ? "Java" : "Python"} code for this scene`}>
+      <pre className="cs-code" ref={codeRef} tabIndex={0} aria-label={`${spec.language === "java" ? "Java" : "Python"} code for this scene`}>
         {codeLines.map((ln, i) => (
-          <span key={i} data-on={lit.has(i + 1)} data-dim={lit.size > 0 && !lit.has(i + 1)}>
+          <span key={i} style={indentStyle(ln)} data-on={lit.has(i + 1)} data-dim={lit.size > 0 && !lit.has(i + 1)}>
             {ln || " "}
           </span>
         ))}

@@ -1,13 +1,12 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
-import { ArrowLeft, Clock, ExternalLink, Highlighter, NotebookPen, Target, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, X } from "lucide-react";
 import { api, type Highlight, type StudyNote } from "../api/client";
 import { SourceNotes, type NoteRequest } from "./notes/SourceNotes";
 import { SelectionNoteButton } from "./notes/SelectionNoteButton";
 import { CardDialog, HighlightMenu, HighlightsPanel, useGuideHighlights } from "./notes/GuideHighlights";
 import { prepApi, type MistakeTag, type PrepGuide, type PrepProblem, type RetiredReading } from "../api/prep";
-import { extractFigures, headingId, renderMarkdown, type Figure } from "../utils/markdown";
+import { headingId, plainText, renderMarkdown } from "../utils/markdown";
 import { clearLastRead, readLastRead, saveLastRead } from "../utils/lastRead";
 import { LogAttemptButton, problemStatus } from "./PrepParts";
 import { LessonBlockView } from "./chapter/LessonBlocks";
@@ -45,7 +44,7 @@ function splitLayers(body: string): { learn: string; notes: string } | null {
 
 const TRACK_LABEL: Record<PrepGuide["track"], string> = { dsa: "DSA", lld: "LLD", hld: "HLD", behavioral: "Behavioural", cs: "Computer science" };
 
-function useWide(query = "(min-width: 1100px)"): boolean {
+function useWide(query = "(min-width: 1000px)"): boolean {
   const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
   useEffect(() => {
     const m = window.matchMedia(query);
@@ -72,13 +71,6 @@ const safeStorage = {
     }
   },
 };
-
-function figureKind(f: Figure): string {
-  if (f.kind === "table") return "Table";
-  if (f.kind === "scene") return "Step-through scene";
-  const lang = f.lang ? f.lang[0].toUpperCase() + f.lang.slice(1) : "";
-  return lang === "Text" || !lang ? "Diagram" : `${lang} code`;
-}
 
 /** The problems that use this primer's templates, so practice is one glance away from the reading. */
 function ApplyList({ problems, tags, onLogged }: { problems: PrepProblem[]; tags: MistakeTag[]; onLogged: () => void }) {
@@ -108,7 +100,35 @@ function ApplyList({ problems, tags, onLogged }: { problems: PrepProblem[]; tags
   );
 }
 
-/** A primer, LLD chapter or LLD problem: outline on the left, the reading, and "Apply it now" beside it. */
+const NO_ANCHOR = "top";
+
+/**
+ * Where each of the learner's notes sits in the text: beside the paragraph its quote comes from, or under its
+ * section's heading when it has no quote (or the text has changed since). Keys are a line's plain text or a heading id.
+ */
+function placeNotes(body: string, notes: StudyNote[]): Map<string, StudyNote[]> {
+  const lines: Array<{ text: string; section: string }> = [];
+  let section = NO_ANCHOR;
+  let fenced = false;
+  let block = false; // questions and exercises have no margin
+  for (const raw of body.split("\n")) {
+    if (!fenced && raw.trim().startsWith(":::")) block = !block;
+    else if (block) continue;
+    else if (raw.trim().startsWith("```")) fenced = !fenced;
+    else if (!fenced && raw.startsWith("## ")) section = headingId(raw.slice(3).trim());
+    else if (!fenced && raw.trim()) lines.push({ text: plainText(raw), section });
+  }
+  const spots = new Map<string, StudyNote[]>();
+  for (const n of notes) {
+    const quote = (n.quote ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+    const hits = quote ? lines.filter((l) => l.text.includes(quote)) : [];
+    const at = (hits.find((l) => l.section === n.anchor) ?? hits[0])?.text ?? n.anchor ?? NO_ANCHOR;
+    spots.set(at, [...(spots.get(at) ?? []), n]);
+  }
+  return spots;
+}
+
+/** A primer, LLD chapter or LLD problem: its sections on the left, and one column with the text, the figures and the code. */
 export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGuide }) => {
   const [guide, setGuide] = useState<PrepGuide | null>(null);
   const [retired, setRetired] = useState<RetiredReading | null>(null);
@@ -116,13 +136,9 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
   const [tags, setTags] = useState<MistakeTag[]>([]);
   const [active, setActive] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [contentsOpen, setContentsOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const wide = useWide();
-  const xwide = useWide("(min-width: 1280px)");
-  const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: "systemcraft-guide-split", storage: safeStorage });
-  const figLayout = useDefaultLayout({ id: "systemcraft-guide-figures", storage: safeStorage });
-  const [paneTab, setPaneTab] = useState<"figures" | "apply" | "notes" | "highlights">("figures");
   const [hlOpen, setHlOpen] = useState(false);
   const [cardFor, setCardFor] = useState<Highlight | null>(null);
   // Notes on this guide: the list (for counts in the outline), a request to start one, and the sheet on smaller screens.
@@ -131,10 +147,6 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
   const [notesOpen, setNotesOpen] = useState(false);
   const clearNoteReq = useCallback(() => setNoteReq(null), []);
   const bodyRef = useRef<HTMLDivElement | null>(null);
-  const [flash, setFlash] = useState<number | null>(null);
-  // A figure chip picked in the text shows its section's figures until the reader moves to another section.
-  const [focusSection, setFocusSection] = useState<number | null>(null);
-  const paneRef = useRef<HTMLDivElement | null>(null);
   const [pickedLayer, setPickedLayer] = useState<Layer | null>(null);
 
   useEffect(() => {
@@ -204,10 +216,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     [body],
   );
 
-  const figures = useMemo(() => extractFigures(body), [body]);
-  // On a wide screen the figures leave the text and sit in a pane beside it, so the diagram stays in view.
-  const pinFigures = xwide && figures.length > 0;
-  const hl = useGuideHighlights(guideId, bodyRef, `${guideId}:${layer}:${pinFigures}:${guide ? 1 : 0}`);
+  const hl = useGuideHighlights(guideId, bodyRef, `${guideId}:${layer}:${guide ? 1 : 0}`);
   // In a two-layer lesson, a highlight in the layer not on screen is listed as being there, not as lost.
   const otherLayerSections = useMemo(() => {
     if (!layers) return new Set<string>();
@@ -219,40 +228,10 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
       h.anchor && otherLayerSections.has(h.anchor)
         ? layer === "learn"
           ? "In Interview notes"
-          : "In Learn it"
+          : "In the lesson"
         : null,
     [otherLayerSections, layer],
   );
-
-  // The figures for the section being read; a section without any keeps the last section's that had some.
-  const paneFigures = useMemo(() => {
-    const at = focusSection ?? active;
-    for (let s = at; s >= -1; s--) {
-      const f = figures.filter((x) => x.section === s);
-      if (f.length) return { from: s, list: f };
-    }
-    // Nothing yet: show what is coming up, so the pane is never empty.
-    const next = figures.find((x) => x.section > at);
-    return next ? { from: next.section, list: figures.filter((x) => x.section === next.section) } : { from: at, list: [] as Figure[] };
-  }, [figures, active, focusSection]);
-
-  useEffect(() => {
-    setFocusSection(null);
-  }, [active]);
-
-  useEffect(() => {
-    paneRef.current?.scrollTo({ top: 0 });
-  }, [paneFigures.from]);
-
-  const showFigure = (n: number) => {
-    setPaneTab("figures");
-    if (figures[n] && figures[n].section !== active) setFocusSection(figures[n].section);
-    setFlash(n);
-    window.setTimeout(() => {
-      document.getElementById(`guide-fig-${n}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }, 0);
-    window.setTimeout(() => setFlash((f) => (f === n ? null : f)), 1200);
-  };
 
   // Track the section in view: the last heading whose top has passed the upper third of the reading pane.
   useEffect(() => {
@@ -278,7 +257,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
       cancelAnimationFrame(frame);
       el.removeEventListener("scroll", onScroll);
     };
-  }, [sections, wide, xwide, pinFigures, problems.length]);
+  }, [sections, wide, problems.length]);
 
   useEffect(() => {
     if (!guide || interactive) return;
@@ -286,6 +265,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
   }, [guide, interactive, sections, active]);
 
   const jump = (i: number) => {
+    setContentsOpen(false);
     document.getElementById(headingId(sections[i]))?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
@@ -303,6 +283,8 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     (anchor: string) => sections.find((s) => headingId(s) === anchor),
     [sections],
   );
+
+  const spots = useMemo(() => placeNotes(body, notes), [body, notes]);
 
   if (error) return <div className="learn-home"><p className="prep-error">{error}</p></div>;
   if (retired)
@@ -363,22 +345,17 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
       </Suspense>
     );
 
-  const pct = sections.length ? Math.round(((active + 1) / sections.length) * 100) : 0;
-
-  /** Start a note, from picked text or the Notes button, in the pane on wide screens or the sheet otherwise. */
+  /** Start a note, from picked text or the Notes button, in the side sheet. */
   const startNote = (quote?: string, anchor?: string) => {
     setNoteReq({ nonce: Date.now(), quote, anchor });
-    if (pinFigures) setPaneTab("notes");
-    else setNotesOpen(true);
+    setNotesOpen(true);
   };
-  const openNotes = () => (pinFigures ? setPaneTab("notes") : setNotesOpen(true));
-  const openHighlights = () => (pinFigures ? setPaneTab("highlights") : setHlOpen(true));
   const highlightsPanel = (
     <HighlightsPanel
       hl={hl}
       sectionName={sectionName}
       elsewhere={layers ? elsewhere : undefined}
-      onShown={pinFigures ? undefined : () => setHlOpen(false)}
+      onShown={() => setHlOpen(false)}
       onCard={(h) => {
         setHlOpen(false);
         setCardFor(h);
@@ -387,6 +364,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
   );
   const jumpTo = (anchor: string) => {
     setNotesOpen(false);
+    setContentsOpen(false);
     window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
   };
   const notesPanel = (
@@ -403,123 +381,127 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
     />
   );
   const hasApply = problems.length > 0;
-  const refreshProblems = () => loadProblems(guide);
 
+  const minutesLeft = Math.max(1, Math.round(guide.minutes * (1 - active / Math.max(1, sections.length))));
+  const marks = (id: string) => {
+    const n = notesBySection.get(id) ?? 0;
+    const h = hlBySection.get(id) ?? 0;
+    return [n && `${n} note${n === 1 ? "" : "s"}`, h && `${h} highlight${h === 1 ? "" : "s"}`].filter(Boolean).join(", ");
+  };
   const outline = sections.length > 1 && (
     <nav className="guide-outline" aria-label="Sections">
-      <div className="guide-outline-head">
-        <span>In this guide</span>
-        <span className="today-meter-num">{pct}%</span>
-      </div>
-      <div className="today-progress" aria-hidden>
-        <span style={{ width: `${pct}%` }} />
-      </div>
       <ol>
         {sections.map((s, i) => (
           <li key={s}>
-            <button className="guide-outline-item" data-state={i < active ? "done" : i === active ? "now" : "todo"} aria-current={i === active ? "location" : undefined} onClick={() => jump(i)}>
+            <button aria-current={i === active ? "location" : undefined} onClick={() => jump(i)}>
               {s}
-              {notesBySection.get(headingId(s)) ? (
-                <span className="guide-outline-notes" aria-label={`${notesBySection.get(headingId(s))} notes`} title="Your notes on this section">
-                  <NotebookPen size={11} aria-hidden /> {notesBySection.get(headingId(s))}
-                </span>
-              ) : null}
-              {hlBySection.get(headingId(s)) ? (
-                <span className="guide-outline-notes guide-outline-hl" aria-label={`${hlBySection.get(headingId(s))} highlights`} title="Your highlights in this section">
-                  <Highlighter size={11} aria-hidden /> {hlBySection.get(headingId(s))}
-                </span>
-              ) : null}
+              {marks(headingId(s)) && <small>{marks(headingId(s))}</small>}
             </button>
           </li>
         ))}
+        {hasApply && (
+          <li>
+            <button onClick={() => jumpTo("guide-problems")}>Problems to solve</button>
+          </li>
+        )}
       </ol>
     </nav>
   );
 
+  const mine = (
+    <div className="guide-mine">
+      <button className="link-btn" onClick={() => (setContentsOpen(false), setNotesOpen(true))}>
+        {notes.length ? `Your notes (${notes.length})` : "Take a note"}
+      </button>
+      <button className="link-btn" onClick={() => (setContentsOpen(false), setHlOpen(true))}>
+        {hl.list.length ? `Your highlights (${hl.list.length})` : "Your highlights"}
+      </button>
+    </div>
+  );
+
+  /** The notes that belong beside a piece of text. Only shown where the page has a margin for them. */
+  const marginNotes = (at: string[]) => {
+    const here = at.flatMap((k) => spots.get(k) ?? []);
+    if (!here.length) return null;
+    return (
+      <aside className="guide-margin" data-no-highlight aria-label="Your notes here">
+        {here.map((n) => (
+          <div key={n.topicId}>
+            <strong>Your note</strong>
+            {n.contentMd.trim() && renderMarkdown(n.contentMd)}
+            <button className="link-btn" onClick={() => (setNoteReq({ nonce: Date.now(), open: n.topicId }), setNotesOpen(true))}>
+              Edit
+            </button>
+          </div>
+        ))}
+      </aside>
+    );
+  };
+
+  const facts = [
+    `${TRACK_LABEL[guide.track]} ${(guide.kind === "primer" && !guide.patternId ? "Foundations" : KIND_LABEL[guide.kind]).toLowerCase()}`,
+    `${guide.minutes} min`,
+    guide.track === "behavioral" || guide.track === "cs" ? null : guide.language === "python" ? "Python" : "Java",
+  ].filter(Boolean);
+
   const article = (
     <article className="guide-article">
-      <div className="guide-topbar">
-        <button className="link-btn guide-back" onClick={onBack}>
-          <ArrowLeft size={14} aria-hidden /> Back
-        </button>
-        <div className="guide-topbar-btns">
-          <button className="btn-secondary guide-notes-btn" onClick={openHighlights}>
-            <Highlighter size={14} aria-hidden /> {hl.list.length ? `Highlights · ${hl.list.length}` : "Highlights"}
+      <header className="guide-head">
+        {!wide && (
+          <button className="link-btn guide-back" onClick={onBack}>
+            <ArrowLeft size={14} aria-hidden /> Back
           </button>
-          <button className="btn-secondary guide-notes-btn" onClick={openNotes}>
-            <NotebookPen size={14} aria-hidden /> {notes.length ? `Your notes · ${notes.length}` : "Take a note"}
-          </button>
-        </div>
-      </div>
-      <div className="learn-kicker">
-        {TRACK_LABEL[guide.track]} · {guide.kind === "primer" && !guide.patternId ? "Foundations" : KIND_LABEL[guide.kind]}
-        <span className="prep-dates">
-          <Clock size={12} aria-hidden />{" "}
-          {guide.track === "behavioral" || guide.track === "cs"
-            ? `${guide.minutes} min`
-            : `${guide.minutes} min · ${guide.language === "python" ? "Python" : "Java"}`}
-        </span>
-      </div>
-      <h1 className="guide-title">{guide.title}</h1>
-      <p className="guide-summary">{guide.summary}</p>
-      {guide.language === "java" && guide.javaReason && <p className="prep-java-why">Why Java: {guide.javaReason}</p>}
-      {layers && (
-        <>
-          <div className="guide-layers" role="group" aria-label="Which layer to read">
+        )}
+        <p className="guide-facts">{facts.join(", ")}</p>
+        <h1 className="guide-title">{guide.title}</h1>
+        <p className="guide-summary">{guide.summary}</p>
+        {guide.language === "java" && guide.javaReason && <p className="prep-java-why">Why Java: {guide.javaReason}</p>}
+        {layers && (
+          <div className="guide-layers" role="group" aria-label="How to read this lesson">
             {guide.interactive && (
-              <button className="guide-layer-btn" aria-pressed={false} onClick={() => pickLayer("interactive")}>
+              <button aria-pressed={false} onClick={() => pickLayer("interactive")}>
                 Do it, step by step
               </button>
             )}
-            <button className="guide-layer-btn" aria-pressed={layer === "learn"} onClick={() => pickLayer("learn")}>
-              Learn it
+            <button aria-pressed={layer === "learn"} onClick={() => pickLayer("learn")}>
+              Read it
             </button>
-            <button className="guide-layer-btn" aria-pressed={layer === "notes"} onClick={() => pickLayer("notes")}>
+            <button aria-pressed={layer === "notes"} onClick={() => pickLayer("notes")}>
               Interview notes
             </button>
           </div>
-          <p className="guide-layer-hint">
-            {layer === "learn"
-              ? "The full lesson, step by step. Read it once, in order, and do the boxes."
-              : "The short version for revision and the night before a round."}
+        )}
+        {layer === "notes" && layers && <p className="guide-tip">The short version, for revision and the night before a round.</p>}
+        {guide.kind === "problem" && (
+          <p className="guide-tip">
+            Try it yourself first, with the{" "}
+            <button className="link-btn" onClick={() => onOpenGuide("lld-problem-template")}>
+              seven-step template
+            </button>{" "}
+            and a timer. Read the reference after.
           </p>
-        </>
-      )}
-      {guide.kind === "problem" && (
-        <p className="guide-tip">
-          Try it yourself first, with the{" "}
-          <button className="link-btn" onClick={() => onOpenGuide("lld-problem-template")}>
-            seven-step template
-          </button>{" "}
-          and a timer. Read the reference after.
-        </p>
-      )}
+        )}
+      </header>
       <div className="guide-body" ref={bodyRef}>
+        {marginNotes([NO_ANCHOR])}
         <ExerciseProvider guideId={guide.id} exercises={guide.exercises}>
-        {renderMarkdown(body, {
-          headingIds: true,
-          lesson: (block, key) => (
-            <LessonBlockView key={key} block={block} guideId={guide.id} code={codeRenderer} />
-          ),
-          figure: pinFigures
-            ? (n, key) => {
-                const f = figures[n];
-                if (!f) return null;
-                const shown = paneTab === "figures" && paneFigures.list.some((x) => x.n === n);
-                return (
-                  <button key={key} className="guide-fig-chip" data-active={shown} onClick={() => showFigure(n)}>
-                    <span aria-hidden>▸</span> Figure {n + 1} · {figureKind(f)}
-                    <span className="guide-fig-where">{shown ? "on the right" : "show on the right"}</span>
-                  </button>
-                );
-              }
-            : undefined,
-          code: codeRenderer,
-        })}
+          {renderMarkdown(body, {
+            headingIds: true,
+            lesson: (block, key) => <LessonBlockView key={key} block={block} guideId={guide.id} code={codeRenderer} />,
+            code: codeRenderer,
+            margin: marginNotes,
+          })}
         </ExerciseProvider>
       </div>
+      {hasApply && (
+        <section className="guide-problems" id="guide-problems" aria-labelledby="guide-problems-title">
+          <h2 id="guide-problems-title">Problems to solve</h2>
+          <p>Open one on LeetCode, solve it with a timer, then log how it went. Core problems first.</p>
+          <ApplyList problems={problems} tags={tags} onLogged={() => loadProblems(guide)} />
+        </section>
+      )}
       <footer className="guide-sources">
-        <div className="guide-sources-head">Sources · link checked {guide.lastVerified}</div>
+        <h2>Sources</h2>
         <ul>
           {guide.sources.map((s) => (
             <li key={s.title}>
@@ -533,7 +515,68 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
             </li>
           ))}
         </ul>
+        <p>Links checked {guide.lastVerified}</p>
       </footer>
+    </article>
+  );
+
+  const sheet = (open: boolean, onOpenChange: (open: boolean) => void, title: string, children: React.ReactNode) => (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="sc-backdrop" />
+        <Dialog.Popup className="sc-sheet notes-sheet">
+          <div className="sc-dialog-head">
+            <Dialog.Title className="sc-dialog-title">{title}</Dialog.Title>
+            <Dialog.Close className="icon-btn" aria-label="Close">
+              <X size={14} />
+            </Dialog.Close>
+          </div>
+          {children}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+
+  return (
+    <div className="guide-split">
+      {wide && (
+        <aside className="guide-rail">
+          <button className="link-btn guide-back" onClick={onBack}>
+            <ArrowLeft size={14} aria-hidden /> Back
+          </button>
+          {outline}
+          <p className="guide-left">{active >= sections.length - 1 ? "Last section" : `About ${minutesLeft} min left`}</p>
+          {mine}
+        </aside>
+      )}
+      <div className="guide-scroll" ref={scrollRef}>
+        {article}
+      </div>
+      {!wide && (
+        <div className="guide-bar" role="group" aria-label="This lesson">
+          <button onClick={() => setContentsOpen(true)}>{sections.length > 1 ? `Contents, ${active + 1} of ${sections.length}` : "Contents"}</button>
+          <button onClick={() => setNotesOpen(true)}>{notes.length ? `Notes (${notes.length})` : "Notes"}</button>
+          {active < sections.length - 1 ? (
+            <button onClick={() => jump(active + 1)}>Next part</button>
+          ) : hasApply ? (
+            <button onClick={() => jumpTo("guide-problems")}>Problems</button>
+          ) : (
+            <button onClick={onBack}>Finish</button>
+          )}
+        </div>
+      )}
+      {!wide &&
+        sheet(
+          contentsOpen,
+          setContentsOpen,
+          "Contents",
+          <>
+            {outline}
+            {mine}
+          </>,
+        )}
+      {sheet(notesOpen, setNotesOpen, "Your notes", notesPanel)}
+      {sheet(hlOpen, setHlOpen, "Your highlights", highlightsPanel)}
       <SelectionNoteButton
         root={bodyRef}
         onNote={startNote}
@@ -550,189 +593,6 @@ export const GuideView: React.FC<GuideViewProps> = ({ guideId, onBack, onOpenGui
         onSave={(cloze, note) => hl.saveCard(cardFor!.id, cloze, note)}
         onRemoveCard={() => hl.removeCard(cardFor!.id)}
       />
-    </article>
-  );
-
-  const applyNote = <p className="apply-note">Open one on LeetCode, solve with a timer, then log how it went. Core problems first.</p>;
-
-  const figurePane = (
-    <div className="guide-pane">
-      <div className="guide-pane-tabs" role="tablist" aria-label="Beside the text">
-        <button role="tab" className="guide-pane-tab" aria-selected={paneTab === "figures"} onClick={() => setPaneTab("figures")}>
-          Figures
-        </button>
-        {hasApply && (
-          <button role="tab" className="guide-pane-tab" aria-selected={paneTab === "apply"} onClick={() => setPaneTab("apply")}>
-            Apply it · {problems.length}
-          </button>
-        )}
-        <button role="tab" className="guide-pane-tab" aria-selected={paneTab === "highlights"} onClick={() => setPaneTab("highlights")}>
-          Highlights{hl.list.length ? ` · ${hl.list.length}` : ""}
-        </button>
-        <button role="tab" className="guide-pane-tab" aria-selected={paneTab === "notes"} onClick={() => setPaneTab("notes")}>
-          Notes{notes.length ? ` · ${notes.length}` : ""}
-        </button>
-      </div>
-      <div className="guide-pane-body" ref={paneRef} role="tabpanel">
-        {paneTab === "notes" ? (
-          notesPanel
-        ) : paneTab === "highlights" ? (
-          highlightsPanel
-        ) : paneTab === "apply" && hasApply ? (
-          <aside className="guide-apply" aria-label="Apply it now">
-            {applyNote}
-            <ApplyList problems={problems} tags={tags} onLogged={refreshProblems} />
-          </aside>
-        ) : (
-          <>
-            <p className="guide-pane-hint">
-              {paneFigures.from === active || paneFigures.from < 0
-                ? sections[active]
-                  ? `Follows the section you are reading: ${sections[active]}`
-                  : "Figures for the section you are reading"
-                : paneFigures.from > active
-                  ? `Coming up in ${sections[paneFigures.from]}`
-                  : `From ${sections[paneFigures.from]}, the last section with a figure`}
-            </p>
-            {paneFigures.list.map((f) => (
-              <figure key={f.n} id={`guide-fig-${f.n}`} className="guide-fig" data-flash={flash === f.n}>
-                <figcaption className="guide-fig-label">
-                  Figure {f.n + 1} · {figureKind(f)}
-                </figcaption>
-                {f.kind === "scene" ? (
-                  renderScene(f.text)
-                ) : f.kind === "code" ? (
-                  <Suspense fallback={<pre className="sc-code-plain">{f.text}</pre>}>
-                    <CodeBlock code={f.text} lang={f.lang} />
-                  </Suspense>
-                ) : (
-                  renderMarkdown(f.text)
-                )}
-              </figure>
-            ))}
-          </>
-        )}
-      </div>
-    </div>
-  );
-
-  const applyHead = (
-    <div className="apply-head">
-      <Target size={15} aria-hidden />
-      <h2>Apply it now</h2>
-    </div>
-  );
-
-  const highlightsSheet = (
-    <Dialog.Root open={hlOpen} onOpenChange={setHlOpen}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="sc-backdrop" />
-        <Dialog.Popup className="sc-sheet notes-sheet">
-          <div className="sc-dialog-head">
-            <Dialog.Title className="sc-dialog-title">Highlights in {guide.title}</Dialog.Title>
-            <Dialog.Close className="icon-btn" aria-label="Close">
-              <X size={14} />
-            </Dialog.Close>
-          </div>
-          {highlightsPanel}
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-
-  const notesSheet = (
-    <Dialog.Root open={notesOpen} onOpenChange={setNotesOpen}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="sc-backdrop" />
-        <Dialog.Popup className="sc-sheet notes-sheet">
-          <div className="sc-dialog-head">
-            <Dialog.Title className="sc-dialog-title">Notes on {guide.title}</Dialog.Title>
-            <Dialog.Close className="icon-btn" aria-label="Close">
-              <X size={14} />
-            </Dialog.Close>
-          </div>
-          {notesPanel}
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-
-  if (pinFigures) {
-    return (
-      <div className="guide-split">
-        {outline && <aside className="guide-rail">{outline}</aside>}
-        <Group className="guide-group" orientation="horizontal" defaultLayout={figLayout.defaultLayout} onLayoutChanged={figLayout.onLayoutChanged}>
-          <Panel id="read" defaultSize="58" minSize="40">
-            <div className="guide-scroll" ref={scrollRef}>
-              {article}
-            </div>
-          </Panel>
-          <Separator className="sc-sep" />
-          <Panel id="figures" defaultSize="42" minSize="25" maxSize="60">
-            {figurePane}
-          </Panel>
-        </Group>
-      </div>
-    );
-  }
-
-  if (wide) {
-    return (
-      <div className="guide-split">
-        {notesSheet}
-        {highlightsSheet}
-        {outline && <aside className="guide-rail">{outline}</aside>}
-        {hasApply ? (
-          <Group className="guide-group" orientation="horizontal" defaultLayout={defaultLayout} onLayoutChanged={onLayoutChanged}>
-            <Panel id="read" defaultSize="70" minSize="45">
-              <div className="guide-scroll" ref={scrollRef}>
-                {article}
-              </div>
-            </Panel>
-            <Separator className="sc-sep" />
-            <Panel id="apply" defaultSize="30" minSize="20" maxSize="45">
-              <aside className="guide-apply" aria-label="Apply it now">
-                {applyHead}
-                {applyNote}
-                <ApplyList problems={problems} tags={tags} onLogged={refreshProblems} />
-              </aside>
-            </Panel>
-          </Group>
-        ) : (
-          <div className="guide-scroll" ref={scrollRef}>
-            {article}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div className="learn-home guide" ref={scrollRef}>
-      {notesSheet}
-      {highlightsSheet}
-      {outline && <div className="guide-outline-narrow">{outline}</div>}
-      {article}
-      {hasApply && (
-        <Dialog.Root open={sheetOpen} onOpenChange={setSheetOpen}>
-          <Dialog.Trigger className="btn-primary guide-apply-fab">
-            <Target size={14} aria-hidden /> Apply it now · {problems.length}
-          </Dialog.Trigger>
-          <Dialog.Portal>
-            <Dialog.Backdrop className="sc-backdrop" />
-            <Dialog.Popup className="sc-sheet">
-              <div className="sc-dialog-head">
-                <Dialog.Title className="sc-dialog-title">Apply it now</Dialog.Title>
-                <Dialog.Close className="icon-btn" aria-label="Close">
-                  <X size={14} />
-                </Dialog.Close>
-              </div>
-              {applyNote}
-              <ApplyList problems={problems} tags={tags} onLogged={refreshProblems} />
-            </Dialog.Popup>
-          </Dialog.Portal>
-        </Dialog.Root>
-      )}
     </div>
   );
 };
